@@ -9,7 +9,7 @@ export type CalendarEventType =
 
 export type CalendarEventStatus =
   | 'pending'
-  | 'confirmed'
+  | 'approved'
   | 'checked_in'
   | 'in_progress'
   | 'completed'
@@ -20,6 +20,7 @@ export type CalendarEventStatus =
 
 export type CalendarEvent = {
   id: string;
+  bookingId: string;
   title: string;
   startAt: string;
   endAt: string;

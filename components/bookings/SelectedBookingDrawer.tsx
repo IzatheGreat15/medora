@@ -16,6 +16,7 @@ import {
   StickyNote,
   Pencil,
 } from "lucide-react";
+import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
 
 type BookingStatus = "Pending" | "Confirmed" | "Declined" | "Completed";
 
@@ -26,7 +27,7 @@ type SelectedBookingDrawerProps = {
   onEdit: (booking: DashboardBooking) => void;
   onUpdateStatus: (
     booking: DashboardBooking,
-    status: "Confirmed" | "Declined",
+    status: "Approved" | "Rejected",
   ) => void;
 };
 
@@ -50,20 +51,20 @@ function formatTime(time: string) {
   });
 }
 
-function getStatusClasses(status: BookingStatus) {
+function getStatusClasses(status: DashboardAppointmentStatus) {
   switch (status) {
     case "Pending":
       return "bg-amber-50 text-amber-700 ring-amber-600/20";
-    case "Confirmed":
+    case "Approved":
       return "bg-emerald-50 text-emerald-700 ring-emerald-600/20";
-    case "Declined":
+    case "Rejected":
       return "bg-rose-50 text-rose-700 ring-rose-600/20";
     case "Completed":
       return "bg-slate-100 text-slate-600 ring-slate-500/20";
   }
 }
 
-function StatusBadge({ status }: { status: BookingStatus }) {
+function StatusBadge({ status }: { status: DashboardAppointmentStatus }) {
   return (
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${getStatusClasses(status)}`}
@@ -109,12 +110,12 @@ export default function SelectedBookingDrawer({
   const [showApproveModal, setShowApproveModal] = useState(false);
 
   const handleDecline = () => {
-    onUpdateStatus(booking, "Declined");
+    onUpdateStatus(booking, "Rejected");
     setShowDeclineModal(false);
   };
 
   const handleApprove = () => {
-    onUpdateStatus(booking, "Confirmed");
+    onUpdateStatus(booking, "Approved");
     setShowApproveModal(false);
   };
 
@@ -203,14 +204,8 @@ export default function SelectedBookingDrawer({
             <div className="mt-4 space-y-5">
               <DetailRow
                 icon={<CalendarDays size={19} />}
-                label="Date"
+                label="Appointment date"
                 value={formatDate(booking.date)}
-              />
-
-              <DetailRow
-                icon={<Clock3 size={19} />}
-                label="Time"
-                value={`${formatTime(booking.time)} · ${booking.duration} minutes`}
               />
 
               <DetailRow
@@ -219,17 +214,51 @@ export default function SelectedBookingDrawer({
                 value={booking.branch}
               />
 
-              <DetailRow
-                icon={<Stethoscope size={19} />}
-                label="Doctor"
-                value={booking.doctor}
-              />
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+                    <ClipboardList size={19} />
+                    Services
+                  </div>
+                  <span className="rounded-full bg-[#DDF3E7] px-2.5 py-1 text-xs font-semibold text-[#176B55]">
+                    {booking.services.length} {booking.services.length === 1 ? "service" : "services"}
+                  </span>
+                </div>
 
-              <DetailRow
-                icon={<ClipboardList size={19} />}
-                label="Service"
-                value={booking.service}
-              />
+                <div className="space-y-3">
+                  {booking.services.map((service, index) => (
+                    <div
+                      key={service.id}
+                      className="rounded-xl border border-slate-200 bg-white p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                            Service {index + 1}
+                          </p>
+                          <p className="mt-1 font-semibold text-[#173F35]">
+                            {service.service}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-sm font-semibold text-[#176B55]">
+                          {formatTime(service.time)}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                        <div className="flex items-center gap-2 text-slate-600">
+                          <Stethoscope size={16} className="shrink-0 text-slate-400" />
+                          <span>{service.doctor}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-slate-600">
+                          <Clock3 size={16} className="shrink-0 text-slate-400" />
+                          <span>{service.duration} minutes</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </section>
 

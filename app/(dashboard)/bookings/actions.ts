@@ -4,20 +4,29 @@ import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
 import { sendEmail } from "@/lib/email";
+import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
+
+export type DashboardBookingService = {
+  id: string;
+  serviceId: string;
+  service: string;
+  doctorId: string;
+  doctor: string;
+  time: string;
+  duration: number;
+  price: number;
+};
 
 export type DashboardBooking = {
   id: string;
   patient: string;
   email: string;
   phone: string;
-  service: string;
-  doctor: string;
   branch: string;
   date: string;
-  time: string;
-  duration: number;
-  status: "Pending" | "Confirmed" | "Declined" | "Completed";
+  status: DashboardAppointmentStatus;
   notes: string;
+  services: DashboardBookingService[];
 };
 
 export type BookingEditOptions = {
@@ -64,11 +73,9 @@ function mapStatus(
     case "Pending":
       return "Pending";
     case "Approved":
-    case "Confirmed":
-      return "Confirmed";
+      return "Approved";
     case "Rejected":
-    case "Declined":
-      return "Declined";
+      return "Rejected";
     case "Completed":
       return "Completed";
     default:
@@ -78,78 +85,117 @@ function mapStatus(
 
 export async function getClinicBookings(): Promise<DashboardBooking[]> {
   const { clinicId, supabase } = await getClinicContext();
+
   const { data, error } = await supabase
     .from("bookings")
     .select(`
       id,
       clinic_id,
       branch_id,
-      doctor_id,
-      service_id,
       patient_full_name,
       patient_email,
       patient_phone,
       patient_notes,
       appointment_date,
-      appointment_time,
-      service_name,
-      service_duration,
-      status
+      status,
+      booking_services (
+        id,
+        service_id,
+        doctor_id,
+        appointment_time,
+        service_name,
+        service_duration,
+        service_price
+      )
     `)
     .eq("clinic_id", clinicId)
-    .order("appointment_date", { ascending: false })
-    .order("appointment_time", { ascending: false });
+    .order("appointment_date", { ascending: false });
+
   if (error) {
     console.error("Failed to fetch bookings:", error.message);
     throw new Error("Unable to load bookings.");
   }
+
   const bookings = data ?? [];
+
   if (!bookings.length) return [];
+
   const branchIds = [
     ...new Set(bookings.map((booking) => booking.branch_id)),
   ];
+
   const doctorIds = [
-    ...new Set(bookings.map((booking) => booking.doctor_id)),
+    ...new Set(
+      bookings.flatMap((booking) =>
+        (booking.booking_services ?? []).map(
+          (service) => service.doctor_id,
+        ),
+      ),
+    ),
   ];
+
   const [branchResult, doctorResult] = await Promise.all([
     supabase
       .from("branches")
       .select("id, name")
       .eq("clinic_id", clinicId)
       .in("id", branchIds),
-    supabase
-      .from("doctors")
-      .select("id, name")
-      .eq("clinic_id", clinicId)
-      .in("id", doctorIds),
+
+    doctorIds.length > 0
+      ? supabase
+          .from("doctors")
+          .select("id, name")
+          .eq("clinic_id", clinicId)
+          .in("id", doctorIds)
+      : Promise.resolve({ data: [], error: null }),
   ]);
+
   if (branchResult.error || doctorResult.error) {
     console.error(
       "Failed to load booking relationships:",
       branchResult.error?.message,
       doctorResult.error?.message,
     );
+
     throw new Error("Unable to load booking details.");
   }
+
   const branchMap = new Map(
-    (branchResult.data ?? []).map((item) => [item.id, item.name]),
+    (branchResult.data ?? []).map((item) => [
+      item.id,
+      item.name,
+    ]),
   );
+
   const doctorMap = new Map(
-    (doctorResult.data ?? []).map((item) => [item.id, item.name]),
+    (doctorResult.data ?? []).map((item) => [
+      item.id,
+      item.name,
+    ]),
   );
+
   return bookings.map((booking) => ({
     id: booking.id,
     patient: booking.patient_full_name,
     email: booking.patient_email,
     phone: booking.patient_phone,
-    service: booking.service_name,
-    doctor: doctorMap.get(booking.doctor_id) ?? "Unknown doctor",
     branch: branchMap.get(booking.branch_id) ?? "Unknown branch",
     date: booking.appointment_date,
-    time: String(booking.appointment_time).slice(0, 5),
-    duration: Number(booking.service_duration),
     status: mapStatus(booking.status),
     notes: booking.patient_notes ?? "",
+
+    services: (booking.booking_services ?? [])
+      .map((service) => ({
+        id: service.id,
+        serviceId: service.service_id,
+        service: service.service_name,
+        doctorId: service.doctor_id,
+        doctor: doctorMap.get(service.doctor_id) ?? "Unknown doctor",
+        time: String(service.appointment_time).slice(0, 5),
+        duration: Number(service.service_duration),
+        price: Number(service.service_price),
+      }))
+      .sort((a, b) => a.time.localeCompare(b.time)),
   }));
 }
 

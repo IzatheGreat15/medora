@@ -33,13 +33,12 @@ import type { CalendarEvent } from "@/lib/calendar/types";
 import Calendar from "@/components/calendar/Calendar";
 import SelectedBookingDrawer from "@/components/bookings/SelectedBookingDrawer";
 import EditBookingModal from "@/components/bookings/EditBookingModal";
+import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
 
-type BookingStatus = "Pending" | "Confirmed" | "Declined" | "Completed";
-
-const statuses: BookingStatus[] = [
+const statuses: DashboardAppointmentStatus[] = [
     "Pending",
-    "Confirmed",
-    "Declined",
+    "Approved",
+    "Rejected",
     "Completed",
 ];
 
@@ -63,20 +62,20 @@ function formatTime(time: string) {
     });
 }
 
-function getStatusClasses(status: BookingStatus) {
+function getStatusClasses(status: DashboardAppointmentStatus) {
     switch (status) {
         case "Pending":
             return "bg-amber-50 text-amber-700 ring-amber-600/20";
-        case "Confirmed":
+        case "Approved":
             return "bg-emerald-50 text-emerald-700 ring-emerald-600/20";
-        case "Declined":
+        case "Rejected":
             return "bg-rose-50 text-rose-700 ring-rose-600/20";
         case "Completed":
             return "bg-slate-100 text-slate-600 ring-slate-500/20";
     }
 }
 
-function StatusBadge({ status }: { status: BookingStatus }) {
+function StatusBadge({ status }: { status: DashboardAppointmentStatus }) {
     return (
         <span
             className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${getStatusClasses(status)}`}
@@ -211,9 +210,11 @@ export default function BookingsPage() {
                     booking.patient,
                     booking.email,
                     booking.phone,
-                    booking.doctor,
-                    booking.service,
                     booking.branch,
+                    ...booking.services.flatMap((service) => [
+                        service.doctor,
+                        service.service,
+                    ]),
                 ].some((value) =>
                     value?.toLowerCase().includes(query),
                 );
@@ -231,48 +232,60 @@ export default function BookingsPage() {
     }, [bookings, search, statusFilter, branchFilter]);
 
     const calendarEvents = useMemo<CalendarEvent[]>(() => {
-        return filteredBookings.map((booking) => {
-            const normalizedTime = booking.time.slice(0, 5);
-            const start = new Date(`${booking.date}T${normalizedTime}:00`);
-            const end = new Date(
-                start.getTime() + Math.max(booking.duration, 1) * 60 * 1000,
-            );
+        const toLocalDateTime = (date: Date) => {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
+            const hours = String(date.getHours()).padStart(2, "0");
+            const minutes = String(date.getMinutes()).padStart(2, "0");
 
-            const toLocalDateTime = (date: Date) => {
-                const year = date.getFullYear();
-                const month = String(date.getMonth() + 1).padStart(2, "0");
-                const day = String(date.getDate()).padStart(2, "0");
-                const hours = String(date.getHours()).padStart(2, "0");
-                const minutes = String(date.getMinutes()).padStart(2, "0");
-                return `${year}-${month}-${day}T${hours}:${minutes}:00`;
-            };
+            return `${year}-${month}-${day}T${hours}:${minutes}:00`;
+        };
 
-            const statusMap: Record<BookingStatus, NonNullable<CalendarEvent["status"]>> = {
-                Pending: "pending",
-                Confirmed: "confirmed",
-                Declined: "rejected",
-                Completed: "completed",
-            };
+        const statusMap: Record<
+            DashboardAppointmentStatus,
+            NonNullable<CalendarEvent["status"]>
+        > = {
+            Pending: "pending",
+            Approved: "approved",
+            Rejected: "rejected",
+            Completed: "completed",
+            Cancelled: "cancelled",
+        };
 
-            return {
-                id: booking.id,
-                title: booking.patient,
-                startAt: toLocalDateTime(start),
-                endAt: toLocalDateTime(end),
-                type: "appointment",
-                status: statusMap[booking.status],
-                personName: booking.doctor,
-                serviceName: booking.service,
-                description: `${booking.branch} · ${booking.patient}`,
-            };
-        });
+        return filteredBookings.flatMap((booking) =>
+            booking.services.map((service) => {
+                const normalizedTime = service.time.slice(0, 5);
+                const start = new Date(
+                    `${booking.date}T${normalizedTime}:00`,
+                );
+
+                const end = new Date(
+                    start.getTime() +
+                    Math.max(service.duration, 1) * 60 * 1000,
+                );
+
+                return {
+                    id: service.id,
+                    bookingId: booking.id,
+                    title: `${service.service} - ${booking.patient}`,
+                    startAt: toLocalDateTime(start),
+                    endAt: toLocalDateTime(end),
+                    type: "appointment",
+                    status: statusMap[booking.status],
+                    personName: service.doctor,
+                    serviceName: service.service,
+                    description: `${booking.branch} · ${booking.patient}`,
+                };
+            }),
+        );
     }, [filteredBookings]);
 
     const counts = useMemo(
         () => ({
             all: bookings.length,
             pending: bookings.filter((b) => b.status === "Pending").length,
-            confirmed: bookings.filter((b) => b.status === "Confirmed").length,
+            approved: bookings.filter((b) => b.status === "Approved").length,
             completed: bookings.filter((b) => b.status === "Completed").length,
         }),
         [bookings],
@@ -303,7 +316,7 @@ export default function BookingsPage() {
 
     async function updateStatus(
         booking: DashboardBooking,
-        status: "Confirmed" | "Declined",
+        status: "Approved" | "Rejected",
     ) {
         if (isUpdatingStatus) return;
 
@@ -313,7 +326,7 @@ export default function BookingsPage() {
         try {
             await saveBookingStatus(
                 booking.id,
-                status === "Confirmed" ? "Approved" : "Rejected",
+                status === "Approved" ? "Approved" : "Rejected",
             );
 
             await loadBookings();
@@ -402,8 +415,8 @@ export default function BookingsPage() {
                         color: "bg-amber-50 text-amber-700",
                     },
                     {
-                        label: "Confirmed",
-                        value: counts.confirmed,
+                        label: "Approved",
+                        value: counts.approved,
                         icon: Check,
                         color: "bg-emerald-50 text-emerald-700",
                     },
@@ -465,8 +478,8 @@ export default function BookingsPage() {
                                 onClick={() => setViewMode("table")}
                                 aria-pressed={viewMode === "table"}
                                 className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition ${viewMode === "table"
-                                        ? "bg-white text-[#176B55] shadow-sm"
-                                        : "text-slate-500 hover:text-[#176B55]"
+                                    ? "bg-white text-[#176B55] shadow-sm"
+                                    : "text-slate-500 hover:text-[#176B55]"
                                     }`}
                             >
                                 <ClipboardList size={15} />
@@ -477,8 +490,8 @@ export default function BookingsPage() {
                                 onClick={() => setViewMode("calendar")}
                                 aria-pressed={viewMode === "calendar"}
                                 className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition ${viewMode === "calendar"
-                                        ? "bg-white text-[#176B55] shadow-sm"
-                                        : "text-slate-500 hover:text-[#176B55]"
+                                    ? "bg-white text-[#176B55] shadow-sm"
+                                    : "text-slate-500 hover:text-[#176B55]"
                                     }`}
                             >
                                 <CalendarDays size={15} />
@@ -573,8 +586,9 @@ export default function BookingsPage() {
                             onDateChange={setCalendarDate}
                             onEventClick={(event) => {
                                 const booking = filteredBookings.find(
-                                    (item) => item.id === event.id,
+                                    (item) => item.id === event.bookingId,
                                 );
+                                console.log("Clicked event:", event, "Booking:", booking, 'filteredBookings:', filteredBookings);
                                 if (booking) openBooking(booking);
                             }}
                             startHour={7}
@@ -589,13 +603,13 @@ export default function BookingsPage() {
                                     className: "border-amber-500 bg-amber-50 text-amber-700",
                                 },
                                 {
-                                    status: "confirmed",
-                                    label: "Confirmed",
+                                    status: "approved",
+                                    label: "Approved",
                                     className: "border-emerald-500 bg-emerald-50 text-emerald-700",
                                 },
                                 {
                                     status: "rejected",
-                                    label: "Declined",
+                                    label: "Rejected",
                                     className: "border-rose-500 bg-rose-50 text-rose-700",
                                 },
                                 {
@@ -651,16 +665,48 @@ export default function BookingsPage() {
                                                         {formatDate(booking.date)}
                                                     </p>
                                                     <p className="mt-1 text-xs text-slate-500">
-                                                        {formatTime(booking.time)}
+                                                        {booking.services.length > 0
+                                                            ? formatTime(booking.services[0].time)
+                                                            : "No scheduled services"}
                                                     </p>
                                                 </td>
 
-                                                <td className="px-5 py-4 text-sm text-slate-600">
-                                                    {booking.service}
+                                                <td className="px-5 py-4">
+                                                    <div className="space-y-1">
+                                                        {booking.services.slice(0, 2).map((service) => (
+                                                            <p
+                                                                key={service.id}
+                                                                className="text-sm text-slate-600"
+                                                            >
+                                                                {service.service}
+                                                            </p>
+                                                        ))}
+
+                                                        {booking.services.length > 2 && (
+                                                            <p className="text-xs font-medium text-[#176B55]">
+                                                                +{booking.services.length - 2} more
+                                                            </p>
+                                                        )}
+                                                    </div>
                                                 </td>
 
-                                                <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
-                                                    {booking.doctor}
+                                                <td className="px-5 py-4">
+                                                    <div className="space-y-1">
+                                                        {booking.services.slice(0, 2).map((service) => (
+                                                            <p
+                                                                key={service.id}
+                                                                className="whitespace-nowrap text-sm text-slate-600"
+                                                            >
+                                                                {service.doctor}
+                                                            </p>
+                                                        ))}
+
+                                                        {booking.services.length > 2 && (
+                                                            <p className="text-xs font-medium text-[#176B55]">
+                                                                +{booking.services.length - 2} more
+                                                            </p>
+                                                        )}
+                                                    </div>
                                                 </td>
 
                                                 <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
@@ -775,8 +821,8 @@ export default function BookingsPage() {
                                                     type="button"
                                                     onClick={() => setCurrentPage(page)}
                                                     className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold transition ${currentPage === page
-                                                            ? "bg-[#176B55] text-white"
-                                                            : "text-slate-600 hover:bg-slate-100"
+                                                        ? "bg-[#176B55] text-white"
+                                                        : "text-slate-600 hover:bg-slate-100"
                                                         }`}
                                                 >
                                                     {page}

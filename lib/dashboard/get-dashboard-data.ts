@@ -1,4 +1,3 @@
-
 import "server-only";
 
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -23,6 +22,7 @@ export type DashboardData = {
   branches: string[];
   todayAppointments: {
     id: string;
+    bookingId: string;
     patient: string;
     service: string;
     doctor: string;
@@ -45,6 +45,13 @@ export type DashboardData = {
     service: string;
     branch: string;
   }[];
+};
+
+type BookingServiceRecord = {
+  id: string;
+  service_name: string | null;
+  doctor_id: string | null;
+  appointment_time: string;
 };
 
 function getManilaDate(date = new Date()) {
@@ -90,10 +97,7 @@ function isWithinWorkingHours(
   return current >= start && current < end;
 }
 
-function formatDatabaseError(
-  message: string,
-  operation: string,
-): Error {
+function formatDatabaseError(message: string, operation: string): Error {
   return new Error(`Dashboard ${operation} failed: ${message}`);
 }
 
@@ -111,7 +115,6 @@ export async function getDashboardData(
     new Date(`${today}T12:00:00+08:00`).getTime() -
       89 * 24 * 60 * 60 * 1000,
   );
-
   const analyticsStartDate = getManilaDate(analyticsStart);
 
   const [
@@ -125,11 +128,22 @@ export async function getDashboardData(
     supabase
       .from("bookings")
       .select(
-        "id, patient_full_name, service_name, doctor_id, branch_id, appointment_date, appointment_time, status",
+        `
+          id,
+          patient_full_name,
+          branch_id,
+          appointment_date,
+          status,
+          booking_services (
+            id,
+            service_name,
+            doctor_id,
+            appointment_time
+          )
+        `,
       )
       .eq("clinic_id", clinicId)
-      .eq("appointment_date", today)
-      .order("appointment_time", { ascending: true }),
+      .eq("appointment_date", today),
 
     supabase
       .from("bookings")
@@ -142,7 +156,16 @@ export async function getDashboardData(
     supabase
       .from("bookings")
       .select(
-        "id, appointment_date, status, service_name, branch_id",
+        `
+          id,
+          appointment_date,
+          status,
+          branch_id,
+          booking_services (
+            id,
+            service_name
+          )
+        `,
       )
       .eq("clinic_id", clinicId)
       .gte("appointment_date", analyticsStartDate)
@@ -187,17 +210,11 @@ export async function getDashboardData(
   }
 
   if (doctorsResult.error) {
-    throw formatDatabaseError(
-      doctorsResult.error.message,
-      "doctors",
-    );
+    throw formatDatabaseError(doctorsResult.error.message, "doctors");
   }
 
   if (branchesResult.error) {
-    throw formatDatabaseError(
-      branchesResult.error.message,
-      "branches",
-    );
+    throw formatDatabaseError(branchesResult.error.message, "branches");
   }
 
   if (doctorBranchesResult.error) {
@@ -207,23 +224,34 @@ export async function getDashboardData(
     );
   }
 
-  const bookings = todayBookingsResult.data ?? [];
+  const bookings = (todayBookingsResult.data ?? []) as Array<{
+    id: string;
+    patient_full_name: string;
+    branch_id: string;
+    appointment_date: string;
+    status: string;
+    booking_services: BookingServiceRecord[];
+  }>;
+
   const doctors = doctorsResult.data ?? [];
   const branches = branchesResult.data ?? [];
   const doctorBranches = doctorBranchesResult.data ?? [];
-  const analyticsBookings = analyticsBookingsResult.data ?? [];
+  const analyticsBookings = (analyticsBookingsResult.data ?? []) as Array<{
+    id: string;
+    appointment_date: string;
+    status: string;
+    branch_id: string;
+    booking_services: Pick<BookingServiceRecord, "id" | "service_name">[];
+  }>;
 
   const branchMap = new Map(
     branches.map((branch) => [branch.id, branch.name]),
   );
-
   const doctorMap = new Map(
     doctors.map((doctor) => [doctor.id, doctor]),
   );
 
-  const doctorBranchIds = doctorBranches.map(
-    (assignment) => assignment.id,
-  );
+  const doctorBranchIds = doctorBranches.map((assignment) => assignment.id);
 
   let workingHours: {
     doctor_branch_id: string;
@@ -235,9 +263,7 @@ export async function getDashboardData(
   if (doctorBranchIds.length > 0) {
     const workingHoursResult = await supabase
       .from("doctor_working_hours")
-      .select(
-        "doctor_branch_id, day_of_week, start_time, end_time",
-      )
+      .select("doctor_branch_id, day_of_week, start_time, end_time")
       .in("doctor_branch_id", doctorBranchIds);
 
     if (workingHoursResult.error) {
@@ -281,26 +307,38 @@ export async function getDashboardData(
     }));
   });
 
-  const todayAppointments = bookings.map((booking) => ({
-    id: booking.id,
-    patient: booking.patient_full_name,
-    service: booking.service_name,
-    doctor: doctorMap.get(booking.doctor_id)?.name ?? "Unassigned",
-    branch: branchMap.get(booking.branch_id) ?? "Unknown branch",
-    time: normalizeTime(booking.appointment_time),
-    status: booking.status as DashboardAppointmentStatus,
-  }));
+  // A parent booking can contain several service appointments.
+  // Flatten them so the dashboard can display each service's own doctor and time.
+  const todayAppointments = bookings.flatMap((booking) =>
+    (booking.booking_services ?? []).map((service) => ({
+      id: service.id,
+      bookingId: booking.id,
+      patient: booking.patient_full_name,
+      service: service.service_name ?? "Unspecified service",
+      doctor: service.doctor_id
+        ? (doctorMap.get(service.doctor_id)?.name ?? "Unassigned")
+        : "Unassigned",
+      branch: branchMap.get(booking.branch_id) ?? "Unknown branch",
+      time: normalizeTime(service.appointment_time),
+      status: booking.status as DashboardAppointmentStatus,
+    })),
+  );
 
-  const analytics = analyticsBookings.map((booking) => ({
-    date: booking.appointment_date,
-    status: booking.status as DashboardAppointmentStatus,
-    service: booking.service_name ?? "Unspecified service",
-    branch: branchMap.get(booking.branch_id) ?? "Unknown branch",
-  }));
+  todayAppointments.sort((a, b) => a.time.localeCompare(b.time));
+
+  const analytics = analyticsBookings.flatMap((booking) =>
+    (booking.booking_services ?? []).map((service) => ({
+      date: booking.appointment_date,
+      status: booking.status as DashboardAppointmentStatus,
+      service: service.service_name ?? "Unspecified service",
+      branch: branchMap.get(booking.branch_id) ?? "Unknown branch",
+    })),
+  );
 
   return {
     today,
     stats: {
+      // These counts represent parent bookings, not individual service rows.
       appointmentsToday: bookings.length,
       awaitingApproval: bookings.filter(
         (booking) => booking.status === "Pending",
