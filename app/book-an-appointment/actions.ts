@@ -51,10 +51,12 @@ export type BookingOptions = {
 export type CreateBookingInput = {
   clinicId: string;
   branchId: string;
-  serviceId: string;
-  doctorId: string;
   date: string;
-  time: string;
+  services: {
+    serviceId: string;
+    doctorId: string;
+    time: string;
+  }[];
   patient: {
     fullName: string;
     email: string;
@@ -473,7 +475,8 @@ async function getAssignmentAndService(
       input.doctorId,
     ].every(isUuid)
   ) {
-    fail("Please select a valid branch, service, and doctor.");
+    console.log("Invalid input for available booking slots:", input);
+    fail("Please select a valid branch, service, and doctor. " + JSON.stringify(input));
   }
 
   const options = await getPublicBookingOptions(input.clinicId);
@@ -538,6 +541,7 @@ export async function getAvailableBookingSlots(
     !isUuid(input.serviceId) ||
     !isUuid(input.doctorId)
   ) {
+    console.log("Invalid input for available booking slots:", input);
     fail("Please select a valid branch, service, and doctor.");
   }
 
@@ -553,23 +557,30 @@ export async function getAvailableBookingSlots(
     .eq("day_of_week", weekday);
 
   if (hoursError) {
-    console.error(
-      "Failed to load doctor schedule:",
-      hoursError.message,
-    );
-
+    console.error("Failed to load doctor schedule:", hoursError.message);
     fail("Unable to load the doctor's schedule.");
   }
 
   if (!workingHours?.length) return [];
 
+  // Load this doctor's existing service appointments for the selected date.
+  // Do not filter by branch: doctors cannot have overlapping appointments
+  // across different branches.
   const { data: bookings, error: bookingsError } = await supabase
-    .from("bookings")
-    .select("appointment_time, service_duration")
-    .eq("clinic_id", input.clinicId)
+    .from("booking_services")
+    .select(`
+      appointment_time,
+      service_duration,
+      bookings!inner (
+        clinic_id,
+        appointment_date,
+        status
+      )
+    `)
     .eq("doctor_id", input.doctorId)
-    .eq("appointment_date", input.date)
-    .not("status", "in", '("Rejected","Cancelled")');
+    .eq("bookings.clinic_id", input.clinicId)
+    .eq("bookings.appointment_date", input.date)
+    .not("bookings.status", "in", '("Rejected","Cancelled")');
 
   if (bookingsError) {
     console.error(
@@ -597,11 +608,12 @@ export async function getAvailableBookingSlots(
     const start = timeToMinutes(range.start_time);
     const end = timeToMinutes(range.end_time);
 
-    // Generate slots every 30 minutes. The entire service must fit.
+    // Generate slots every 30 minutes.
+    // The entire service duration must fit within working hours.
     for (
       let slotStart = start;
       slotStart + duration <= end;
-      slotStart += 30
+      slotStart += 15
     ) {
       if (today && slotStart <= nowMinutes) continue;
 
@@ -634,6 +646,7 @@ export async function getAvailableBookingSlots(
   });
 }
 
+
 export async function createPublicBooking(
   input: CreateBookingInput,
 ) {
@@ -641,6 +654,17 @@ export async function createPublicBooking(
     fail("Invalid booking details.");
   }
 
+  if (
+    !input.clinicId ||
+    !input.branchId ||
+    !input.date ||
+    !Array.isArray(input.services) ||
+    input.services.length === 0
+  ) {
+    fail("Please complete all required booking details.");
+  }
+
+  // Validate patient details.
   const fullName =
     typeof input.patient?.fullName === "string"
       ? input.patient.fullName.trim()
@@ -678,63 +702,162 @@ export async function createPublicBooking(
   }
 
   const { weekday } = parseDate(input.date);
-  const appointmentTime = toSqlTime(input.time);
-  const slotStart = timeToMinutes(appointmentTime);
 
-  const {
-    supabase,
-    assignmentId,
-    service,
-    duration,
-    price,
-  } = await getAssignmentAndService(input);
-
-  const { data: workingHours, error: hoursError } = await supabase
-    .from("doctor_working_hours")
-    .select("start_time, end_time")
-    .eq("doctor_branch_id", assignmentId)
-    .eq("day_of_week", weekday);
-
-  if (hoursError) {
-    console.error(
-      "Failed to verify doctor schedule:",
-      hoursError.message,
-    );
-
-    fail("Unable to verify the doctor's schedule.");
+  if (input.date < manilaDateString()) {
+    fail("Please select a valid future appointment date.");
   }
 
-  const slotEnd = slotStart + duration;
-
-  const withinWorkingHours = (workingHours ?? []).some(
-    (range) =>
-      slotStart >= timeToMinutes(range.start_time) &&
-      slotEnd <= timeToMinutes(range.end_time),
+  // Prevent duplicate service selections.
+  const serviceIds = input.services.map(
+    (item) => item.serviceId,
   );
 
-  if (!withinWorkingHours) {
-    fail(
-      "That time is outside the doctor's working hours. Please choose another slot.",
-    );
+  if (new Set(serviceIds).size !== serviceIds.length) {
+    fail("A service can only be selected once per booking.");
   }
 
-  if (
-    input.date === manilaDateString() &&
-    slotStart <= manilaMinutesNow()
-  ) {
-    fail(
-      "That appointment time has already passed. Please choose another time.",
+  // Resolve each service using its assigned doctor's
+  // branch-specific price and duration.
+  const scheduledServices = [];
+
+  let supabase:
+  | Awaited<ReturnType<typeof getAssignmentAndService>>["supabase"]
+  | null = null;
+
+  for (const selection of input.services) {
+    if (
+      !selection.serviceId ||
+      !selection.doctorId ||
+      !selection.time
+    ) {
+      fail("Please select a doctor and time for every service.");
+    }
+
+    const appointmentTime = toSqlTime(selection.time);
+    const slotStart = timeToMinutes(appointmentTime);
+
+    const assignment = await getAssignmentAndService({
+      clinicId: input.clinicId,
+      branchId: input.branchId,
+      serviceId: selection.serviceId,
+      doctorId: selection.doctorId,
+      date: input.date,
+    });
+
+    supabase = assignment.supabase;
+
+    const {
+      assignmentId,
+      service,
+      duration,
+      price,
+    } = assignment;
+
+    if (!duration || duration <= 0) {
+      fail(`Invalid duration for ${service.name}.`);
+    }
+
+    const slotEnd = slotStart + duration;
+
+    // Verify the doctor's working hours.
+    const { data: workingHours, error: hoursError } =
+      await supabase
+        .from("doctor_working_hours")
+        .select("start_time, end_time")
+        .eq("doctor_branch_id", assignmentId)
+        .eq("day_of_week", weekday);
+
+    if (hoursError) {
+      console.error(
+        "Failed to verify doctor schedule:",
+        hoursError.message,
+      );
+
+      fail("Unable to verify the doctor's schedule.");
+    }
+
+    const withinWorkingHours = (workingHours ?? []).some(
+      (range) =>
+        slotStart >= timeToMinutes(range.start_time) &&
+        slotEnd <= timeToMinutes(range.end_time),
     );
+
+    if (!withinWorkingHours) {
+      fail(
+        `The selected time for ${service.name} is outside the doctor's working hours.`,
+      );
+    }
+
+    // Prevent booking past appointment times.
+    if (
+      input.date === manilaDateString() &&
+      slotStart <= manilaMinutesNow()
+    ) {
+      fail(
+        `The selected time for ${service.name} has already passed.`,
+      );
+    }
+
+    scheduledServices.push({
+      serviceId: selection.serviceId,
+      doctorId: selection.doctorId,
+      appointmentTime,
+      serviceName: service.name,
+      servicePrice: price,
+      serviceDuration: duration,
+      slotStart,
+      slotEnd,
+    });
   }
+
+  if (!supabase) {
+    fail("Unable to process your booking.");
+  }
+
+  // Check for overlapping services within this booking.
+  for (let i = 0; i < scheduledServices.length; i++) {
+    for (let j = i + 1; j < scheduledServices.length; j++) {
+      const first = scheduledServices[i];
+      const second = scheduledServices[j];
+
+      if (
+        first.doctorId === second.doctorId &&
+        first.slotStart < second.slotEnd &&
+        second.slotStart < first.slotEnd
+      ) {
+        fail(
+          "Two services assigned to the same doctor cannot have overlapping appointment times.",
+        );
+      }
+    }
+  }
+
+  // Check existing appointments for every selected doctor.
+  // Query booking_services because appointment details now
+  // belong to the child records.
+  const doctorIds = [
+    ...new Set(
+      scheduledServices.map((item) => item.doctorId),
+    ),
+  ];
 
   const { data: existingBookings, error: bookingsError } =
     await supabase
-      .from("bookings")
-      .select("appointment_time, service_duration")
-      .eq("clinic_id", input.clinicId)
-      .eq("doctor_id", input.doctorId)
-      .eq("appointment_date", input.date)
-      .not("status", "in", '("Rejected","Cancelled")');
+      .from("booking_services")
+      .select(`
+        doctor_id,
+        appointment_time,
+        service_duration,
+        bookings!inner (
+          clinic_id,
+          appointment_date,
+          status
+        )
+      `)
+      .in("doctor_id", doctorIds)
+      .eq("bookings.clinic_id", input.clinicId)
+      .eq("bookings.appointment_date", input.date)
+      .not("bookings.status", "in", '("Rejected","Cancelled")');
 
   if (bookingsError) {
     console.error(
@@ -745,56 +868,104 @@ export async function createPublicBooking(
     fail("Unable to verify appointment availability.");
   }
 
-  const overlaps = (existingBookings ?? []).some((existing) => {
-    const existingStart = timeToMinutes(existing.appointment_time);
-    const existingEnd =
-      existingStart + Number(existing.service_duration || 0);
+  for (const scheduled of scheduledServices) {
+    const overlaps = (existingBookings ?? []).some(
+      (existing) => {
+        if (existing.doctor_id !== scheduled.doctorId) {
+          return false;
+        }
 
-    return slotStart < existingEnd && existingStart < slotEnd;
-  });
+        const existingStart = timeToMinutes(
+          existing.appointment_time,
+        );
 
-  if (overlaps) {
-    fail(
-      "That appointment time is no longer available. Please choose another time.",
+        const existingEnd =
+          existingStart + Number(existing.service_duration || 0);
+
+        return (
+          scheduled.slotStart < existingEnd &&
+          existingStart < scheduled.slotEnd
+        );
+      },
     );
+
+    if (overlaps) {
+      fail(
+        `The selected time for ${scheduled.serviceName} is no longer available. Please choose another time.`,
+      );
+    }
   }
 
-  const { data, error } = await supabase
-    .from("bookings")
-    .insert({
-      clinic_id: input.clinicId,
-      branch_id: input.branchId,
-      doctor_id: input.doctorId,
-      service_id: input.serviceId,
+  // Create the parent booking.
+  const { data: booking, error: bookingError } =
+    await supabase
+      .from("bookings")
+      .insert({
+        clinic_id: input.clinicId,
+        branch_id: input.branchId,
 
-      patient_full_name: fullName,
-      patient_email: email,
-      patient_phone: phone,
-      patient_notes: notes || null,
+        patient_full_name: fullName,
+        patient_email: email,
+        patient_phone: phone,
+        patient_notes: notes || null,
 
-      appointment_date: input.date,
-      appointment_time: appointmentTime,
+        appointment_date: input.date,
+        status: "Pending",
+      })
+      .select("id")
+      .single();
 
-      service_name: service.name,
-      service_price: price,
-      service_duration: duration,
-
-      status: "Pending",
-    })
-    .select("id")
-    .single();
-
-  if (error || !data) {
+  if (bookingError || !booking) {
     console.error(
       "Failed to create booking:",
-      error?.message,
+      bookingError?.message,
     );
 
     fail("Unable to submit your booking. Please try again.");
   }
 
+  // Create one child record for every selected service.
+  const bookingServiceRecords = scheduledServices.map(
+    (item) => ({
+      booking_id: booking.id,
+      service_id: item.serviceId,
+      doctor_id: item.doctorId,
+      appointment_time: item.appointmentTime,
+      service_name: item.serviceName,
+      service_price: item.servicePrice,
+      service_duration: item.serviceDuration,
+    }),
+  );
+
+  const { error: servicesError } = await supabase
+    .from("booking_services")
+    .insert(bookingServiceRecords);
+
+  if (servicesError) {
+    console.error(
+      "Failed to create booking services:",
+      servicesError.message,
+    );
+
+    // Clean up the parent booking to avoid an incomplete booking.
+    const { error: cleanupError } = await supabase
+      .from("bookings")
+      .delete()
+      .eq("id", booking.id);
+
+    if (cleanupError) {
+      console.error(
+        "Failed to clean up incomplete booking:",
+        cleanupError.message,
+      );
+    }
+
+    fail("Unable to save all selected services. Please try again.");
+  }
+
   return {
     success: true,
-    bookingId: data.id,
+    bookingId: booking.id,
   };
 }
+

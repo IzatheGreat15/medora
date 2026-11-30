@@ -16,12 +16,18 @@ export type Service = {
   category: string;
 };
 
+export type DoctorBranchService = {
+  branchId: string;
+  serviceId: string;
+  price?: number;
+  durationMinutes?: number;
+};
+
 export type Doctor = {
   id: string;
   name: string;
   title: string;
-  branchIds: string[];
-  serviceIds: string[];
+  branchServices: DoctorBranchService[];
   availability: string;
   initials: string;
 };
@@ -33,11 +39,25 @@ export type PatientDetails = {
   notes: string;
 };
 
-export type BookingState = {
-  branchId: string;
+// Each service has its own doctor and appointment time.
+export type BookingServiceSelection = {
   serviceId: string;
   doctorId: string;
-  date: string;
   time: string;
+};
+
+// Used by the booking summary and review components.
+export type ScheduledBookingService = {
+  service: Service;
+  doctor?: Doctor;
+  time: string;
+  price: number;
+  durationMinutes: number;
+};
+
+export type BookingState = {
+  branchId: string;
+  services: BookingServiceSelection[];
+  date: string;
   patient: PatientDetails;
 };

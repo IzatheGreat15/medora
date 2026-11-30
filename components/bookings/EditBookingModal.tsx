@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   getBookingEditOptions,
   getPendingBookingEditSlots,
@@ -10,13 +10,19 @@ import {
   type BookingEditOptions,
   type DashboardBooking,
 } from "@/app/(dashboard)/bookings/actions";
-import { X, Loader2, CalendarDays, Clock3 } from "lucide-react";
+import { X, Loader2, CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
 
 type Props = {
   booking: DashboardBooking | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
   onMessage: (message: string, type: "success" | "error") => void;
+};
+
+type ServiceSelection = {
+  serviceId: string;
+  doctorId: string;
+  time: string;
 };
 
 export default function EditBookingModal({
@@ -26,12 +32,20 @@ export default function EditBookingModal({
   onMessage,
 }: Props) {
   const [options, setOptions] = useState<BookingEditOptions | null>(null);
+
   const [branchId, setBranchId] = useState("");
-  const [serviceId, setServiceId] = useState("");
-  const [doctorId, setDoctorId] = useState("");
-  const [date, setDate] = useState(booking?.date ?? new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }));
-  const [time, setTime] = useState("");
-  const [slots, setSlots] = useState<string[]>([]);
+  const [services, setServices] = useState<ServiceSelection[]>([]);
+  const [date, setDate] = useState(
+    booking?.date ??
+      new Date().toLocaleDateString("en-CA", {
+        timeZone: "Asia/Manila",
+      }),
+  );
+
+  const [slotsByService, setSlotsByService] = useState<
+    Record<string, string[]>
+  >({});
+
   const [fullName, setFullName] = useState(booking?.patient ?? "");
   const [email, setEmail] = useState(booking?.email ?? "");
   const [phone, setPhone] = useState(booking?.phone ?? "");
@@ -41,6 +55,7 @@ export default function EditBookingModal({
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Load booking options and existing booking selections.
   useEffect(() => {
     let active = true;
 
@@ -56,20 +71,22 @@ export default function EditBookingModal({
           const initialBranch = result.branches.find(
             (item) => item.name === booking.branch,
           );
-          const initialService = result.services.find(
-            (item) => item.name === booking.service,
-          );
-          const initialDoctor = result.doctors.find(
-            (item) => item.name === booking.doctor,
-          );
 
           setBranchId(initialBranch?.id ?? "");
-          setServiceId(initialService?.id ?? "");
-          setDoctorId(initialDoctor?.id ?? "");
+
+          setServices(
+            booking.services.map((item) => ({
+              serviceId: item.serviceId,
+              doctorId: item.doctorId,
+              time: item.time,
+            })),
+          );
         }
       } catch (error) {
         onMessage(
-          error instanceof Error ? error.message : "Unable to load booking options.",
+          error instanceof Error
+            ? error.message
+            : "Unable to load booking options.",
           "error",
         );
       } finally {
@@ -84,63 +101,158 @@ export default function EditBookingModal({
     };
   }, [booking, onMessage]);
 
-  const branchServices = useMemo(
-    () =>
-      options?.doctors.find((doctor) => doctor.id === doctorId)
-        ?.branchServices ?? [],
-    [options, doctorId],
-  );
-
+  // Services available at the selected branch.
   const availableServices = useMemo(() => {
     if (!options || !branchId) return [];
 
     return options.services.filter((service) =>
       options.doctors.some((doctor) =>
         doctor.branchServices.some(
-          (item) =>
-            item.branchId === branchId &&
-            item.serviceId === service.id,
+          (assignment) =>
+            assignment.branchId === branchId &&
+            assignment.serviceId === service.id,
         ),
       ),
     );
   }, [options, branchId]);
 
-  const availableDoctors = useMemo(() => {
-    return (
-      options?.doctors.filter((doctor) =>
-        doctor.branchServices.some(
-          (item) =>
-            item.branchId === branchId &&
-            item.serviceId === serviceId,
-        ),
-      ) ?? []
+  // Service IDs already selected.
+  const selectedServiceIds = useMemo(
+    () => services.map((item) => item.serviceId),
+    [services],
+  );
+
+  // Add a service.
+  function handleAddService() {
+    const nextService = availableServices.find(
+      (service) => !selectedServiceIds.includes(service.id),
     );
-  }, [options, branchId, serviceId]);
 
-  const selectedService = options?.services.find(
-    (item) => item.id === serviceId,
-  );
+    if (!nextService) return;
 
-  const selectedDoctorService = branchServices.find(
-    (item) =>
-      item.branchId === branchId &&
-      item.serviceId === serviceId,
-  );
+    setServices((current) => [
+      ...current,
+      {
+        serviceId: nextService.id,
+        doctorId: "",
+        time: "",
+      },
+    ]);
+  }
 
-  const duration =
-    selectedDoctorService?.durationMinutes ??
-    selectedService?.durationMinutes ??
-    0;
+  // Remove a service.
+  function handleRemoveService(index: number) {
+    setServices((current) =>
+      current.filter((_, itemIndex) => itemIndex !== index),
+    );
+  }
 
-  const price =
-    selectedDoctorService?.price ??
-    selectedService?.price ??
-    0;
+  // Change a service selection.
+  function handleServiceChange(index: number, serviceId: string) {
+    setServices((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index
+          ? {
+              serviceId,
+              doctorId: "",
+              time: "",
+            }
+          : item,
+      ),
+    );
+  }
 
+  // Change the assigned doctor.
+  function handleDoctorChange(index: number, doctorId: string) {
+    setServices((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index
+          ? {
+              ...item,
+              doctorId,
+              time: "",
+            }
+          : item,
+      ),
+    );
+  }
+
+  // Change appointment time.
+  function handleTimeChange(index: number, time: string) {
+    setServices((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index
+          ? { ...item, time }
+          : item,
+      ),
+    );
+  }
+
+  // Change branch.
+  function handleBranchChange(value: string) {
+    setBranchId(value);
+    setServices([]);
+    setSlotsByService({});
+  }
+
+  // Get doctors available for a particular service.
+  function getAvailableDoctors(serviceId: string) {
+    if (!options || !branchId || !serviceId) return [];
+
+    return options.doctors.filter((doctor) =>
+      doctor.branchServices.some(
+        (assignment) =>
+          assignment.branchId === branchId &&
+          assignment.serviceId === serviceId,
+      ),
+    );
+  }
+
+  // Get the effective price and duration for a service/doctor combination.
+  function getServiceDetails(selection: ServiceSelection) {
+    const service = options?.services.find(
+      (item) => item.id === selection.serviceId,
+    );
+
+    const doctor = options?.doctors.find(
+      (item) => item.id === selection.doctorId,
+    );
+
+    const assignment = doctor?.branchServices.find(
+      (item) =>
+        item.branchId === branchId &&
+        item.serviceId === selection.serviceId,
+    );
+
+    return {
+      service,
+      doctor,
+      duration:
+        assignment?.durationMinutes ??
+        service?.durationMinutes ??
+        0,
+      price:
+        assignment?.price ??
+        service?.price ??
+        0,
+    };
+  }
+
+  // Load available slots separately for every service.
   useEffect(() => {
-    if (!branchId || !serviceId || !doctorId || !date) {
-      setSlots([]);
-      setTime("");
+    if (!branchId || !date || services.length === 0) {
+      setSlotsByService({});
+      setLoadingSlots(false);
+      return;
+    }
+
+    const completeSelections = services.filter(
+      (item) => item.serviceId && item.doctorId,
+    );
+
+    if (completeSelections.length === 0) {
+      setSlotsByService({});
+      setLoadingSlots(false);
       return;
     }
 
@@ -148,20 +260,37 @@ export default function EditBookingModal({
 
     async function loadSlots() {
       setLoadingSlots(true);
-      setSlots([]);
-      setTime("");
+      setSlotsByService({});
 
       try {
-        const result = await getPendingBookingEditSlots(booking?.id ?? null, {
-          branchId,
-          serviceId,
-          doctorId,
-          date,
+        const results = await Promise.all(
+          completeSelections.map(async (selection) => {
+            const slots = await getPendingBookingEditSlots(
+              booking?.id ?? null,
+              {
+                branchId,
+                serviceId: selection.serviceId,
+                doctorId: selection.doctorId,
+                date,
+              },
+            );
+
+            return {
+              serviceId: selection.serviceId,
+              slots,
+            };
+          }),
+        );
+
+        if (!active) return;
+
+        const mappedSlots: Record<string, string[]> = {};
+
+        results.forEach((result) => {
+          mappedSlots[result.serviceId] = result.slots;
         });
 
-        if (active) {
-          setSlots(result);
-        }
+        setSlotsByService(mappedSlots);
       } catch (error) {
         if (active) {
           onMessage(
@@ -181,26 +310,43 @@ export default function EditBookingModal({
     return () => {
       active = false;
     };
-  }, [booking?.id, branchId, serviceId, doctorId, date, onMessage]);
+  }, [booking?.id, branchId, date, services, onMessage]);
 
-  function handleBranchChange(value: string) {
-    setBranchId(value);
-    setServiceId("");
-    setDoctorId("");
-    setTime("");
-  }
+  const totalPrice = services.reduce((total, selection) => {
+    return total + getServiceDetails(selection).price;
+  }, 0);
 
-  function handleServiceChange(value: string) {
-    setServiceId(value);
-    setDoctorId("");
-    setTime("");
-  }
+  const totalDuration = services.reduce((total, selection) => {
+    return total + getServiceDetails(selection).duration;
+  }, 0);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  const allServicesComplete =
+    services.length > 0 &&
+    services.every(
+      (item) =>
+        item.serviceId &&
+        item.doctorId &&
+        item.time,
+    );
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!time) {
-      onMessage("Please select an available appointment time.", "error");
+    if (!branchId) {
+      onMessage("Please select a branch.", "error");
+      return;
+    }
+
+    if (services.length === 0) {
+      onMessage("Please add at least one service.", "error");
+      return;
+    }
+
+    if (!allServicesComplete) {
+      onMessage(
+        "Please select a service, doctor, and time for every appointment.",
+        "error",
+      );
       return;
     }
 
@@ -209,10 +355,12 @@ export default function EditBookingModal({
     try {
       const input = {
         branchId,
-        serviceId,
-        doctorId,
         date,
-        time,
+        services: services.map((selection) => ({
+          serviceId: selection.serviceId,
+          doctorId: selection.doctorId,
+          time: selection.time,
+        })),
         patient: {
           fullName,
           email,
@@ -226,11 +374,14 @@ export default function EditBookingModal({
           bookingId: booking.id,
           ...input,
         });
+
         onMessage("Booking updated successfully.", "success");
       } else {
         await createBooking(input);
+
         onMessage("Booking created successfully.", "success");
       }
+
       await onSaved();
     } catch (error) {
       onMessage(
@@ -260,18 +411,22 @@ export default function EditBookingModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+
+        {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               {booking ? "Pending booking" : "New booking"}
             </p>
+
             <h2 className="mt-1 text-xl font-bold text-[#173F35]">
               {booking ? "Edit booking" : "Add booking"}
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
               {booking
-                ? "You can make changes while this booking is pending."
-                : "Enter the patient's details and choose an available appointment."}
+                ? "Update the patient's appointment services and schedules."
+                : "Enter patient details and schedule one or more services."}
             </p>
           </div>
 
@@ -286,8 +441,13 @@ export default function EditBookingModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+
+            {/* Patient information */}
             <section>
               <h3 className="mb-3 text-sm font-semibold text-[#173F35]">
                 Patient information
@@ -298,6 +458,7 @@ export default function EditBookingModal({
                   <span className="mb-1.5 block text-sm font-medium text-slate-600">
                     Full name
                   </span>
+
                   <input
                     required
                     maxLength={150}
@@ -311,6 +472,7 @@ export default function EditBookingModal({
                   <span className="mb-1.5 block text-sm font-medium text-slate-600">
                     Email
                   </span>
+
                   <input
                     required
                     type="email"
@@ -324,6 +486,7 @@ export default function EditBookingModal({
                   <span className="mb-1.5 block text-sm font-medium text-slate-600">
                     Phone
                   </span>
+
                   <input
                     required
                     maxLength={40}
@@ -335,23 +498,29 @@ export default function EditBookingModal({
               </div>
             </section>
 
+            {/* Appointment details */}
             <section className="border-t border-slate-100 pt-5">
               <h3 className="mb-3 text-sm font-semibold text-[#173F35]">
                 Appointment details
               </h3>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label>
+              <div className="space-y-4">
+                {/* Branch */}
+                <label className="block">
                   <span className="mb-1.5 block text-sm font-medium text-slate-600">
                     Branch
                   </span>
+
                   <select
                     required
                     value={branchId}
-                    onChange={(event) => handleBranchChange(event.target.value)}
+                    onChange={(event) =>
+                      handleBranchChange(event.target.value)
+                    }
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
                   >
                     <option value="">Select branch</option>
+
                     {options?.branches.map((branch) => (
                       <option key={branch.id} value={branch.id}>
                         {branch.name}
@@ -360,51 +529,13 @@ export default function EditBookingModal({
                   </select>
                 </label>
 
-                <label>
-                  <span className="mb-1.5 block text-sm font-medium text-slate-600">
-                    Service
-                  </span>
-                  <select
-                    required
-                    value={serviceId}
-                    onChange={(event) => handleServiceChange(event.target.value)}
-                    disabled={!branchId}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
-                  >
-                    <option value="">Select service</option>
-                    {availableServices.map((service) => (
-                      <option key={service.id} value={service.id}>
-                        {service.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="sm:col-span-2">
-                  <span className="mb-1.5 block text-sm font-medium text-slate-600">
-                    Doctor
-                  </span>
-                  <select
-                    required
-                    value={doctorId}
-                    onChange={(event) => setDoctorId(event.target.value)}
-                    disabled={!serviceId}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
-                  >
-                    <option value="">Select doctor</option>
-                    {availableDoctors.map((doctor) => (
-                      <option key={doctor.id} value={doctor.id}>
-                        {doctor.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
+                {/* Shared appointment date */}
+                <label className="block">
                   <span className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-600">
                     <CalendarDays size={15} />
                     Appointment date
                   </span>
+
                   <input
                     required
                     type="date"
@@ -416,60 +547,245 @@ export default function EditBookingModal({
                     className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
                   />
                 </label>
-
-                <label>
-                  <span className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-600">
-                    <Clock3 size={15} />
-                    Appointment time
-                  </span>
-                  <select
-                    required
-                    value={time}
-                    onChange={(event) => setTime(event.target.value)}
-                    disabled={!doctorId || loadingSlots || slots.length === 0}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
-                  >
-                    <option value="">
-                      {loadingSlots
-                        ? "Loading available times..."
-                        : slots.length
-                          ? "Select time"
-                          : "No available times"}
-                    </option>
-                    {slots.map((slot) => (
-                      <option key={slot} value={slot}>
-                        {slot}
-                      </option>
-                    ))}
-                  </select>
-                </label>
               </div>
 
-              {selectedService && selectedDoctorService && (
-                <div className="mt-4 rounded-xl bg-[#DDF3E7]/50 p-4">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-600">Duration</span>
-                    <strong className="text-[#173F35]">
-                      {duration} minutes
-                    </strong>
+              {/* Services */}
+              <div className="mt-6">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-semibold text-[#173F35]">
+                      Services and schedules
+                    </h4>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      Assign a doctor and appointment time for each service.
+                    </p>
                   </div>
-                  <div className="mt-2 flex justify-between text-sm">
-                    <span className="text-slate-600">Service price</span>
-                    <strong className="text-[#173F35]">
-                      ₱{price.toLocaleString("en-PH", {
-                        minimumFractionDigits: 2,
-                      })}
-                    </strong>
-                  </div>
+
+                  <span className="rounded-full bg-[#DDF3E7] px-3 py-1 text-xs font-semibold text-[#176B55]">
+                    {services.length} selected
+                  </span>
                 </div>
-              )}
+
+                <div className="space-y-4">
+                  {services.map((selection, index) => {
+                    const availableDoctors = getAvailableDoctors(
+                      selection.serviceId,
+                    );
+
+                    const details = getServiceDetails(selection);
+
+                    const slots =
+                      slotsByService[selection.serviceId] ?? [];
+
+                    return (
+                      <div
+                        key={`${selection.serviceId}-${index}`}
+                        className="rounded-xl border border-slate-200 p-4"
+                      >
+                        <div className="mb-4 flex items-center justify-between">
+                          <h5 className="text-sm font-semibold text-[#173F35]">
+                            Service {index + 1}
+                          </h5>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveService(index)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50"
+                          >
+                            <Trash2 size={14} />
+                            Remove
+                          </button>
+                        </div>
+
+                        <div className="space-y-3">
+                          {/* Service */}
+                          <label className="block">
+                            <span className="mb-1.5 block text-sm font-medium text-slate-600">
+                              Service
+                            </span>
+
+                            <select
+                              required
+                              value={selection.serviceId}
+                              onChange={(event) =>
+                                handleServiceChange(
+                                  index,
+                                  event.target.value,
+                                )
+                              }
+                              disabled={!branchId}
+                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
+                            >
+                              <option value="">Select service</option>
+
+                              {availableServices.map((service) => (
+                                <option
+                                  key={service.id}
+                                  value={service.id}
+                                  disabled={
+                                    selectedServiceIds.includes(service.id) &&
+                                    service.id !== selection.serviceId
+                                  }
+                                >
+                                  {service.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {/* Doctor */}
+                          <label className="block">
+                            <span className="mb-1.5 block text-sm font-medium text-slate-600">
+                              Doctor
+                            </span>
+
+                            <select
+                              required
+                              value={selection.doctorId}
+                              onChange={(event) =>
+                                handleDoctorChange(
+                                  index,
+                                  event.target.value,
+                                )
+                              }
+                              disabled={!selection.serviceId}
+                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
+                            >
+                              <option value="">Select doctor</option>
+
+                              {availableDoctors.map((doctor) => (
+                                <option key={doctor.id} value={doctor.id}>
+                                  {doctor.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {/* Appointment time */}
+                          <label className="block">
+                            <span className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-600">
+                              <Clock3 size={15} />
+                              Appointment time
+                            </span>
+
+                            <select
+                              required
+                              value={selection.time}
+                              onChange={(event) =>
+                                handleTimeChange(index, event.target.value)
+                              }
+                              disabled={
+                                !selection.doctorId ||
+                                loadingSlots ||
+                                slots.length === 0
+                              }
+                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
+                            >
+                              <option value="">
+                                {loadingSlots
+                                  ? "Loading available times..."
+                                  : slots.length
+                                    ? "Select time"
+                                    : "No available times"}
+                              </option>
+
+                              {slots.map((slot) => (
+                                <option key={slot} value={slot}>
+                                  {slot}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {/* Service price and duration */}
+                          {details.service && selection.doctorId && (
+                            <div className="rounded-xl bg-[#DDF3E7]/50 p-3">
+                              <div className="flex justify-between text-sm">
+                                <span className="text-slate-600">
+                                  Duration
+                                </span>
+
+                                <strong className="text-[#173F35]">
+                                  {details.duration} minutes
+                                </strong>
+                              </div>
+
+                              <div className="mt-2 flex justify-between text-sm">
+                                <span className="text-slate-600">
+                                  Service price
+                                </span>
+
+                                <strong className="text-[#173F35]">
+                                  ₱
+                                  {details.price.toLocaleString("en-PH", {
+                                    minimumFractionDigits: 2,
+                                  })}
+                                </strong>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Add service */}
+                <button
+                  type="button"
+                  onClick={handleAddService}
+                  disabled={
+                    !branchId ||
+                    availableServices.length === 0 ||
+                    services.length >= availableServices.length ||
+                    availableServices.every((service) =>
+                      selectedServiceIds.includes(service.id),
+                    )
+                  }
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#176B55] px-4 py-3 text-sm font-semibold text-[#176B55] hover:bg-[#DDF3E7]/40 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus size={16} />
+                  Add another service
+                </button>
+
+                {/* Total */}
+                {services.length > 0 && (
+                  <div className="mt-4 rounded-xl bg-[#F5F8F5] p-4">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-600">
+                        Total duration
+                      </span>
+
+                      <strong className="text-[#173F35]">
+                        {totalDuration} minutes
+                      </strong>
+                    </div>
+
+                    <div className="mt-2 flex justify-between">
+                      <span className="text-sm font-semibold text-[#173F35]">
+                        Estimated total
+                      </span>
+
+                      <strong className="text-lg text-[#173F35]">
+                        ₱
+                        {totalPrice.toLocaleString("en-PH", {
+                          minimumFractionDigits: 2,
+                        })}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+              </div>
             </section>
 
+            {/* Patient notes */}
             <section className="border-t border-slate-100 pt-5">
               <label>
                 <span className="mb-1.5 block text-sm font-medium text-slate-600">
                   Patient notes
                 </span>
+
                 <textarea
                   rows={4}
                   maxLength={1000}
@@ -482,6 +798,7 @@ export default function EditBookingModal({
             </section>
           </div>
 
+          {/* Footer */}
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:justify-end">
             <button
               type="button"
@@ -494,13 +811,25 @@ export default function EditBookingModal({
 
             <button
               type="submit"
-              disabled={saving || loadingSlots || !time}
+              disabled={
+                saving ||
+                loadingSlots ||
+                !branchId ||
+                !allServicesComplete
+              }
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#173F35] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {saving && <Loader2 size={16} className="animate-spin" />}
+              {saving && (
+                <Loader2 size={16} className="animate-spin" />
+              )}
+
               {saving
-                ? booking ? "Saving changes..." : "Creating booking..."
-                : booking ? "Save changes" : "Create booking"}
+                ? booking
+                  ? "Saving changes..."
+                  : "Creating booking..."
+                : booking
+                  ? "Save changes"
+                  : "Create booking"}
             </button>
           </div>
         </form>

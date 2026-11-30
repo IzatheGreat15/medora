@@ -5,38 +5,59 @@ import type { Service } from '@/lib/booking/types';
 
 type ServiceStepProps = {
   services: Service[];
-  selectedId: string;
-  onSelect: (id: string) => void;
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
 };
 
 export default function ServiceStep({
   services,
-  selectedId,
-  onSelect,
+  selectedIds,
+  onChange,
 }: ServiceStepProps) {
+  const toggleService = (serviceId: string) => {
+    const isSelected = selectedIds.includes(serviceId);
+
+    if (isSelected) {
+      onChange(selectedIds.filter((id) => id !== serviceId));
+    } else {
+      onChange([...selectedIds, serviceId]);
+    }
+  };
+
   return (
     <section>
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Step 2 of 6
+        Step 2 of 5
       </p>
 
       <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-        What do you need help with?
+        What services do you need?
       </h1>
 
       <p className="mt-2 text-sm leading-6 text-slate-500 sm:text-base">
-        Choose a service to see matching doctors and appointment times.
+        Select one or more services you'd like to book. You can schedule each
+        service with a different doctor.
       </p>
 
-      <div className="mt-6 grid grid-cols-1 gap-3">
+      <div className="mt-5 flex items-center justify-between">
+        <p className="text-sm font-medium text-slate-700">
+          Available services
+        </p>
+
+        <span className="rounded-full bg-[#E8F4ED] px-3 py-1 text-xs font-semibold text-[#176B55]">
+          {selectedIds.length} selected
+        </span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-3">
         {services.map((service) => {
-          const selected = selectedId === service.id;
+          const selected = selectedIds.includes(service.id);
 
           return (
             <button
               key={service.id}
               type="button"
-              onClick={() => onSelect(service.id)}
+              onClick={() => toggleService(service.id)}
               aria-pressed={selected}
               className={`flex min-w-0 items-start gap-3 rounded-2xl border p-4 text-left transition sm:gap-4 sm:p-5 ${
                 selected
@@ -49,11 +70,9 @@ export default function ServiceStep({
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="break-words font-semibold text-slate-900">
-                    {service.name}
-                  </h2>
-                </div>
+                <h2 className="break-words font-semibold text-slate-900">
+                  {service.name}
+                </h2>
 
                 <p className="mt-1 break-words text-sm leading-5 text-slate-500">
                   {service.description}
@@ -100,6 +119,13 @@ export default function ServiceStep({
           </div>
         )}
       </div>
+
+      {selectedIds.length > 0 && (
+        <p className="mt-4 text-sm text-slate-500">
+          You can assign a doctor and appointment time for each selected
+          service in the next step.
+        </p>
+      )}
     </section>
   );
 }

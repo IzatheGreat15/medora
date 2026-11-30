@@ -469,19 +469,28 @@ export default function DoctorsPage() {
 
     const calendarEvents = useMemo<CalendarEvent[]>(() => {
         const [year, month, day] = calendarDate.split("-").map(Number);
-        const selected = new Date(year, month - 1, day, 12);
-        const mondayOffset = (selected.getDay() + 6) % 7;
-        const monday = new Date(selected);
+
+        // Get Monday of the selected week
+        const selectedDate = new Date(year, month - 1, day, 12);
+        const monday = new Date(selectedDate);
+        const mondayOffset = (selectedDate.getDay() + 6) % 7;
+
         monday.setDate(monday.getDate() - mondayOffset);
 
-        return filteredSchedules.flatMap((schedule) => {
-            const matchingDate = new Date(monday);
-            matchingDate.setDate(matchingDate.getDate() + ((schedule.dayOfWeek + 6) % 7));
-            const dateKey = getLocalDateKey(matchingDate);
+        return filteredSchedules.map((schedule) => {
+            const dayOffset = (schedule.dayOfWeek + 6) % 7;
+
+            const scheduleDate = new Date(monday);
+            scheduleDate.setDate(monday.getDate() + dayOffset);
+
+            const dateKey = getLocalDateKey(scheduleDate);
+
             const startTime = schedule.startTime.slice(0, 5);
             const endTime = schedule.endTime.slice(0, 5);
-            return [{
+
+            return {
                 id: schedule.id,
+                bookingId: "", // Working hours don't belong to a booking
                 title: schedule.doctorName,
                 startAt: `${dateKey}T${startTime}:00`,
                 endAt: `${dateKey}T${endTime}:00`,
@@ -492,7 +501,7 @@ export default function DoctorsPage() {
                 branchId: schedule.branchId,
                 resourceId: schedule.doctorId,
                 description: `${schedule.doctorName} · ${schedule.branchName}`,
-            }];
+            };
         });
     }, [filteredSchedules, calendarDate]);
 

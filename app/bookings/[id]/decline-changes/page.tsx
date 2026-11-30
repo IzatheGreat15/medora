@@ -1,3 +1,4 @@
+
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import DeclineChangesClient from "./DeclineChangesClient";
 
@@ -35,10 +36,15 @@ export default async function DeclineChangesPage({
       clinic_id,
       patient_full_name,
       appointment_date,
-      appointment_time,
-      service_name,
       status,
-      is_updated
+      is_updated,
+      booking_services (
+        id,
+        service_name,
+        appointment_time,
+        service_duration,
+        service_price
+      )
     `)
     .eq("id", id)
     .maybeSingle();
@@ -52,6 +58,18 @@ export default async function DeclineChangesPage({
     );
   }
 
+  const services = (booking.booking_services ?? [])
+    .map((service) => ({
+      id: service.id,
+      serviceName: service.service_name,
+      appointmentTime: String(service.appointment_time).slice(0, 5),
+      duration: Number(service.service_duration),
+      price: Number(service.service_price),
+    }))
+    .sort((a, b) =>
+      a.appointmentTime.localeCompare(b.appointmentTime),
+    );
+
   return (
     <DeclineChangesClient
       booking={{
@@ -59,8 +77,7 @@ export default async function DeclineChangesPage({
         clinicId: booking.clinic_id,
         patientName: booking.patient_full_name,
         appointmentDate: booking.appointment_date,
-        appointmentTime: booking.appointment_time,
-        serviceName: booking.service_name,
+        services,
         status: booking.status,
         isUpdated: booking.is_updated,
       }}
