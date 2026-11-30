@@ -18,8 +18,6 @@ import {
 } from "lucide-react";
 import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
 
-type BookingStatus = "Pending" | "Confirmed" | "Declined" | "Completed";
-
 type SelectedBookingDrawerProps = {
   booking: DashboardBooking;
   isUpdatingStatus: boolean;
@@ -61,6 +59,8 @@ function getStatusClasses(status: DashboardAppointmentStatus) {
       return "bg-rose-50 text-rose-700 ring-rose-600/20";
     case "Completed":
       return "bg-slate-100 text-slate-600 ring-slate-500/20";
+    case "Cancelled":
+      return "bg-rose-50 text-rose-700 ring-rose-600/20";
   }
 }
 

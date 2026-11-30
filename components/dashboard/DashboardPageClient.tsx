@@ -34,7 +34,7 @@ type DisplayStatus =
   | "Confirmed"
   | "Pending"
   | "Completed"
-  | "Declined"
+  | "Rejected"
   | "Cancelled";
 
 type DateRange = "7d" | "30d" | "90d";
@@ -52,7 +52,7 @@ const statusStyles: Record<DisplayStatus, string> = {
   Confirmed: "border-[#B9DCC8] bg-[#DDF3E7] text-[#176B55]",
   Pending: "border-amber-200 bg-amber-50 text-amber-700",
   Completed: "border-sky-200 bg-sky-50 text-sky-700",
-  Declined: "border-rose-200 bg-rose-50 text-rose-700",
+  Rejected: "border-rose-200 bg-rose-50 text-rose-700",
   Cancelled: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
@@ -66,7 +66,9 @@ function getDisplayStatus(status: AppointmentStatus): DisplayStatus {
     case "Approved":
       return "Confirmed";
     case "Rejected":
-      return "Declined";
+      return "Rejected";
+    case "Cancelled":
+      return "Cancelled";
     default:
       return status;
   }
@@ -214,7 +216,7 @@ export default function DashboardPageContent({
       "Confirmed",
       "Pending",
       "Completed",
-      "Declined",
+      "Rejected",
       "Cancelled",
     ];
 
@@ -346,7 +348,7 @@ export default function DashboardPageContent({
                 <option value="Pending">Pending</option>
                 <option value="Confirmed">Confirmed</option>
                 <option value="Completed">Completed</option>
-                <option value="Declined">Declined</option>
+                <option value="Rejected">Rejected</option>
                 <option value="Cancelled">Cancelled</option>
               </select>
             </div>

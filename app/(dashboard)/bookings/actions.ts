@@ -78,6 +78,8 @@ function mapStatus(
       return "Rejected";
     case "Completed":
       return "Completed";
+    case "Cancelled":
+      return "Cancelled";
     default:
       return "Pending";
   }

@@ -20,7 +20,7 @@ const statusColors: Record<string, string> = {
   Confirmed: "#176B55",
   Pending: "#E9A23B",
   Completed: "#5B9BD5",
-  Declined: "#D97777",
+  Rejected: "#D97777",
   Cancelled: "#94A3B8",
 };
 

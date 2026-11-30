@@ -9,6 +9,8 @@ type Props = {
   clinic: ClinicEmailBranding;
 };
 
+type TemplateValues = Record<string, unknown>;
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => {
     const entities: Record<string, string> = {
@@ -32,9 +34,15 @@ function isSafeUrl(value: string): boolean {
   }
 }
 
+/**
+ * Replace variables using the supplied data.
+ *
+ * Example:
+ * {{service_name}} -> Dental Cleaning
+ */
 function renderSampleValues(
   content: string,
-  values: Record<string, string>
+  values: TemplateValues
 ) {
   return content.replace(
     /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g,
@@ -43,9 +51,70 @@ function renderSampleValues(
         return match;
       }
 
-      return escapeHtml(values[key]);
+      const value = values[key];
+
+      if (value === null || value === undefined) {
+        return "";
+      }
+
+      return escapeHtml(String(value));
     }
   );
+}
+
+/**
+ * Process repeatable HTML sections.
+ *
+ * Example:
+ * <!-- each services -->
+ *   {{service_name}}
+ * <!-- end each services -->
+ */
+function renderSampleTemplate(
+  content: string,
+  values: TemplateValues
+): string {
+  let rendered = content;
+console.log("renderSampleTemplate called with content:", content);
+  // Process repeatable sections first.
+  rendered = rendered.replace(
+  /<!--\s*each\s+([a-zA-Z0-9_]+)\s*-->([\s\S]*?)<!--\s*end\s+each\s+\1\s*-->/gi,
+  (
+    match,
+    collectionName: string,
+    sectionHtml: string
+  ) => {
+    const collection = values[collectionName];
+
+    console.log(`Processing collection: ${collectionName}`, collection);
+
+    if (!Array.isArray(collection)) {
+      return "";
+    }
+
+    return collection
+      .map((item) => {
+        if (
+          typeof item !== "object" ||
+          item === null ||
+          Array.isArray(item)
+        ) {
+          return "";
+        }
+
+        return renderSampleValues(
+          sectionHtml,
+          item as TemplateValues
+        );
+      })
+      .join("");
+  }
+);
+
+  // Process normal booking-level variables.
+  rendered = renderSampleValues(rendered, values);
+
+  return rendered;
 }
 
 export default function EmailTemplatePreview({
@@ -56,7 +125,7 @@ export default function EmailTemplatePreview({
   const contactUrl =
     clinic.contact_url || clinic.website_url || "";
 
-  const sampleValues: Record<string, string> = {
+  const sampleValues: TemplateValues = {
     // Patient
     patient_name: "Sarah Johnson",
 
@@ -77,17 +146,32 @@ export default function EmailTemplatePreview({
         : "#",
 
     // Sample appointment information
-    appointment_date: "November 20, 2026",
-    appointment_time: "10:00 AM",
-    doctor_name: "Dr. Maria Santos",
-    service_name: "Dental Cleaning",
+    appointment_date: "November 30, 2026",
     branch_name: "Cebu City Branch",
     branch_address: "Cebu City, Philippines",
+
+    // Sample services
+    services: [
+      {
+        service_name: "Dental Cleaning",
+        doctor_name: "Dr. Maria Santos",
+        duration: "30 minutes",
+        appointment_time: "10:00 AM",
+        price: "₱1,000",
+      },
+      {
+        service_name: "Tooth Extraction",
+        doctor_name: "Dr. John Reyes",
+        duration: "45 minutes",
+        appointment_time: "11:00 AM",
+        price: "₱2,500",
+      },
+    ],
 
     // Sample confirmation information
     accept_url: "https://example.com/accept",
     decline_url: "https://example.com/decline",
-    confirmation_deadline: "November 19, 2026",
+    confirmation_deadline: "November 29, 2026",
   };
 
   const previewSubject = renderSampleValues(
@@ -95,13 +179,12 @@ export default function EmailTemplatePreview({
     sampleValues
   );
 
-  const previewBody = renderSampleValues(
+  const previewBody = renderSampleTemplate(
     body,
     sampleValues
   );
 
   // Keep the preview isolated from the parent application.
-  // This is a preview only, not the production email renderer.
   const previewDocument = `
     <!DOCTYPE html>
     <html>

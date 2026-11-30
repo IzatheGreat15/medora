@@ -40,6 +40,7 @@ const statuses: DashboardAppointmentStatus[] = [
     "Approved",
     "Rejected",
     "Completed",
+    "Cancelled"
 ];
 
 function formatDate(date: string) {
@@ -69,9 +70,10 @@ function getStatusClasses(status: DashboardAppointmentStatus) {
         case "Approved":
             return "bg-emerald-50 text-emerald-700 ring-emerald-600/20";
         case "Rejected":
+        case "Cancelled":
             return "bg-rose-50 text-rose-700 ring-rose-600/20";
         case "Completed":
-            return "bg-slate-100 text-slate-600 ring-slate-500/20";
+            return "bg-sky-100 text-sky-600 ring-sky-500/20";
     }
 }
 
@@ -287,6 +289,7 @@ export default function BookingsPage() {
             pending: bookings.filter((b) => b.status === "Pending").length,
             approved: bookings.filter((b) => b.status === "Approved").length,
             completed: bookings.filter((b) => b.status === "Completed").length,
+            cancelled: bookings.filter((b) => b.status === "Cancelled").length,
         }),
         [bookings],
     );
@@ -426,6 +429,12 @@ export default function BookingsPage() {
                         icon: ArrowUpRight,
                         color: "bg-[#DDF3E7] text-[#176B55]",
                     },
+                    {
+                        label: "Cancelled",
+                        value: counts.cancelled,
+                        icon: X,
+                        color: "bg-rose-50 text-rose-700",
+                    }
                 ].map(({ label, value, icon: Icon, color }) => (
                     <article
                         key={label}
@@ -610,6 +619,11 @@ export default function BookingsPage() {
                                 {
                                     status: "rejected",
                                     label: "Rejected",
+                                    className: "border-rose-500 bg-rose-50 text-rose-700",
+                                },
+                                {
+                                    status: "cancelled",
+                                    label: "Cancelled",
                                     className: "border-rose-500 bg-rose-50 text-rose-700",
                                 },
                                 {

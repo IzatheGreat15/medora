@@ -44,7 +44,6 @@ VALUES (
                     <!-- Clinic branding -->
                     <tr>
                         <td align="center" style="padding:28px 24px 20px;">
-
                             <img
                                 src="{{clinic_logo_url}}"
                                 alt="{{clinic_name}}"
@@ -55,7 +54,6 @@ VALUES (
                             <p style="margin:0; font-size:13px; line-height:20px; color:#7A897E;">
                                 Your smile, our priority
                             </p>
-
                         </td>
                     </tr>
 
@@ -112,6 +110,7 @@ VALUES (
                                     </td>
                                 </tr>
 
+                                <!-- Booking date -->
                                 <tr>
                                     <td width="35%" style="padding:9px 20px; font-size:13px; color:#78857B;">
                                         Date
@@ -121,33 +120,7 @@ VALUES (
                                     </td>
                                 </tr>
 
-                                <tr>
-                                    <td width="35%" style="padding:9px 20px; font-size:13px; color:#78857B;">
-                                        Time
-                                    </td>
-                                    <td style="padding:9px 20px; font-size:13px; font-weight:bold; color:#34483A; text-align:right;">
-                                        {{appointment_time}}
-                                    </td>
-                                </tr>
-
-                                <tr>
-                                    <td width="35%" style="padding:9px 20px; font-size:13px; color:#78857B;">
-                                        Doctor
-                                    </td>
-                                    <td style="padding:9px 20px; font-size:13px; font-weight:bold; color:#34483A; text-align:right;">
-                                        {{doctor_name}}
-                                    </td>
-                                </tr>
-
-                                <tr>
-                                    <td width="35%" style="padding:9px 20px; font-size:13px; color:#78857B;">
-                                        Service
-                                    </td>
-                                    <td style="padding:9px 20px; font-size:13px; font-weight:bold; color:#34483A; text-align:right;">
-                                        {{service_name}}
-                                    </td>
-                                </tr>
-
+                                <!-- Branch -->
                                 <tr>
                                     <td width="35%" style="padding:9px 20px; font-size:13px; color:#78857B;">
                                         Branch
@@ -157,6 +130,7 @@ VALUES (
                                     </td>
                                 </tr>
 
+                                <!-- Address -->
                                 <tr>
                                     <td width="35%" style="padding:9px 20px 20px; font-size:13px; color:#78857B; vertical-align:top;">
                                         Address
@@ -165,6 +139,62 @@ VALUES (
                                         {{branch_address}}
                                     </td>
                                 </tr>
+
+                                <!-- Repeatable services -->
+                                <!-- each services -->
+                                <tr>
+                                    <td colspan="2" style="padding:16px 20px 6px;">
+                                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                                            style="border-top:1px solid #E1E9E2;">
+
+                                            <tr>
+                                                <td colspan="2" style="padding:14px 0 10px;">
+                                                    <strong style="font-size:14px; line-height:20px; color:#34483A;">
+                                                        {{service_name}}
+                                                    </strong>
+                                                </td>
+                                            </tr>
+
+                                            <tr>
+                                                <td width="40%" style="padding:5px 0; font-size:13px; color:#78857B;">
+                                                    Doctor
+                                                </td>
+                                                <td style="padding:5px 0; font-size:13px; font-weight:bold; color:#34483A; text-align:right;">
+                                                    {{doctor_name}}
+                                                </td>
+                                            </tr>
+
+                                            <tr>
+                                                <td style="padding:5px 0; font-size:13px; color:#78857B;">
+                                                    Duration
+                                                </td>
+                                                <td style="padding:5px 0; font-size:13px; font-weight:bold; color:#34483A; text-align:right;">
+                                                    {{duration}}
+                                                </td>
+                                            </tr>
+
+                                            <tr>
+                                                <td style="padding:5px 0; font-size:13px; color:#78857B;">
+                                                    Appointment Time
+                                                </td>
+                                                <td style="padding:5px 0; font-size:13px; font-weight:bold; color:#34483A; text-align:right;">
+                                                    {{appointment_time}}
+                                                </td>
+                                            </tr>
+
+                                            <tr>
+                                                <td style="padding:5px 0 12px; font-size:13px; color:#78857B;">
+                                                    Price
+                                                </td>
+                                                <td style="padding:5px 0 12px; font-size:13px; font-weight:bold; color:#34483A; text-align:right;">
+                                                    {{price}}
+                                                </td>
+                                            </tr>
+
+                                        </table>
+                                    </td>
+                                </tr>
+                                <!-- end each services -->
 
                             </table>
 

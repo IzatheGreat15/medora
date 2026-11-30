@@ -55,19 +55,24 @@ function validateImageUrl(value: string): string {
   }
 }
 
+
 export function renderEmailTemplate(
   template: EmailTemplate,
   variables: EmailVariables = {}
 ): RenderedEmail {
-  const replaceHtmlVariables = (content: string): string => {
+  // Replace individual HTML variables.
+  const replaceHtmlVariables = (
+    content: string,
+    values: EmailVariables
+  ): string => {
     return content.replace(
       /{{\s*([a-zA-Z0-9_]+)\s*}}/g,
       (match, key: string) => {
-        if (!(key in variables)) {
+        if (!(key in values)) {
           return match;
         }
 
-        const value = variables[key];
+        const value = values[key];
 
         if (value === null || value === undefined) {
           return "";
@@ -88,9 +93,64 @@ export function renderEmailTemplate(
     );
   };
 
-  const subject = replaceVariables(template.subject, variables);
-  const bodyHtml = replaceHtmlVariables(template.body);
+  // Process repeatable sections.
+  // Example:
+  // <!-- each services -->
+  //   {{service_name}}
+  // <!-- end each services -->
+  const renderRepeatableSections = (
+    content: string,
+    values: EmailVariables
+  ): string => {
+    return content.replace(
+      /<!--\s*each\s+([a-zA-Z0-9_]+)\s*-->([\s\S]*?)<!--\s*end\s+each\s+\1\s*-->/gi,
+      (
+        match,
+        collectionName: string,
+        sectionHtml: string
+      ) => {
+        const collection = values[collectionName];
 
+        if (!Array.isArray(collection)) {
+          return "";
+        }
+
+        return collection
+          .map((item) => {
+            if (
+              typeof item !== "object" ||
+              item === null ||
+              Array.isArray(item)
+            ) {
+              return "";
+            }
+
+            return replaceHtmlVariables(
+              sectionHtml,
+              item as EmailVariables
+            );
+          })
+          .join("");
+      }
+    );
+  };
+
+  // Render subject variables.
+  const subject = replaceVariables(template.subject, variables);
+
+  // Render repeatable sections first.
+  const bodyWithRepeatableSections = renderRepeatableSections(
+    template.body,
+    variables
+  );
+
+  // Then render the remaining booking-level variables.
+  const bodyHtml = replaceHtmlVariables(
+    bodyWithRepeatableSections,
+    variables
+  );
+
+  // Check for unresolved variables.
   const unresolvedVariables = [
     ...new Set(
       [
@@ -111,6 +171,7 @@ export function renderEmailTemplate(
     );
   }
 
+  // Convert HTML to plain text.
   const bodyText = bodyHtml
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
