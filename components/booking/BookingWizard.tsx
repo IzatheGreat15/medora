@@ -18,6 +18,7 @@ import PatientDetailsStep from "./steps/PatientDetailsStep";
 import ReviewStep from "./steps/ReviewStep";
 
 import {
+  checkExistingPublicBooking,
   createPublicBooking,
   getAvailableBookingSlots,
   type BookingOptions,
@@ -52,6 +53,11 @@ export default function BookingWizard({
   const [bookingId, setBookingId] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showExistingBookingModal, setShowExistingBookingModal] =
+    useState(false);
+
+  const [existingBookingId, setExistingBookingId] =
+    useState<string | null>(null);
 
   const branches = options.branches;
   const services = options.services;
@@ -202,10 +208,10 @@ export default function BookingWizard({
       services: current.services.map((selection) =>
         selection.serviceId === serviceId
           ? {
-              ...selection,
-              doctorId,
-              time,
-            }
+            ...selection,
+            doctorId,
+            time,
+          }
           : selection,
       ),
     }));
@@ -225,23 +231,23 @@ export default function BookingWizard({
     if (step === 3) {
       return Boolean(
         booking.date &&
-          booking.services.length > 0 &&
-          booking.services.every(
-            (selection) =>
-              selection.serviceId &&
-              selection.doctorId &&
-              selection.time,
-          ),
+        booking.services.length > 0 &&
+        booking.services.every(
+          (selection) =>
+            selection.serviceId &&
+            selection.doctorId &&
+            selection.time,
+        ),
       );
     }
 
     if (step === 4) {
       return Boolean(
         booking.patient.fullName.trim() &&
-          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-            booking.patient.email.trim(),
-          ) &&
-          booking.patient.phone.trim(),
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+          booking.patient.email.trim(),
+        ) &&
+        booking.patient.phone.trim(),
       );
     }
 
@@ -255,10 +261,45 @@ export default function BookingWizard({
 
     if (step < 5) {
       setStep((current) => current + 1);
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
       return;
     }
 
     setIsSubmitting(true);
+
+    try {
+      const existingBooking = await checkExistingPublicBooking({
+        clinicId: options.clinicId,
+        email: booking.patient.email,
+        date: booking.date,
+      });
+
+      if (existingBooking) {
+        setExistingBookingId(existingBooking.id);
+        setShowExistingBookingModal(true);
+        return;
+      }
+
+      await submitBooking();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to submit your booking. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const submitBooking = async () => {
+    setIsSubmitting(true);
+    setError("");
 
     try {
       const result = await createPublicBooking({
@@ -531,6 +572,47 @@ export default function BookingWizard({
           />
         </footer>
       </div>
+
+      {showExistingBookingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-gray-900">
+              Existing Appointment Found
+            </h2>
+
+            <p className="mt-3 text-sm leading-6 text-gray-600">
+              You already have an appointment booked with this clinic
+              on this date. If you proceed, your previous booking will
+              be replaced with the new appointment details.
+            </p>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExistingBookingModal(false);
+                  setExistingBookingId(null);
+                }}
+                className="rounded-lg border px-4 py-2 text-sm"
+              >
+                Go Back
+              </button>
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={async () => {
+                  setShowExistingBookingModal(false);
+                  await submitBooking();
+                }}
+                className="rounded-lg bg-[#52765E] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {isSubmitting ? "Processing..." : "Replace Booking"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

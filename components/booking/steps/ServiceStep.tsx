@@ -35,8 +35,7 @@ export default function ServiceStep({
       </h1>
 
       <p className="mt-2 text-sm leading-6 text-slate-500 sm:text-base">
-        Select one or more services you'd like to book. You can schedule each
-        service with a different doctor.
+        Select one or more services you'd like to book. You can schedule each service with a different doctor. Please note that service prices may vary depending on the doctor you choose.
       </p>
 
       <div className="mt-5 flex items-center justify-between">
@@ -44,12 +43,12 @@ export default function ServiceStep({
           Available services
         </p>
 
-        <span className="rounded-full bg-[#E8F4ED] px-3 py-1 text-xs font-semibold text-[#176B55]">
+        <span className="rounded-full bg-[#E8F4ED] px-3 py-1 text-xs font-semi`bold text-[#176B55]">
           {selectedIds.length} selected
         </span>
       </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-3">
+      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
         {services.map((service) => {
           const selected = selectedIds.includes(service.id);
 

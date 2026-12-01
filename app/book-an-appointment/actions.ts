@@ -646,6 +646,29 @@ export async function getAvailableBookingSlots(
   });
 }
 
+export async function checkExistingPublicBooking(input: {
+  clinicId: string;
+  email: string;
+  date: string;
+}) {
+  const supabase = createSupabaseAdmin();
+
+  const { data, error } = await supabase
+    .from("bookings")
+    .select("id, status")
+    .eq("clinic_id", input.clinicId)
+    .eq("patient_email", input.email.trim().toLowerCase())
+    .eq("appointment_date", input.date)
+    .not("status", "in", '("Cancelled","Rejected")')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error("Unable to check your existing appointments.");
+  }
+
+  return data;
+}
+
 
 export async function createPublicBooking(
   input: CreateBookingInput,
@@ -721,8 +744,8 @@ export async function createPublicBooking(
   const scheduledServices = [];
 
   let supabase:
-  | Awaited<ReturnType<typeof getAssignmentAndService>>["supabase"]
-  | null = null;
+    | Awaited<ReturnType<typeof getAssignmentAndService>>["supabase"]
+    | null = null;
 
   for (const selection of input.services) {
     if (
@@ -814,6 +837,28 @@ export async function createPublicBooking(
     fail("Unable to process your booking.");
   }
 
+  // Check whether this patient already has an active booking
+  // for the same clinic, email, and appointment date.
+  const { data: existingBooking, error: existingBookingError } =
+    await supabase
+      .from("bookings")
+      .select("id")
+      .eq("clinic_id", input.clinicId)
+      .eq("patient_email", email)
+      .eq("appointment_date", input.date)
+      .not("status", "in", '("Rejected","Cancelled")')
+      .limit(1)
+      .maybeSingle();
+
+  if (existingBookingError) {
+    console.error(
+      "Failed to check existing booking:",
+      existingBookingError.message,
+    );
+
+    fail("Unable to check your existing appointments.");
+  }
+
   // Check for overlapping services within this booking.
   for (let i = 0; i < scheduledServices.length; i++) {
     for (let j = i + 1; j < scheduledServices.length; j++) {
@@ -833,31 +878,41 @@ export async function createPublicBooking(
   }
 
   // Check existing appointments for every selected doctor.
-  // Query booking_services because appointment details now
-  // belong to the child records.
+  // Exclude the booking being replaced so its old services
+  // do not conflict with the new selections.
   const doctorIds = [
     ...new Set(
       scheduledServices.map((item) => item.doctorId),
     ),
   ];
 
+  let bookingsQuery = supabase
+    .from("booking_services")
+    .select(`
+      booking_id,
+      doctor_id,
+      appointment_time,
+      service_duration,
+      bookings!inner (
+        clinic_id,
+        appointment_date,
+        status
+      )
+    `)
+    .in("doctor_id", doctorIds)
+    .eq("bookings.clinic_id", input.clinicId)
+    .eq("bookings.appointment_date", input.date)
+    .not("bookings.status", "in", '("Rejected","Cancelled")');
+
+  if (existingBooking) {
+    bookingsQuery = bookingsQuery.neq(
+      "booking_id",
+      existingBooking.id,
+    );
+  }
+
   const { data: existingBookings, error: bookingsError } =
-    await supabase
-      .from("booking_services")
-      .select(`
-        doctor_id,
-        appointment_time,
-        service_duration,
-        bookings!inner (
-          clinic_id,
-          appointment_date,
-          status
-        )
-      `)
-      .in("doctor_id", doctorIds)
-      .eq("bookings.clinic_id", input.clinicId)
-      .eq("bookings.appointment_date", input.date)
-      .not("bookings.status", "in", '("Rejected","Cancelled")');
+    await bookingsQuery;
 
   if (bookingsError) {
     console.error(
@@ -896,38 +951,83 @@ export async function createPublicBooking(
     }
   }
 
-  // Create the parent booking.
-  const { data: booking, error: bookingError } =
-    await supabase
-      .from("bookings")
-      .insert({
-        clinic_id: input.clinicId,
-        branch_id: input.branchId,
+  // Create or update the parent booking.
+  let bookingId: string;
 
+  if (existingBooking) {
+    // Reuse the existing booking ID.
+    bookingId = existingBooking.id;
+
+    const { error: updateError } = await supabase
+      .from("bookings")
+      .update({
+        branch_id: input.branchId,
         patient_full_name: fullName,
         patient_email: email,
         patient_phone: phone,
         patient_notes: notes || null,
-
-        appointment_date: input.date,
         status: "Pending",
+        is_updated: true,
       })
-      .select("id")
-      .single();
+      .eq("id", bookingId);
 
-  if (bookingError || !booking) {
-    console.error(
-      "Failed to create booking:",
-      bookingError?.message,
-    );
+    if (updateError) {
+      console.error(
+        "Failed to update existing booking:",
+        updateError.message,
+      );
 
-    fail("Unable to submit your booking. Please try again.");
+      fail("Unable to update your existing appointment.");
+    }
+
+    // Delete the previous services.
+    const { error: deleteError } = await supabase
+      .from("booking_services")
+      .delete()
+      .eq("booking_id", bookingId);
+
+    if (deleteError) {
+      console.error(
+        "Failed to delete previous booking services:",
+        deleteError.message,
+      );
+
+      fail("Unable to replace your previous appointment.");
+    }
+  } else {
+    // No existing booking. Create a new parent booking.
+    const { data: booking, error: bookingError } =
+      await supabase
+        .from("bookings")
+        .insert({
+          clinic_id: input.clinicId,
+          branch_id: input.branchId,
+          patient_full_name: fullName,
+          patient_email: email,
+          patient_phone: phone,
+          patient_notes: notes || null,
+          appointment_date: input.date,
+          status: "Pending",
+        })
+        .select("id")
+        .single();
+
+    if (bookingError || !booking) {
+      console.error(
+        "Failed to create booking:",
+        bookingError?.message,
+      );
+
+      fail("Unable to submit your booking. Please try again.");
+    }
+
+    bookingId = booking.id;
   }
 
-  // Create one child record for every selected service.
+  // Create the new child records.
   const bookingServiceRecords = scheduledServices.map(
     (item) => ({
-      booking_id: booking.id,
+      booking_id: bookingId,
       service_id: item.serviceId,
       doctor_id: item.doctorId,
       appointment_time: item.appointmentTime,
@@ -947,17 +1047,20 @@ export async function createPublicBooking(
       servicesError.message,
     );
 
-    // Clean up the parent booking to avoid an incomplete booking.
-    const { error: cleanupError } = await supabase
-      .from("bookings")
-      .delete()
-      .eq("id", booking.id);
+    // Clean up only newly created parent bookings.
+    // Existing bookings should not be deleted.
+    if (!existingBooking) {
+      const { error: cleanupError } = await supabase
+        .from("bookings")
+        .delete()
+        .eq("id", bookingId);
 
-    if (cleanupError) {
-      console.error(
-        "Failed to clean up incomplete booking:",
-        cleanupError.message,
-      );
+      if (cleanupError) {
+        console.error(
+          "Failed to clean up incomplete booking:",
+          cleanupError.message,
+        );
+      }
     }
 
     fail("Unable to save all selected services. Please try again.");
@@ -965,7 +1068,8 @@ export async function createPublicBooking(
 
   return {
     success: true,
-    bookingId: booking.id,
+    bookingId,
+    replacedExistingBooking: !!existingBooking,
   };
 }
 
