@@ -390,7 +390,7 @@ export async function getPublicBookingOptions(
   ).map((service) => ({
     id: service.id,
     name: service.name,
-    description: "Book an appointment for this service.",
+    description: "",
     durationMinutes: Number(service.duration),
     price: Number(service.rate),
     category: "Clinic service",

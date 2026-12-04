@@ -448,6 +448,7 @@ export default function EditBookingModal({
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
 
             {/* Patient information */}
+            {/* READONLY FOR EDIT */}
             <section>
               <h3 className="mb-3 text-sm font-semibold text-[#173F35]">
                 Patient information
@@ -588,6 +589,7 @@ export default function EditBookingModal({
                             Service {index + 1}
                           </h5>
 
+                          {/* ONLY FOR ADD */}
                           <button
                             type="button"
                             onClick={() => handleRemoveService(index)}
@@ -604,7 +606,7 @@ export default function EditBookingModal({
                             <span className="mb-1.5 block text-sm font-medium text-slate-600">
                               Service
                             </span>
-
+                            {/* READONLY FOR EDIT */}
                             <select
                               required
                               value={selection.serviceId}
@@ -732,6 +734,7 @@ export default function EditBookingModal({
                 </div>
 
                 {/* Add service */}
+                {/* ONLY FOR ADD */}
                 <button
                   type="button"
                   onClick={handleAddService}
@@ -780,6 +783,7 @@ export default function EditBookingModal({
             </section>
 
             {/* Patient notes */}
+            {/* READONLY FOR EDIT */}
             <section className="border-t border-slate-100 pt-5">
               <label>
                 <span className="mb-1.5 block text-sm font-medium text-slate-600">

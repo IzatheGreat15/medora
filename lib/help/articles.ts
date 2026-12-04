@@ -59,7 +59,7 @@ export const helpArticles: HelpArticleData[] = [
                 href: "/help/bookings/view-bookings",
             },
             {
-                title: "Approve or decline bookings",
+                title: "Approve or reject bookings",
                 description:
                     "Learn how to process appointment requests.",
                 href: "/help/bookings/approve-booking",
@@ -151,7 +151,7 @@ export const helpArticles: HelpArticleData[] = [
                 href: "/help/bookings/add-manual-booking",
             },
             {
-                title: "Approve or decline bookings",
+                title: "Approve or reject bookings",
                 description:
                     "Learn how to process pending appointment requests.",
                 href: "/help/bookings/approve-booking",
@@ -228,7 +228,7 @@ export const helpArticles: HelpArticleData[] = [
                 href: "/help/bookings/view-bookings",
             },
             {
-                title: "Approve or decline bookings",
+                title: "Approve or reject bookings",
                 description:
                     "Learn how to process pending appointment requests.",
                 href: "/help/bookings/approve-booking",
@@ -245,9 +245,9 @@ export const helpArticles: HelpArticleData[] = [
 
     {
         slug: "bookings/approve-booking",
-        title: "Approve or decline bookings",
+        title: "Approve or reject bookings",
         description:
-            "Learn how to review appointment requests, decide whether to approve or decline a booking, and understand what to check before taking action.",
+            "Learn how to review appointment requests, decide whether to approve or reject a booking, and understand what to check before taking action.",
         category: "Bookings",
         readTime: "5 min read",
         overviewTitle: "Review bookings before making a decision",
@@ -295,12 +295,12 @@ export const helpArticles: HelpArticleData[] = [
                     "Approve booking button in the booking details panel",
             },
             {
-                title: "Know when to decline a booking",
+                title: "Know when to reject a booking",
                 description:
-                    "Decline the booking when the appointment cannot be accommodated, the requested schedule is unavailable, the selected doctor or branch cannot provide the requested service, or the request cannot proceed after necessary clarification. Where possible, contact the patient to explain the issue and discuss alternatives before declining. Select Decline booking when you have decided not to accept the request.",
-                image: "/images/help/bookings/decline-booking-action.webp",
+                    "Reject the booking when the appointment cannot be accommodated, the requested schedule is unavailable, the selected doctor or branch cannot provide the requested service, or the request cannot proceed after necessary clarification. Where possible, contact the patient to explain the issue and discuss alternatives before rejecting. Select Reject booking when you have decided not to accept the request.",
+                image: "/images/help/bookings/reject-booking-action.webp",
                 imageAlt:
-                    "Decline booking button in the booking details panel",
+                    "Reject booking button in the booking details panel",
             },
             {
                 title: "Confirm the action",

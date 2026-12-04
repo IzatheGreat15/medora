@@ -669,9 +669,6 @@ export default function BookingsPage() {
                                                     <p className="whitespace-nowrap text-sm font-semibold text-[#173F35]">
                                                         {booking.patient}
                                                     </p>
-                                                    <p className="mt-1 text-xs text-slate-400">
-                                                        {booking.id}
-                                                    </p>
                                                 </td>
 
                                                 <td className="whitespace-nowrap px-5 py-4">

@@ -7,12 +7,10 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useMemo,
   useState,
 } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  AlertCircle,
   Building2,
   Check,
   Clock3,
@@ -21,18 +19,19 @@ import {
   MapPin,
   Phone,
   Save,
-  Trash2,
   Users,
-  X,
 } from "lucide-react";
+
 import DoctorsTable, {
   type DoctorTableItem,
 } from "@/components/doctor/DoctorsTable";
+
 import {
   getBranchById,
   updateBranch,
   type BranchStatus,
 } from "../../actions";
+
 import Toast from "@/components/shared/Toast";
 
 type BranchForm = {
@@ -49,6 +48,8 @@ type BranchForm = {
   >;
 };
 
+type BranchDoctor = DoctorTableItem;
+
 const defaultHours: BranchForm["openingHours"] = {
   Monday: { open: true, start: "09:00", end: "17:00" },
   Tuesday: { open: true, start: "09:00", end: "17:00" },
@@ -58,45 +59,6 @@ const defaultHours: BranchForm["openingHours"] = {
   Saturday: { open: true, start: "09:00", end: "13:00" },
   Sunday: { open: false, start: "09:00", end: "17:00" },
 };
-
-const sampleDoctors: DoctorTableItem[] = [
-  {
-    id: "doctor-maria-santos",
-    name: "Dr. Maria Santos",
-    specialty: "General Practitioner",
-    email: "maria.santos@example.com",
-    phone: "+63 917 123 4567",
-    status: "Active",
-    branches: ["Cebu Branch", "Mandaue Branch"],
-  },
-  {
-    id: "doctor-angela-reyes",
-    name: "Dr. Angela Reyes",
-    specialty: "Dermatologist",
-    email: "angela.reyes@example.com",
-    phone: "+63 918 234 5678",
-    status: "Active",
-    branches: ["Cebu Branch"],
-  },
-  {
-    id: "doctor-john-cruz",
-    name: "Dr. John Cruz",
-    specialty: "Dentist",
-    email: "john.cruz@example.com",
-    phone: "+63 919 345 6789",
-    status: "Inactive",
-    branches: ["Cebu Branch"],
-  },
-  {
-    id: "doctor-paolo-lim",
-    name: "Dr. Paolo Lim",
-    specialty: "Pediatrician",
-    email: "paolo.lim@example.com",
-    phone: "+63 920 456 7890",
-    status: "Active",
-    branches: ["Mandaue Branch"],
-  },
-];
 
 function Field({
   label,
@@ -143,21 +105,18 @@ export default function EditBranchPage() {
 function EditBranchForm() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const branchId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const branchId = Array.isArray(params.id)
+    ? params.id[0]
+    : params.id;
 
   const [form, setForm] = useState<BranchForm | null>(null);
+  const [doctors, setDoctors] = useState<DoctorTableItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
-  const [messageType, setMessageType] = useState<"success" | "error">("success");
-
-  const doctors = useMemo(() => {
-    if (!form) return [];
-    return sampleDoctors.filter((doctor) =>
-      doctor.branches?.includes(form.name)
-    );
-  }, [form]);
+  const [messageType, setMessageType] = useState<
+    "success" | "error"
+  >("success");
 
   const loadBranch = useCallback(async () => {
     setIsLoading(true);
@@ -189,6 +148,9 @@ function EditBranchForm() {
           ])
         ),
       });
+
+      // Doctors are loaded from doctor_branches by getBranchById().
+      setDoctors(branch.doctorList);
     } catch (error) {
       console.error("Failed to load branch:", error);
       setMessageType("error");
@@ -234,11 +196,12 @@ function EditBranchForm() {
         status: form.status,
         openingHours: form.openingHours,
       });
-      setMessageType('success');
+
+      setMessageType("success");
       setSavedMessage("Branch details saved successfully.");
     } catch (error) {
       console.error("Failed to save branch:", error);
-      setMessageType('error');
+      setMessageType("error");
       setSavedMessage(
         error instanceof Error
           ? error.message
@@ -247,10 +210,6 @@ function EditBranchForm() {
     } finally {
       setIsSaving(false);
     }
-  }
-
-  function handleRemoveDoctorFromBranch(doctor: DoctorTableItem) {
-    alert("Remove doctor from branch");
   }
 
   function handleHoursChange(
@@ -276,6 +235,12 @@ function EditBranchForm() {
     setSavedMessage("");
   }
 
+  function handleRemoveDoctorFromBranch(doctor: DoctorTableItem) {
+    // Doctor removal should delete the doctor_branches assignment,
+    // not delete the doctor record itself.
+    router.push(`/doctors/${doctor.id}/edit`);
+  }
+
   if (isLoading) {
     return (
       <div className="flex min-h-64 items-center justify-center gap-3 text-sm text-slate-500">
@@ -293,7 +258,9 @@ function EditBranchForm() {
           Branch not found
         </h2>
         {savedMessage && (
-          <p className="mt-2 text-sm text-red-600">{savedMessage}</p>
+          <p className="mt-2 text-sm text-red-600">
+            {savedMessage}
+          </p>
         )}
         <button
           onClick={() => router.push("/branches")}
@@ -320,6 +287,7 @@ function EditBranchForm() {
         onSubmit={handleSave}
         className="flex flex-col gap-6 md:flex-row"
       >
+        {/* Branch details */}
         <section className="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 md:w-1/2">
           <div className="mb-6 flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DDF3E7] text-[#176B55]">
@@ -425,6 +393,7 @@ function EditBranchForm() {
           </div>
         </section>
 
+        {/* Opening hours */}
         <section className="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 md:w-1/2">
           <div className="mb-5 flex items-start gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DDF3E7] text-[#176B55]">
@@ -498,14 +467,14 @@ function EditBranchForm() {
         </section>
       </form>
 
+      {/* Save */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div />
         <div className="flex items-center gap-3">
-
           <button
             form="branch-edit-form"
             type="submit"
-            disabled={isSaving || isDeleting}
+            disabled={isSaving}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#125744] focus:outline-none focus:ring-4 focus:ring-[#DDF3E7] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? (
@@ -518,7 +487,7 @@ function EditBranchForm() {
         </div>
       </div>
 
-      {/* Doctors section intentionally preserved */}
+      {/* Doctors */}
       <section className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -529,10 +498,12 @@ function EditBranchForm() {
               </h2>
             </div>
             <p className="mt-1 text-sm text-slate-500">
-              Doctors assigned to this location. Open a doctor to manage
-              their profile, services, and schedule.
+              {doctors.length} {doctors.length === 1 ? "doctor" : "doctors"}{" "}
+              assigned to this location. Open a doctor to manage their
+              profile, services, and schedule.
             </p>
           </div>
+
           <button
             type="button"
             onClick={() => router.push("/doctors")}
@@ -546,11 +517,11 @@ function EditBranchForm() {
           doctors={doctors}
           title="Doctors at this branch"
           description="Manage doctors assigned to this location."
-          emptyMessage="Assign doctors to this branch to see them here."
+          emptyMessage="No doctors are currently assigned to this branch."
           onDoctorEdit={(doctor) =>
             router.push(`/doctors/${doctor.id}/edit`)
           }
-          onDoctorDelete={(doctor) => handleRemoveDoctorFromBranch(doctor)}
+          onDoctorDelete={handleRemoveDoctorFromBranch}
         />
       </section>
     </div>
