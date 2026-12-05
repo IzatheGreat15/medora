@@ -8,10 +8,16 @@ export type EmailTemplate = {
   is_active: boolean;
 };
 
-export type EmailVariables = Record<
-  string,
-  string | number | boolean | null | undefined
->;
+export type EmailVariableValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | EmailVariableValue[]
+  | { [key: string]: EmailVariableValue };
+
+export type EmailVariables = Record<string, EmailVariableValue>;
 
 export type EmailResolverIds = {
   id_booking?: string;

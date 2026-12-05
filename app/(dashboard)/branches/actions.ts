@@ -5,6 +5,7 @@ import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import { createRecord } from "@/lib/db/audited-mutations";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getClinicContext } from "../bookings/actions";
+import { DoctorTableItem } from "@/components/doctor/DoctorsTable";
 
 export type BranchStatus = "Active" | "Inactive";
 
@@ -62,9 +63,24 @@ export async function getBranches(): Promise<Branch[]> {
 
   const { data, error } = await supabase
     .from("branches")
-    .select(
-      "id, clinic_id, name, code, address, phone, email, status, opening_hours, created_at, updated_at, created_by, updated_by"
-    )
+    .select(`
+      id,
+      clinic_id,
+      name,
+      code,
+      address,
+      phone,
+      email,
+      status,
+      opening_hours,
+      created_at,
+      updated_at,
+      created_by,
+      updated_by,
+      doctor_branches (
+        doctor_id
+      )
+    `)
     .eq("clinic_id", staff.clinic_id)
     .order("created_at", { ascending: false });
 
@@ -73,11 +89,17 @@ export async function getBranches(): Promise<Branch[]> {
     throw new Error("Unable to load branches.");
   }
 
-  return (data ?? []).map((branch) => ({
-    ...branch,
-    opening_hours: branch.opening_hours ?? {},
-    doctors: 0,
-  })) as Branch[];
+  return (data ?? []).map((branch) => {
+    const uniqueDoctorIds = new Set(
+      (branch.doctor_branches ?? []).map((assignment) => assignment.doctor_id)
+    );
+
+    return {
+      ...branch,
+      opening_hours: branch.opening_hours ?? {},
+      doctors: uniqueDoctorIds.size,
+    };
+  }) as Branch[];
 }
 
 export async function createBranch(input: BranchInput) {
@@ -141,7 +163,9 @@ export async function createBranch(input: BranchInput) {
 }
 
 
-export async function getBranchById(branchId: string): Promise<Branch> {
+export async function getBranchById(
+  branchId: string
+): Promise<Branch & { doctorList: DoctorTableItem[] }> {
   const staff = await requireClinicStaff();
 
   if (!branchId || typeof branchId !== "string") {
@@ -165,14 +189,64 @@ export async function getBranchById(branchId: string): Promise<Branch> {
   }
 
   if (!data) {
-    throw new Error("Branch not found or you are not authorized to access it.");
+    throw new Error(
+      "Branch not found or you are not authorized to access it."
+    );
   }
+
+  const { data: doctorAssignments, error: doctorsError } = await supabase
+    .from("doctor_branches")
+    .select(`
+      doctor_id,
+      doctors (
+        id,
+        name,
+        specialty,
+        email,
+        phone,
+        status
+      )
+    `)
+    .eq("clinic_id", staff.clinic_id)
+    .eq("branch_id", branchId);
+
+  if (doctorsError) {
+    console.error("Failed to load branch doctors:", doctorsError.message);
+    throw new Error("Unable to load branch doctors.");
+  }
+
+  const doctorMap = new Map<string, DoctorTableItem>();
+
+  (doctorAssignments ?? []).forEach((assignment) => {
+    // Supabase may return the related doctors as an array.
+    const relatedDoctors = assignment.doctors;
+
+    (Array.isArray(relatedDoctors)
+      ? relatedDoctors
+      : relatedDoctors
+        ? [relatedDoctors]
+        : []
+    ).forEach((doctor) => {
+      doctorMap.set(doctor.id, {
+        id: doctor.id,
+        name: doctor.name,
+        specialty: doctor.specialty,
+        email: doctor.email ?? "",
+        phone: doctor.phone ?? "",
+        status: doctor.status,
+        branches: [],
+      });
+    });
+  });
+
+  const doctorList = Array.from(doctorMap.values());
 
   return {
     ...data,
     opening_hours: data.opening_hours ?? {},
-    doctors: 0,
-  } as Branch;
+    doctors: doctorList.length,
+    doctorList,
+  } as Branch & { doctorList: DoctorTableItem[] };
 }
 
 export async function updateBranch(

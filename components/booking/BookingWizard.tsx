@@ -1,28 +1,39 @@
+
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarCheck2, HeartPulse } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarCheck2,
+  HeartPulse,
+} from "lucide-react";
+
 import BookingProgress from "./BookingProgress";
 import BookingSummary from "./BookingSummary";
 import BranchStep from "./steps/BranchStep";
 import ServiceStep from "./steps/ServiceStep";
-import DoctorStep from "./steps/DoctorStep";
-import DateTimeStep from "./steps/DateTimeStep";
+import ScheduleServicesStep from "./steps/ScheduleServicesStep";
 import PatientDetailsStep from "./steps/PatientDetailsStep";
 import ReviewStep from "./steps/ReviewStep";
+
 import {
+  checkExistingPublicBooking,
   createPublicBooking,
   getAvailableBookingSlots,
   type BookingOptions,
 } from "@/app/book-an-appointment/actions";
-import type { BookingState } from "@/lib/booking/types";
+
+import type {
+  BookingState,
+  Doctor,
+  ScheduledBookingService,
+} from "@/lib/booking/types";
 
 const initialState: BookingState = {
   branchId: "",
-  serviceId: "",
-  doctorId: "",
+  services: [],
   date: "",
-  time: "",
   patient: {
     fullName: "",
     email: "",
@@ -42,22 +53,27 @@ export default function BookingWizard({
   const [bookingId, setBookingId] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showExistingBookingModal, setShowExistingBookingModal] =
+    useState(false);
+
+  const [existingBookingId, setExistingBookingId] =
+    useState<string | null>(null);
 
   const branches = options.branches;
   const services = options.services;
   const doctors = options.doctors;
 
-  const branch = branches.find((item) => item.id === booking.branchId);
-  const selectedService = services.find((item) => item.id === booking.serviceId);
-  const doctor = doctors.find((item) => item.id === booking.doctorId);
+  const branch = branches.find(
+    (item) => item.id === booking.branchId,
+  );
 
-  // Only show services offered by a doctor at the selected branch.
+  // Only show services offered by doctors assigned to the selected branch.
   const availableServices = useMemo(() => {
     if (!booking.branchId) return [];
 
     return services.filter((service) =>
-      doctors.some((candidate) =>
-        candidate.branchServices.some(
+      doctors.some((doctor) =>
+        doctor.branchServices?.some(
           (assignment) =>
             assignment.branchId === booking.branchId &&
             assignment.serviceId === service.id,
@@ -66,81 +82,172 @@ export default function BookingWizard({
     );
   }, [services, doctors, booking.branchId]);
 
-  // Only show doctors offering the selected service at that branch.
-  const availableDoctors = useMemo(() => {
-    if (!booking.branchId || !booking.serviceId) return [];
+  // Resolve each selected service with its doctor-specific price and duration.
+  const scheduledServices: ScheduledBookingService[] = useMemo(() => {
+    return booking.services.flatMap((selection) => {
+      const service = availableServices.find(
+        (item) => item.id === selection.serviceId,
+      );
 
-    return doctors.filter((candidate) =>
-      candidate.branchServices.some(
-        (assignment) =>
-          assignment.branchId === booking.branchId &&
-          assignment.serviceId === booking.serviceId,
-      ),
-    );
-  }, [doctors, booking.branchId, booking.serviceId]);
+      if (!service) return [];
 
-  const doctorService = doctor?.branchServices.find(
-    (assignment) =>
-      assignment.branchId === booking.branchId &&
-      assignment.serviceId === booking.serviceId,
+      const bookingDoctor = doctors.find(
+        (item) => item.id === selection.doctorId,
+      );
+
+      if (!bookingDoctor) return [];
+
+      const doctor: Doctor = {
+        ...bookingDoctor,
+        branchServices: bookingDoctor.branchServices?.map(
+          (assignment) => ({
+            ...assignment,
+            price: assignment.price ?? undefined,
+            durationMinutes:
+              assignment.durationMinutes ?? undefined,
+          }),
+        ),
+      };
+
+      const assignment = doctor.branchServices?.find(
+        (item) =>
+          item.branchId === booking.branchId &&
+          item.serviceId === service.id,
+      );
+
+      return [
+        {
+          service,
+          doctor,
+          time: selection.time,
+          price: assignment?.price ?? service.price,
+          durationMinutes:
+            assignment?.durationMinutes ?? service.durationMinutes,
+        },
+      ];
+    });
+  }, [
+    booking.services,
+    booking.branchId,
+    availableServices,
+    doctors,
+  ]);
+
+
+  // Calculate the total using actual scheduled prices.
+  const totalPrice = scheduledServices.reduce(
+    (total, item) => total + item.price,
+    0,
   );
 
-  // Apply the selected doctor's branch-specific overrides.
-  const service = selectedService
-    ? {
-        ...selectedService,
-        price: doctorService?.price ?? selectedService.price,
-        durationMinutes:
-          doctorService?.durationMinutes ?? selectedService.durationMinutes,
-      }
-    : undefined;
-
   const update = (patch: Partial<BookingState>) => {
-    setBooking((current) => ({ ...current, ...patch }));
+    setBooking((current) => ({
+      ...current,
+      ...patch,
+    }));
+
     setError("");
   };
 
   const changeBranch = (branchId: string) => {
     update({
       branchId,
-      serviceId: "",
-      doctorId: "",
+      services: [],
       date: "",
-      time: "",
     });
   };
 
-  const changeService = (serviceId: string) => {
-    update({
-      serviceId,
-      doctorId: "",
-      date: "",
-      time: "",
+  const changeServices = (serviceIds: string[]) => {
+    setBooking((current) => {
+      const existingSelections = current.services.filter((selection) =>
+        serviceIds.includes(selection.serviceId),
+      );
+
+      const newSelections = serviceIds
+        .filter(
+          (serviceId) =>
+            !existingSelections.some(
+              (selection) => selection.serviceId === serviceId,
+            ),
+        )
+        .map((serviceId) => ({
+          serviceId,
+          doctorId: "",
+          time: "",
+        }));
+
+      return {
+        ...current,
+        services: [...existingSelections, ...newSelections],
+      };
     });
+
+    setError("");
   };
 
-  const changeDoctor = (doctorId: string) => {
-    update({
-      doctorId,
-      date: "",
-      time: "",
-    });
+  const changeDate = (date: string) => {
+    setBooking((current) => ({
+      ...current,
+      date,
+      services: current.services.map((selection) => ({
+        ...selection,
+        time: "",
+      })),
+    }));
+
+    setError("");
+  };
+
+  const changeServiceSchedule = (
+    serviceId: string,
+    doctorId: string,
+    time: string,
+  ) => {
+    setBooking((current) => ({
+      ...current,
+      services: current.services.map((selection) =>
+        selection.serviceId === serviceId
+          ? {
+            ...selection,
+            doctorId,
+            time,
+          }
+          : selection,
+      ),
+    }));
+
+    setError("");
   };
 
   const canContinue = () => {
-    if (step === 1) return Boolean(booking.branchId);
-    if (step === 2) return Boolean(booking.serviceId);
-    if (step === 3) return Boolean(booking.doctorId);
-
-    if (step === 4) {
-      return Boolean(booking.date && booking.time);
+    if (step === 1) {
+      return Boolean(booking.branchId);
     }
 
-    if (step === 5) {
+    if (step === 2) {
+      return booking.services.length > 0;
+    }
+
+    if (step === 3) {
+      return Boolean(
+        booking.date &&
+        booking.services.length > 0 &&
+        booking.services.every(
+          (selection) =>
+            selection.serviceId &&
+            selection.doctorId &&
+            selection.time,
+        ),
+      );
+    }
+
+    if (step === 4) {
       return Boolean(
         booking.patient.fullName.trim() &&
-          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.patient.email.trim()) &&
-          booking.patient.phone.trim(),
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+          booking.patient.email.trim(),
+        ) &&
+        booking.patient.phone.trim(),
       );
     }
 
@@ -152,21 +259,58 @@ export default function BookingWizard({
 
     setError("");
 
-    if (step < 6) {
+    if (step < 5) {
       setStep((current) => current + 1);
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
       return;
     }
 
     setIsSubmitting(true);
 
     try {
+      const existingBooking = await checkExistingPublicBooking({
+        clinicId: options.clinicId,
+        email: booking.patient.email,
+        date: booking.date,
+      });
+
+      if (existingBooking) {
+        setExistingBookingId(existingBooking.id);
+        setShowExistingBookingModal(true);
+        return;
+      }
+
+      await submitBooking();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to submit your booking. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const submitBooking = async () => {
+    setIsSubmitting(true);
+    setError("");
+
+    try {
       const result = await createPublicBooking({
         clinicId: options.clinicId,
         branchId: booking.branchId,
-        serviceId: booking.serviceId,
-        doctorId: booking.doctorId,
         date: booking.date,
-        time: booking.time,
+        services: booking.services.map((selection) => ({
+          serviceId: selection.serviceId,
+          doctorId: selection.doctorId,
+          time: selection.time,
+        })),
         patient: booking.patient,
       });
 
@@ -204,26 +348,64 @@ export default function BookingWizard({
           </h1>
 
           <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-500 sm:text-base">
-            Thank you for booking with {options.clinicName}. Your appointment
-            request has been submitted and is awaiting confirmation from the
-            clinic.
+            Thank you for booking with {options.clinicName}. Your
+            appointment request has been submitted and is awaiting
+            confirmation from the clinic.
           </p>
 
-          <div className="mt-7 space-y-2 rounded-2xl border border-slate-100 bg-[#F7F9F6] p-5 text-left">
-            <p className="font-semibold text-slate-900">{service?.name}</p>
-            <p className="text-sm text-slate-600">
-              {branch?.name} · {doctor?.name}
-            </p>
-            <p className="text-sm text-slate-600">
-              {booking.date} · {booking.time}
-            </p>
-            <p className="text-sm text-slate-600">
-              Patient: {booking.patient.fullName}
-            </p>
-            <p className="text-sm text-slate-600">Reference: {bookingId}</p>
-            <p className="mt-3 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-              Pending approval
-            </p>
+          <div className="mt-7 space-y-4 rounded-2xl border border-slate-100 bg-[#F7F9F6] p-5 text-left">
+            <div>
+              <p className="font-semibold text-slate-900">
+                {branch?.name}
+              </p>
+              <p className="mt-1 text-sm text-slate-600">
+                {booking.date}
+              </p>
+            </div>
+
+            <div className="space-y-3 border-t border-slate-200 pt-4">
+              {scheduledServices.map(
+                ({ service, doctor, time, price, durationMinutes }) => (
+                  <div key={service.id}>
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-semibold text-slate-900">
+                        {service.name}
+                      </p>
+                      <p className="shrink-0 text-sm font-semibold text-[#176B55]">
+                        ₱{price.toLocaleString("en-PH")}
+                      </p>
+                    </div>
+
+                    <p className="mt-1 text-sm text-slate-600">
+                      {doctor?.name || "Doctor"} · {time}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      {durationMinutes} minutes
+                    </p>
+                  </div>
+                ),
+              )}
+            </div>
+
+            <div className="border-t border-slate-200 pt-4">
+              <p className="text-sm text-slate-600">
+                Patient: {booking.patient.fullName}
+              </p>
+
+              <p className="mt-2 font-semibold text-[#176B55]">
+                Estimated total: ₱
+                {totalPrice.toLocaleString("en-PH")}
+              </p>
+
+              <p className="mt-3 text-sm text-slate-600">
+                Reference: {bookingId}
+              </p>
+
+              <p className="mt-3 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                Pending approval
+              </p>
+            </div>
           </div>
 
           <button
@@ -257,6 +439,7 @@ export default function BookingWizard({
                 <HeartPulse size={22} className="text-[#176B55]" />
               )}
             </span>
+
             <span className="truncate">{options.clinicName}</span>
           </a>
 
@@ -289,47 +472,39 @@ export default function BookingWizard({
             {step === 2 && (
               <ServiceStep
                 services={availableServices}
-                selectedId={booking.serviceId}
-                onSelect={changeService}
+                selectedIds={booking.services.map(
+                  (selection) => selection.serviceId,
+                )}
+                onChange={changeServices}
               />
             )}
 
             {step === 3 && (
-              <DoctorStep
-                doctors={availableDoctors}
-                selectedId={booking.doctorId}
-                onSelect={changeDoctor}
-              />
-            )}
-
-            {step === 4 && (
-              <DateTimeStep
+              <ScheduleServicesStep
                 clinicId={options.clinicId}
                 branchId={booking.branchId}
-                serviceId={booking.serviceId}
-                doctorId={booking.doctorId}
+                services={booking.services}
+                availableServices={availableServices}
+                doctors={doctors}
                 date={booking.date}
-                time={booking.time}
-                onDateChange={(date) => update({ date, time: "" })}
-                onTimeChange={(time) => update({ time })}
+                onDateChange={changeDate}
+                onScheduleChange={changeServiceSchedule}
                 getAvailableSlots={getAvailableBookingSlots}
               />
             )}
 
-            {step === 5 && (
+            {step === 4 && (
               <PatientDetailsStep
                 patient={booking.patient}
                 onChange={(patient) => update({ patient })}
               />
             )}
 
-            {step === 6 && (
+            {step === 5 && (
               <ReviewStep
                 branch={branch}
-                service={service}
-                doctor={doctor}
+                services={scheduledServices}
                 date={booking.date}
-                time={booking.time}
                 patient={booking.patient}
               />
             )}
@@ -361,11 +536,12 @@ export default function BookingWizard({
               >
                 {isSubmitting
                   ? "Submitting..."
-                  : step === 6
+                  : step === 5
                     ? "Confirm booking"
-                    : step === 5
+                    : step === 4
                       ? "Review booking"
                       : "Continue"}
+
                 {!isSubmitting && <ArrowRight size={16} />}
               </button>
             </div>
@@ -380,10 +556,8 @@ export default function BookingWizard({
           <div className="min-w-0 lg:sticky lg:top-6">
             <BookingSummary
               branch={branch}
-              service={service}
-              doctor={doctor}
+              services={scheduledServices}
               date={booking.date}
-              time={booking.time}
               patientName={booking.patient.fullName}
             />
           </div>
@@ -398,6 +572,47 @@ export default function BookingWizard({
           />
         </footer>
       </div>
+
+      {showExistingBookingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-gray-900">
+              Existing Appointment Found
+            </h2>
+
+            <p className="mt-3 text-sm leading-6 text-gray-600">
+              You already have an appointment booked with this clinic
+              on this date. If you proceed, your previous booking will
+              be replaced with the new appointment details.
+            </p>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExistingBookingModal(false);
+                  setExistingBookingId(null);
+                }}
+                className="rounded-lg border px-4 py-2 text-sm"
+              >
+                Go Back
+              </button>
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={async () => {
+                  setShowExistingBookingModal(false);
+                  await submitBooking();
+                }}
+                className="rounded-lg bg-[#52765E] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {isSubmitting ? "Processing..." : "Replace Booking"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

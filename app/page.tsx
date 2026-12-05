@@ -726,7 +726,7 @@ export default function Home() {
                   icon: CalendarCheck,
                   title: "Appointment management",
                   description:
-                    "Review requests, approve or decline bookings, and manage appointments.",
+                    "Review requests, approve or reject bookings, and manage appointments.",
                 },
                 {
                   icon: Building2,

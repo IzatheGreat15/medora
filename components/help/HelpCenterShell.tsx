@@ -40,7 +40,7 @@ const sections = [
                 children: [
                     { title: "View bookings", href: "/help/bookings/view-bookings" },
                     { title: "Add manual booking", href: "/help/bookings/add-manual-booking" },
-                    { title: "Approve or decline", href: "/help/bookings/approve-booking" },
+                    { title: "Approve or reject", href: "/help/bookings/approve-booking" },
                 ],
             },
             {

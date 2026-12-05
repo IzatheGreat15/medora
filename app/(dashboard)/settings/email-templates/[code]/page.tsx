@@ -36,6 +36,7 @@ export default function EmailTemplatePage() {
   const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  const [showTags, setShowTags] = useState(false);
 
   const [toast, setToast] = useState<{
     message: string;
@@ -209,11 +210,10 @@ export default function EmailTemplatePage() {
             {template.name}
 
             <span
-              className={`rounded-full px-3 py-1 text-xs font-medium ${
-                template.is_active
+              className={`rounded-full px-3 py-1 text-xs font-medium ${template.is_active
                   ? "bg-green-100 text-green-700"
                   : "bg-gray-100 text-gray-600"
-              }`}
+                }`}
             >
               {template.is_active ? "Active" : "Inactive"}
             </span>
@@ -225,6 +225,87 @@ export default function EmailTemplatePage() {
         </div>
 
         <div className="flex items-center gap-3">
+          {/* Template Tags Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowTags((prev) => !prev)}
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition ${showTags
+                  ? "border-[#176B55] bg-[#EAF4F0] text-[#176B55]"
+                  : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                }`}
+              title="Available template tags"
+              aria-label="Available template tags"
+              aria-expanded={showTags}
+            >
+              <svg
+                className="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20.59 13.41 11 3.83V3H4v7h.83l9.58 9.59a2 2 0 0 0 2.83 0l3.35-3.35a2 2 0 0 0 0-2.83Z" />
+                <circle cx="7.5" cy="7.5" r="1" />
+              </svg>
+            </button>
+
+            {showTags && (
+              <>
+                {/* Click outside overlay */}
+                <button
+                  type="button"
+                  aria-label="Close template tags"
+                  className="fixed inset-0 z-30 cursor-default"
+                  onClick={() => setShowTags(false)}
+                />
+
+                {/* Dropdown */}
+                <div className="absolute right-0 top-14 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white shadow-xl">
+                  <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-900">
+                        Template Tags
+                      </h3>
+                      <p className="mt-0.5 text-xs text-gray-500">
+                        Click a tag to insert it into your email.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowTags(false)}
+                      className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                      aria-label="Close"
+                    >
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      >
+                        <path d="m18 6-12 12M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div className="max-h-[420px] overflow-y-auto p-3">
+                    <EmailTemplateTags
+                      onInsert={(tag) => {
+                        handleInsertTag(tag);
+                        setShowTags(false);
+                      }}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Save Button */}
           <button
             type="button"
             onClick={handleSave}
@@ -262,7 +343,7 @@ export default function EmailTemplatePage() {
       </div>
 
       {/* Three-column editor */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.15fr_1.4fr_0.75fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 
         {/* 1. Email Template Form */}
         <EmailTemplateEditForm
@@ -281,12 +362,6 @@ export default function EmailTemplatePage() {
           body={body}
           clinic={clinic}
         />
-
-        {/* 3. Available Template Variables */}
-        <EmailTemplateTags
-          onInsert={handleInsertTag}
-        />
-
       </div>
     </div>
   );

@@ -138,7 +138,7 @@ function statusLabel(status?: CalendarEvent["status"]): string | undefined {
   if (!status) return undefined;
   const labels: Partial<Record<NonNullable<CalendarEvent["status"]>, string>> = {
     pending: "Pending",
-    confirmed: "Confirmed",
+    approved: "Approved",
     checked_in: "Checked in",
     in_progress: "In progress",
     completed: "Completed",
