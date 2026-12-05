@@ -13,7 +13,7 @@ import {
   Clock,
   ImagePlus,
   Mail,
-  MessageSquare,
+  // MessageSquare,
   Save,
   Upload,
   Users,
@@ -758,16 +758,17 @@ export default function SettingsPage() {
 
         <div className="p-4 sm:p-6">
           {/* Channel headings */}
-          <div className="grid grid-cols-[minmax(0,1fr)_64px_100px] items-center gap-2 border-b border-slate-100 px-2 pb-3 sm:grid-cols-[minmax(0,1fr)_88px_120px] sm:gap-4 sm:px-3">
+          {/* <div className="grid grid-cols-[minmax(0,1fr)_64px_100px] items-center gap-2 border-b border-slate-100 px-2 pb-3 sm:grid-cols-[minmax(0,1fr)_88px_120px] sm:gap-4 sm:px-3"> */}
+          <div className="grid grid-cols-[minmax(0,1fr)_64px] items-center gap-2 border-b border-slate-100 px-2 pb-3 sm:grid-cols-[minmax(0,1fr)_88px] sm:gap-4 sm:px-3">
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
               Notification event
             </span>
             <span className="text-center text-xs font-semibold uppercase tracking-wide text-slate-400">
               Email
             </span>
-            <span className="text-center text-xs font-semibold uppercase tracking-wide text-slate-400">
+            {/* <span className="text-center text-xs font-semibold uppercase tracking-wide text-slate-400">
               SMS
-            </span>
+            </span> */}
           </div>
 
           <div className="divide-y divide-slate-100">
@@ -777,7 +778,8 @@ export default function SettingsPage() {
 
               return (
                 <div key={item.id}>
-                  <div className="grid grid-cols-[minmax(0,1fr)_64px_100px] items-center gap-2 px-2 py-4 sm:grid-cols-[minmax(0,1fr)_88px_120px] sm:gap-4 sm:px-3">
+                  {/* <div className="grid grid-cols-[minmax(0,1fr)_64px_100px] items-center gap-2 px-2 py-4 sm:grid-cols-[minmax(0,1fr)_88px_120px] sm:gap-4 sm:px-3"> */}
+                  <div className="grid grid-cols-[minmax(0,1fr)_64px] items-center gap-2 px-2 py-4 sm:grid-cols-[minmax(0,1fr)_88px] sm:gap-4 sm:px-3">
                     <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
                       <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#DDF3E7] text-[#176B55]">
                         <Icon size={18} />
@@ -811,12 +813,11 @@ export default function SettingsPage() {
                       </button>
                     </div>
 
-                    {/* SMS unavailable in Phase 1 */}
-                    <div className="flex justify-center">
+                    {/* <div className="flex justify-center">
                       <span className="rounded-md bg-slate-100 px-2 py-1.5 text-center text-[10px] font-medium leading-tight text-slate-500 sm:text-xs">
                         Coming soon
                       </span>
-                    </div>
+                    </div> */}
                   </div>
 
                   {/* Reminder timing */}
@@ -871,13 +872,13 @@ export default function SettingsPage() {
             })}
           </div>
 
-          <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">
+          {/* <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">
             <MessageSquare size={16} className="mt-0.5 shrink-0" />
             <p>
               SMS notifications are planned for a future release. Email
               preferences can be configured here.
             </p>
-          </div>
+          </div> */}
         </div>
       </section>
 
@@ -994,12 +995,24 @@ export default function SettingsPage() {
                     </ul>
                   </div>
                 )}
+
             </>
           ) : (
             <div className="rounded-xl border border-slate-200 p-4 text-sm text-slate-500">
               No subscription plan is assigned to this clinic.
             </div>
           )}
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-600">
+              Want to change your subscription plan? Contact us for help.
+            </p>
+            <a
+              href="mailto:meitanteistudios@gmail.com"
+              className="inline-flex items-center justify-center rounded-xl border border-[#176B55] px-4 py-2 text-sm font-semibold text-[#176B55] transition hover:bg-[#F0F7F2] focus:outline-none focus:ring-2 focus:ring-[#82A995] focus:ring-offset-2"
+            >
+              Contact us to change your plan
+            </a>
+          </div>
         </div>
       </section>
     </div>
