@@ -25,12 +25,20 @@ type ServiceSelection = {
   time: string;
 };
 
+const inputClassName =
+  "w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]";
+
+const readonlyClassName =
+  "w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-500 outline-none";
+
 export default function EditBookingModal({
   booking,
   onClose,
   onSaved,
   onMessage,
 }: Props) {
+  const isEditing = Boolean(booking);
+
   const [options, setOptions] = useState<BookingEditOptions | null>(null);
 
   const [branchId, setBranchId] = useState("");
@@ -122,8 +130,10 @@ export default function EditBookingModal({
     [services],
   );
 
-  // Add a service.
+  // Add a service. Only available when creating a booking.
   function handleAddService() {
+    if (isEditing) return;
+
     const nextService = availableServices.find(
       (service) => !selectedServiceIds.includes(service.id),
     );
@@ -140,15 +150,19 @@ export default function EditBookingModal({
     ]);
   }
 
-  // Remove a service.
+  // Remove a service. Only available when creating a booking.
   function handleRemoveService(index: number) {
+    if (isEditing) return;
+
     setServices((current) =>
       current.filter((_, itemIndex) => itemIndex !== index),
     );
   }
 
-  // Change a service selection.
+  // Change a service selection. Only available when creating a booking.
   function handleServiceChange(index: number, serviceId: string) {
+    if (isEditing) return;
+
     setServices((current) =>
       current.map((item, itemIndex) =>
         itemIndex === index
@@ -181,9 +195,7 @@ export default function EditBookingModal({
   function handleTimeChange(index: number, time: string) {
     setServices((current) =>
       current.map((item, itemIndex) =>
-        itemIndex === index
-          ? { ...item, time }
-          : item,
+        itemIndex === index ? { ...item, time } : item,
       ),
     );
   }
@@ -237,6 +249,20 @@ export default function EditBookingModal({
         0,
     };
   }
+
+  // Use a stable key for slot loading so changing a time doesn't reload slots.
+  const slotRequestKey = useMemo(
+    () =>
+      JSON.stringify({
+        branchId,
+        date,
+        selections: services.map(({ serviceId, doctorId }) => ({
+          serviceId,
+          doctorId,
+        })),
+      }),
+    [branchId, date, services],
+  );
 
   // Load available slots separately for every service.
   useEffect(() => {
@@ -310,7 +336,7 @@ export default function EditBookingModal({
     return () => {
       active = false;
     };
-  }, [booking?.id, branchId, date, services, onMessage]);
+  }, [booking?.id, slotRequestKey, onMessage]);
 
   const totalPrice = services.reduce((total, selection) => {
     return total + getServiceDetails(selection).price;
@@ -411,7 +437,6 @@ export default function EditBookingModal({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
           <div>
@@ -425,7 +450,7 @@ export default function EditBookingModal({
 
             <p className="mt-1 text-sm text-slate-500">
               {booking
-                ? "Update the patient's appointment services and schedules."
+                ? "Update the patient's doctor assignments and appointment schedules."
                 : "Enter patient details and schedule one or more services."}
             </p>
           </div>
@@ -446,13 +471,19 @@ export default function EditBookingModal({
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-
             {/* Patient information */}
-            {/* READONLY FOR EDIT */}
             <section>
-              <h3 className="mb-3 text-sm font-semibold text-[#173F35]">
-                Patient information
-              </h3>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[#173F35]">
+                  Patient information
+                </h3>
+
+                {isEditing && (
+                  <span className="text-xs text-slate-400">
+                    Read-only
+                  </span>
+                )}
+              </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="sm:col-span-2">
@@ -465,7 +496,8 @@ export default function EditBookingModal({
                     maxLength={150}
                     value={fullName}
                     onChange={(event) => setFullName(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
+                    readOnly={isEditing}
+                    className={isEditing ? readonlyClassName : inputClassName}
                   />
                 </label>
 
@@ -479,7 +511,8 @@ export default function EditBookingModal({
                     type="email"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
+                    readOnly={isEditing}
+                    className={isEditing ? readonlyClassName : inputClassName}
                   />
                 </label>
 
@@ -493,7 +526,8 @@ export default function EditBookingModal({
                     maxLength={40}
                     value={phone}
                     onChange={(event) => setPhone(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
+                    readOnly={isEditing}
+                    className={isEditing ? readonlyClassName : inputClassName}
                   />
                 </label>
               </div>
@@ -545,7 +579,7 @@ export default function EditBookingModal({
                     })}
                     value={date}
                     onChange={(event) => setDate(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
+                    className={inputClassName}
                   />
                 </label>
               </div>
@@ -589,15 +623,17 @@ export default function EditBookingModal({
                             Service {index + 1}
                           </h5>
 
-                          {/* ONLY FOR ADD */}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveService(index)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50"
-                          >
-                            <Trash2 size={14} />
-                            Remove
-                          </button>
+                          {/* Only available when adding */}
+                          {!isEditing && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveService(index)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50"
+                            >
+                              <Trash2 size={14} />
+                              Remove
+                            </button>
+                          )}
                         </div>
 
                         <div className="space-y-3">
@@ -606,7 +642,7 @@ export default function EditBookingModal({
                             <span className="mb-1.5 block text-sm font-medium text-slate-600">
                               Service
                             </span>
-                            {/* READONLY FOR EDIT */}
+
                             <select
                               required
                               value={selection.serviceId}
@@ -616,8 +652,8 @@ export default function EditBookingModal({
                                   event.target.value,
                                 )
                               }
-                              disabled={!branchId}
-                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
+                              disabled={isEditing || !branchId}
+                              className={`w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500`}
                             >
                               <option value="">Select service</option>
 
@@ -733,24 +769,25 @@ export default function EditBookingModal({
                   })}
                 </div>
 
-                {/* Add service */}
-                {/* ONLY FOR ADD */}
-                <button
-                  type="button"
-                  onClick={handleAddService}
-                  disabled={
-                    !branchId ||
-                    availableServices.length === 0 ||
-                    services.length >= availableServices.length ||
-                    availableServices.every((service) =>
-                      selectedServiceIds.includes(service.id),
-                    )
-                  }
-                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#176B55] px-4 py-3 text-sm font-semibold text-[#176B55] hover:bg-[#DDF3E7]/40 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Plus size={16} />
-                  Add another service
-                </button>
+                {/* Add service - only available when adding */}
+                {!isEditing && (
+                  <button
+                    type="button"
+                    onClick={handleAddService}
+                    disabled={
+                      !branchId ||
+                      availableServices.length === 0 ||
+                      services.length >= availableServices.length ||
+                      availableServices.every((service) =>
+                        selectedServiceIds.includes(service.id),
+                      )
+                    }
+                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#176B55] px-4 py-3 text-sm font-semibold text-[#176B55] hover:bg-[#DDF3E7]/40 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Plus size={16} />
+                    Add another service
+                  </button>
+                )}
 
                 {/* Total */}
                 {services.length > 0 && (
@@ -783,22 +820,34 @@ export default function EditBookingModal({
             </section>
 
             {/* Patient notes */}
-            {/* READONLY FOR EDIT */}
             <section className="border-t border-slate-100 pt-5">
-              <label>
-                <span className="mb-1.5 block text-sm font-medium text-slate-600">
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="booking-patient-notes"
+                  className="text-sm font-medium text-slate-600"
+                >
                   Patient notes
-                </span>
+                </label>
 
-                <textarea
-                  rows={4}
-                  maxLength={1000}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
-                  placeholder="Additional notes..."
-                />
-              </label>
+                {isEditing && (
+                  <span className="text-xs text-slate-400">
+                    Read-only
+                  </span>
+                )}
+              </div>
+
+              <textarea
+                id="booking-patient-notes"
+                rows={4}
+                maxLength={1000}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                readOnly={isEditing}
+                className={`resize-y ${
+                  isEditing ? readonlyClassName : inputClassName
+                }`}
+                placeholder="Additional notes..."
+              />
             </section>
           </div>
 
