@@ -6,7 +6,6 @@ import {
   Building2,
   CalendarDays,
   Check,
-  ChevronDown,
   Clock3,
   Mail,
   MapPin,
@@ -17,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import Toast from "@/components/shared/Toast";
+import CustomSelect from "@/components/shared/CustomSelect";
 const days: { key: DayKey; label: string; short: string }[] = [
   { key: "monday", label: "Monday", short: "Mon" },
   { key: "tuesday", label: "Tuesday", short: "Tue" },
@@ -454,22 +454,16 @@ function EditDoctorForm() {
             />
           </Field>
           <Field label="Account status">
-            <div className="relative">
-              <select
+            <CustomSelect
                 value={form.status}
-                onChange={(e) =>
-                  updateField(
-                    "status",
-                    e.target.value as DoctorStatus,
-                  )
+                onValueChange={(value) =>
+                  updateField("status", value as DoctorStatus)
                 }
-                className={`${inputClass} appearance-none pr-10`}
-              >
+                className={inputClass}
+            >
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3.5 top-3.5 h-4 w-4 text-slate-400" />
-            </div>
+            </CustomSelect>
           </Field>
           <div className="sm:col-span-2">
             <Field label="Short biography">

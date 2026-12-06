@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Building2,
   CheckCircle2,
-  ChevronDown,
   MapPin,
   Pencil,
   Plus,
@@ -28,6 +27,7 @@ import {
   type BranchStatus,
 } from "./actions";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type StatusFilter = "All" | BranchStatus;
 
@@ -495,25 +495,17 @@ export default function BranchesPage() {
               />
             </div>
 
-            <div className="relative">
-              <select
+            <CustomSelect
                 value={statusFilter}
-                onChange={(event) =>
-                  setStatusFilter(event.target.value as StatusFilter)
-                }
+                onValueChange={(value) => setStatusFilter(value as StatusFilter)}
                 aria-label="Filter branches by status"
-                className="appearance-none rounded-lg border border-gray-200 bg-white py-2 pl-3 pr-9 text-sm text-gray-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-              >
+                containerClassName="w-auto"
+                className="rounded-lg border border-gray-200 bg-white py-2 pl-3 pr-9 text-sm text-gray-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+            >
                 <option value="All">All statuses</option>
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
-              </select>
-
-              <ChevronDown
-                size={15}
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-            </div>
+            </CustomSelect>
 
             {canAddBranch && (
               <button
@@ -800,19 +792,16 @@ export default function BranchesPage() {
             </div>
 
             <FormField label="Status" required>
-              <select
+              <CustomSelect
                 value={formData.status}
-                onChange={(event) =>
-                  updateFormField(
-                    "status",
-                    event.target.value as BranchStatus
-                  )
+                onValueChange={(value) =>
+                  updateFormField("status", value as BranchStatus)
                 }
                 className={inputClassName}
               >
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
-              </select>
+              </CustomSelect>
             </FormField>
 
             <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">

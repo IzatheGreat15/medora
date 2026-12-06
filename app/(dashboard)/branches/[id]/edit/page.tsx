@@ -25,6 +25,7 @@ import DoctorsTable, {
   type DoctorTableItem,
 } from "@/components/doctor/DoctorsTable";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 import {
   getBranchById,
@@ -378,16 +379,16 @@ function EditBranchForm() {
               label="Branch status"
               icon={<Check className="h-4 w-4 text-slate-400" />}
             >
-              <select
+              <CustomSelect
                 value={form.status}
-                onChange={(e) =>
-                  updateField("status", e.target.value as BranchStatus)
+                onValueChange={(value) =>
+                  updateField("status", value as BranchStatus)
                 }
                 className={inputClass}
               >
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
-              </select>
+              </CustomSelect>
             </Field>
           </div>
         </section>

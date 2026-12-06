@@ -9,7 +9,6 @@ import {
   CalendarClock,
   CalendarX,
   Check,
-  ChevronDown,
   Clock,
   ImagePlus,
   Mail,
@@ -20,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 import { ClinicSubscription, getClinicSubscription } from "@/components/settings/actions";
 import {
   getClinicSettings,
@@ -841,16 +841,16 @@ export default function SettingsPage() {
                             Choose how far in advance to email the patient.
                           </p>
 
-                          <div className="relative mt-3 max-w-xs">
-                            <select
+                          <CustomSelect
                               id="reminderDays"
                               value={reminderDays}
-                              onChange={(event) => {
-                                setReminderDays(Number(event.target.value));
+                              onValueChange={(value) => {
+                                setReminderDays(Number(value));
                                 setMessage("");
                               }}
-                              className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-700 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
-                            >
+                              containerClassName="mt-3 max-w-xs"
+                              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-700 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
+                          >
                               {reminderOptions.map((option) => (
                                 <option
                                   key={option.value}
@@ -859,12 +859,7 @@ export default function SettingsPage() {
                                   {option.label}
                                 </option>
                               ))}
-                            </select>
-                            <ChevronDown
-                              size={16}
-                              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                            />
-                          </div>
+                          </CustomSelect>
                         </div>
                       </div>
                     </div>

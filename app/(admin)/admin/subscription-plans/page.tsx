@@ -13,6 +13,7 @@ import {
     AlertCircle,
 } from "lucide-react";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type SubscriptionPlan = {
     id: string;
@@ -431,18 +432,17 @@ export default function SubscriptionPlansPage() {
                             />
                         </div>
 
-                        <select
+                        <CustomSelect
                             value={statusFilter}
-                            onChange={(event) =>
-                                setStatusFilter(event.target.value)
-                            }
+                            onValueChange={setStatusFilter}
                             aria-label="Filter plans by status"
-                            className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-[#176B55] sm:w-[170px]"
+                            containerClassName="w-full sm:w-[170px]"
+                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-[#176B55]"
                         >
                             <option value="all">All statuses</option>
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
-                        </select>
+                        </CustomSelect>
 
                         <button
                             type="button"

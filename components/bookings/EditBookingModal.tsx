@@ -12,6 +12,7 @@ import {
 } from "@/app/(dashboard)/bookings/actions";
 import { X, CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type Props = {
   booking: DashboardBooking | null;
@@ -549,12 +550,10 @@ export default function EditBookingModal({
                     Branch
                   </span>
 
-                  <select
+                  <CustomSelect
                     required
                     value={branchId}
-                    onChange={(event) =>
-                      handleBranchChange(event.target.value)
-                    }
+                    onValueChange={handleBranchChange}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
                   >
                     <option value="">Select branch</option>
@@ -564,7 +563,7 @@ export default function EditBookingModal({
                         {branch.name}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </label>
 
                 {/* Shared appointment date */}
@@ -646,14 +645,11 @@ export default function EditBookingModal({
                               Service
                             </span>
 
-                            <select
+                            <CustomSelect
                               required
                               value={selection.serviceId}
-                              onChange={(event) =>
-                                handleServiceChange(
-                                  index,
-                                  event.target.value,
-                                )
+                              onValueChange={(value) =>
+                                handleServiceChange(index, value)
                               }
                               disabled={isEditing || !branchId}
                               className={`w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500`}
@@ -672,7 +668,7 @@ export default function EditBookingModal({
                                   {service.name}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </label>
 
                           {/* Doctor */}
@@ -681,14 +677,11 @@ export default function EditBookingModal({
                               Doctor
                             </span>
 
-                            <select
+                            <CustomSelect
                               required
                               value={selection.doctorId}
-                              onChange={(event) =>
-                                handleDoctorChange(
-                                  index,
-                                  event.target.value,
-                                )
+                              onValueChange={(value) =>
+                                handleDoctorChange(index, value)
                               }
                               disabled={!selection.serviceId}
                               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
@@ -700,7 +693,7 @@ export default function EditBookingModal({
                                   {doctor.name}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </label>
 
                           {/* Appointment time */}
@@ -710,11 +703,11 @@ export default function EditBookingModal({
                               Appointment time
                             </span>
 
-                            <select
+                            <CustomSelect
                               required
                               value={selection.time}
-                              onChange={(event) =>
-                                handleTimeChange(index, event.target.value)
+                              onValueChange={(value) =>
+                                handleTimeChange(index, value)
                               }
                               disabled={
                                 !selection.doctorId ||
@@ -736,7 +729,7 @@ export default function EditBookingModal({
                                   {slot}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </label>
 
                           {/* Service price and duration */}

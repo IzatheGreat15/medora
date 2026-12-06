@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
-  ChevronDown,
   Mail,
   Pencil,
   Plus,
@@ -27,6 +26,7 @@ import {
 } from "./actions";
 import Toast, { ToastType } from "../shared/Toast";
 import LoadingSpinner from "../shared/LoadingSpinner";
+import CustomSelect from "../shared/CustomSelect";
 
 type StaffStatus = "Active" | "Inactive";
 type StaffMember = ClinicStaffMember;
@@ -383,23 +383,17 @@ export default function StaffSection() {
               </div>
 
               {/* Status filter */}
-              <div className="relative w-[112px] shrink-0 sm:w-36">
-                <select
+              <CustomSelect
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
+                  onValueChange={setStatusFilter}
                   aria-label="Filter staff by status"
-                  className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-2 pr-7 text-xs text-slate-600 outline-none focus:border-[#82A995] sm:h-11 sm:pl-3 sm:pr-9 sm:text-sm"
-                >
+                  containerClassName="w-[112px] shrink-0 sm:w-36"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-2 pr-7 text-xs text-slate-600 outline-none focus:border-[#82A995] sm:h-11 sm:pl-3 sm:pr-9 sm:text-sm"
+              >
                   <option>All statuses</option>
                   <option>Active</option>
                   <option>Inactive</option>
-                </select>
-
-                <ChevronDown
-                  size={15}
-                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 sm:right-3"
-                />
-              </div>
+              </CustomSelect>
             </div>
           </div>
 

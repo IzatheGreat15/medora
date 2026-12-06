@@ -12,7 +12,6 @@ import { useRouter } from "next/navigation";
 import {
     Mail,
     Search,
-    ChevronDown,
     Pencil,
     RotateCcw,
     AlertTriangle,
@@ -26,6 +25,7 @@ import {
 } from "@/components/settings/settings-data-actions";
 import Toast, { ToastType } from "@/components/shared/Toast";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type ToastState = {
     message: string;
@@ -222,22 +222,16 @@ export default function EmailTemplatesSection() {
                         </div>
 
                         {/* Status filter */}
-                        <div className="relative">
-                            <select
-                                value={statusFilter}
-                                onChange={(event) => setStatusFilter(event.target.value)}
-                                className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 pr-10 text-sm text-slate-600 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7] sm:w-[160px]"
-                            >
-                                <option value="all">All statuses</option>
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
-
-                            <ChevronDown
-                                size={17}
-                                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                            />
-                        </div>
+                        <CustomSelect
+                            value={statusFilter}
+                            onValueChange={setStatusFilter}
+                            containerClassName="w-full sm:w-[160px]"
+                            className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 pr-10 text-sm text-slate-600 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
+                        >
+                            <option value="all">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </CustomSelect>
                     </div>
                 </div>
 

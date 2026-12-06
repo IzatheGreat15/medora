@@ -8,7 +8,6 @@ import {
     Clock3,
     Check,
     X,
-    ChevronDown,
     ArrowUpRight,
     Phone,
     Mail,
@@ -33,6 +32,7 @@ import Calendar from "@/components/calendar/Calendar";
 import SelectedBookingDrawer from "@/components/bookings/SelectedBookingDrawer";
 import EditBookingModal from "@/components/bookings/EditBookingModal";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
 
 const statuses: DashboardAppointmentStatus[] = [
@@ -460,25 +460,20 @@ export default function BookingsPage() {
             <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.02]">
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3 sm:p-4">
-                    <div className="relative hidden w-36 shrink-0 sm:block">
-                        <select
+                    <CustomSelect
                             value={branchFilter}
-                            onChange={(event) => setBranchFilter(event.target.value)}
+                            onValueChange={setBranchFilter}
                             aria-label="Filter by branch"
-                            className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-9 text-sm text-slate-600 outline-none focus:border-[#82A995]"
-                        >
+                            containerClassName="hidden w-36 shrink-0 sm:block"
+                            className="h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-9 text-sm text-slate-600 outline-none focus:border-[#82A995]"
+                    >
                             <option>All branches</option>
                             {branches.map((branch) => (
                                 <option key={branch} value={branch}>
                                     {branch}
                                 </option>
                             ))}
-                        </select>
-                        <ChevronDown
-                            size={15}
-                            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                        />
-                    </div>
+                    </CustomSelect>
 
                     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:gap-3">
                         <div className="flex shrink-0 rounded-xl border border-slate-200 bg-slate-50 p-1">
@@ -523,25 +518,20 @@ export default function BookingsPage() {
                             />
                         </div>
 
-                        <div className="relative w-[120px] shrink-0 sm:w-36">
-                            <select
+                        <CustomSelect
                                 value={statusFilter}
-                                onChange={(event) => setStatusFilter(event.target.value)}
+                                onValueChange={setStatusFilter}
                                 aria-label="Filter by status"
-                                className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-2 pr-7 text-xs text-slate-600 outline-none focus:border-[#82A995] sm:h-11 sm:pl-3 sm:pr-9 sm:text-sm"
-                            >
+                                containerClassName="w-[120px] shrink-0 sm:w-36"
+                                className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-2 pr-7 text-xs text-slate-600 outline-none focus:border-[#82A995] sm:h-11 sm:pl-3 sm:pr-9 sm:text-sm"
+                        >
                                 <option>All statuses</option>
                                 {statuses.map((status) => (
                                     <option key={status} value={status}>
                                         {status}
                                     </option>
                                 ))}
-                            </select>
-                            <ChevronDown
-                                size={15}
-                                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 sm:right-3"
-                            />
-                        </div>
+                        </CustomSelect>
 
                         <button
                             type="button"
@@ -789,19 +779,20 @@ export default function BookingsPage() {
 
                                     <label className="flex items-center gap-2">
                                         <span>Rows:</span>
-                                        <select
+                                        <CustomSelect
                                             value={pageSize}
-                                            onChange={(event) =>
-                                                setPageSize(Number(event.target.value))
+                                            onValueChange={(value) =>
+                                                setPageSize(Number(value))
                                             }
                                             className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-[#82A995]"
+                                            containerClassName="w-auto"
                                         >
                                             {[10, 25, 50].map((size) => (
                                                 <option key={size} value={size}>
                                                     {size}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </CustomSelect>
                                     </label>
                                 </div>
 

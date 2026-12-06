@@ -22,6 +22,7 @@ import StatCard from "@/components/dashboard/charts/StatCard";
 
 import type { DashboardStaff } from "./DashboardLayoutClient";
 import type { DashboardData } from "@/lib/dashboard/get-dashboard-data";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type AppointmentStatus =
   | "Pending"
@@ -324,10 +325,11 @@ export default function DashboardPageContent({
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row">
-              <select
+              <CustomSelect
                 value={branchFilter}
-                onChange={(event) => setBranchFilter(event.target.value)}
+                onValueChange={setBranchFilter}
                 aria-label="Filter appointments by branch"
+                containerClassName="w-auto"
                 className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
               >
                 <option value="All branches">All branches</option>
@@ -336,12 +338,13 @@ export default function DashboardPageContent({
                     {branch}
                   </option>
                 ))}
-              </select>
+              </CustomSelect>
 
-              <select
+              <CustomSelect
                 value={appointmentFilter}
-                onChange={(event) => setAppointmentFilter(event.target.value)}
+                onValueChange={setAppointmentFilter}
                 aria-label="Filter appointments by status"
+                containerClassName="w-auto"
                 className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
               >
                 <option value="All">All</option>
@@ -350,7 +353,7 @@ export default function DashboardPageContent({
                 <option value="Completed">Completed</option>
                 <option value="Rejected">Rejected</option>
                 <option value="Cancelled">Cancelled</option>
-              </select>
+              </CustomSelect>
             </div>
           </div>
 
@@ -554,13 +557,11 @@ export default function DashboardPageContent({
           </p>
         </div>
 
-        <div className="relative">
-          <select
+        <CustomSelect
             value={dateRange}
-            onChange={(event) =>
-              setDateRange(event.target.value as DateRange)
-            }
+            onValueChange={(value) => setDateRange(value as DateRange)}
             aria-label="Analytics date range"
+            containerClassName="w-full sm:w-40"
             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none transition focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7] sm:w-40"
           >
             {dateRanges.map((range) => (
@@ -568,8 +569,7 @@ export default function DashboardPageContent({
                 {range.label}
               </option>
             ))}
-          </select>
-        </div>
+        </CustomSelect>
       </div>
 
       {/* Appointment analytics */}

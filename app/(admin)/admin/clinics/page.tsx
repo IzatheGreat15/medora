@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Toast, { ToastType } from "@/components/shared/Toast";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type ClinicStatus = "Trial" | "Active" | "Inactive" | "Past due";
 
@@ -393,11 +394,12 @@ export default function ClinicsPage() {
                   />
                 </div>
 
-                <select
+                <CustomSelect
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
+                  onValueChange={setStatusFilter}
                   aria-label="Filter clinics by status"
-                  className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-[#176B55] sm:w-[170px]"
+                  containerClassName="w-full sm:w-[170px]"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-[#176B55]"
                 >
                   <option value="all">All statuses</option>
                   {statusOptions.map((status) => (
@@ -405,7 +407,7 @@ export default function ClinicsPage() {
                       {status}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
 
                 <button
                   type="button"
@@ -753,13 +755,11 @@ export default function ClinicsPage() {
                     Subscription plan <span className="text-red-500">*</span>
                   </label>
 
-                  <select
+                  <CustomSelect
                     id="clinic-plan"
                     required
                     value={form.planId}
-                    onChange={(event) =>
-                      updateField("planId", event.target.value)
-                    }
+                    onValueChange={(value) => updateField("planId", value)}
                     className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#176B55] focus:ring-2 focus:ring-[#176B55]/10"
                   >
                     {plans.map((plan) => (
@@ -768,7 +768,7 @@ export default function ClinicsPage() {
                         {plan.price.toLocaleString("en-PH")}/month
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
 
                   {selectedPlan && (
                     <p className="text-xs text-slate-500">
@@ -794,15 +794,12 @@ export default function ClinicsPage() {
                       Account status <span className="text-red-500">*</span>
                     </label>
 
-                    <select
+                    <CustomSelect
                       id="clinic-status"
                       required
                       value={form.status}
-                      onChange={(event) =>
-                        updateField(
-                          "status",
-                          event.target.value as ClinicStatus,
-                        )
+                      onValueChange={(value) =>
+                        updateField("status", value as ClinicStatus)
                       }
                       className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#176B55] focus:ring-2 focus:ring-[#176B55]/10"
                     >
@@ -811,7 +808,7 @@ export default function ClinicsPage() {
                           {status}
                         </option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
 
                   {form.status === "Trial" && (
