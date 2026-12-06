@@ -1070,16 +1070,17 @@ export const helpArticles: HelpArticleData[] = [
         category: "Settings",
         readTime: "5 min read",
         overviewTitle: "Keep patients informed about their appointments",
+        // overview: "The Notification settings section lets you control which appointment-related email notifications are enabled for your clinic. You can configure notifications for booking requests, booking confirmations, cancellations, rescheduling, and appointment reminders. SMS notifications are marked as coming soon in the current interface.",
         overview:
-            "The Notification settings section lets you control which appointment-related email notifications are enabled for your clinic. You can configure notifications for booking requests, booking confirmations, cancellations, rescheduling, and appointment reminders. SMS notifications are marked as coming soon in the current interface.",
+            "The Notification settings section lets you control which appointment-related email notifications are enabled for your clinic. You can configure notifications for booking requests, booking confirmations, cancellations, rescheduling, and appointment reminders.",
         steps: [
             {
                 title: "Open Notification settings",
+                // description: "Select Settings from the sidebar, then choose Notifications. Find the Notification settings section to review the available appointment events and their email preferences.",
                 description:
-                    "Select Settings from the sidebar, then choose Notifications. Find the Notification settings section to review the available appointment events and their email preferences.",
-                image: "/images/help/settings/open-notifications.webp",
-                imageAlt:
-                    "Notification settings section in the clinic settings page",
+                    "Select Settings from the sidebar. Find the Notification settings section to review the available appointment events and their email preferences.",
+                // image: "/images/help/settings/open-notifications.webp",
+                // imageAlt: "Notification settings section in the clinic settings page",
             },
             {
                 title: "Configure booking received notifications",
@@ -1100,9 +1101,8 @@ export const helpArticles: HelpArticleData[] = [
                 title: "Choose when reminders are sent",
                 description:
                     "When configuring appointment reminders, use the Send reminder dropdown to choose how far in advance the email should be sent. For example, selecting 1 day before schedules the reminder for the day before the appointment, subject to the notification system's configured behavior.",
-                image: "/images/help/settings/reminder-timing.webp",
-                imageAlt:
-                    "Send reminder dropdown with the 1 day before option selected",
+                // image: "/images/help/settings/reminder-timing.webp",
+                // imageAlt: "Send reminder dropdown with the 1 day before option selected",
             },
             {
                 title: "Save your notification preferences",
@@ -1228,56 +1228,55 @@ export const helpArticles: HelpArticleData[] = [
         category: "Settings",
         readTime: "4 min read",
         overviewTitle: "Understand your clinic's subscription",
+        // overview: "The Subscription plan section displays your clinic's current Medora plan and key subscription details. You can review the monthly price, included doctor and branch limits, next billing date, and billing status. If you need a different plan, you can submit a plan change request to the Medora team.",
         overview:
-            "The Subscription plan section displays your clinic's current Medora plan and key subscription details. You can review the monthly price, included doctor and branch limits, next billing date, and billing status. If you need a different plan, you can submit a plan change request to the Medora team.",
+            "The Subscription plan section displays your clinic's current Medora plan and key subscription details. You can review the price and included doctor and branch limits. If you need a different plan, contact the Medora team using the link in Settings.",
         steps: [
             {
                 title: "Open Subscription plan",
                 description:
                     "Select Settings from the sidebar. Scroll to the Subscription plan section to review the plan currently associated with your clinic.",
-                image: "/images/help/settings/open-subscription-plan.webp",
-                imageAlt:
-                    "Subscription plan section within clinic settings",
+                // image: "/images/help/settings/open-subscription-plan.webp",
+                // imageAlt: "Subscription plan section within clinic settings",
             },
             {
                 title: "Review your current plan and monthly price",
+                // description: "The Current plan card displays your plan name, a short description, and the monthly subscription price. For example, the screenshot shows the Professional plan at ₱1,999 per month. Your actual plan and price may differ depending on your clinic's subscription.",
                 description:
-                    "The Current plan card displays your plan name, a short description, and the monthly subscription price. For example, the screenshot shows the Professional plan at ₱1,999 per month. Your actual plan and price may differ depending on your clinic's subscription.",
-                image: "/images/help/settings/current-subscription-plan.webp",
-                imageAlt:
-                    "Current plan card showing the Professional plan and monthly price",
+                    "The Current plan card displays your plan name, a short description, and the subscription price and billing interval.",
+                // image: "/images/help/settings/current-subscription-plan.webp",
+                // imageAlt: "Current plan card showing the Professional plan and monthly price",
             },
             {
                 title: "Check doctor and branch limits",
+                // description: "Review the Doctor limit and Branch limit fields to understand how many doctors and clinic locations are included in your plan. For example, the Professional plan shown in the screenshot supports up to 3 doctors and 1 branch. Keep these limits in mind when expanding your clinic.",
                 description:
-                    "Review the Doctor limit and Branch limit fields to understand how many doctors and clinic locations are included in your plan. For example, the Professional plan shown in the screenshot supports up to 3 doctors and 1 branch. Keep these limits in mind when expanding your clinic.",
-                image: "/images/help/settings/subscription-limits.webp",
-                imageAlt:
-                    "Subscription details showing doctor and branch limits",
+                    "Review the Doctor limit and Branch limit fields to understand how many doctors and clinic locations are included in your plan. Keep these limits in mind when expanding your clinic.",
+                // image: "/images/help/settings/subscription-limits.webp",
+                // imageAlt: "Subscription details showing doctor and branch limits",
             },
             {
                 title: "Review the next billing date",
                 description:
                     "The Next billing date field shows the upcoming billing date and may also indicate how many days remain. Use this information to plan for your upcoming subscription payment.",
-                image: "/images/help/settings/next-billing-date.webp",
-                imageAlt:
-                    "Next billing date and remaining days in the subscription plan section",
+                // image: "/images/help/settings/next-billing-date.webp",
+                // imageAlt: "Next billing date and remaining days in the subscription plan section",
             },
             {
                 title: "Understand your billing status",
+                // description: "The Billing status field indicates the current state of your subscription payments. For example, the screenshot displays Up to date and indicates that no overdue payment has been recorded. Review this status regularly so you can follow up on any billing issues.",
                 description:
-                    "The Billing status field indicates the current state of your subscription payments. For example, the screenshot displays Up to date and indicates that no overdue payment has been recorded. Review this status regularly so you can follow up on any billing issues.",
-                image: "/images/help/settings/billing-status.webp",
-                imageAlt:
-                    "Billing status showing that the subscription is up to date",
+                    "The Billing status field indicates the current state of your subscription payments. For example, Up to date indicates that no overdue payment has been recorded. Review this status regularly so you can follow up on any billing issues.",
+                // image: "/images/help/settings/billing-status.webp",
+                // imageAlt: "Billing status showing that the subscription is up to date",
             },
             {
                 title: "Request a plan change",
+                // description: "If your current plan no longer meets your clinic's needs, please contact Medora Support for assistance with changing your subscription plan. Our team will guide you through the available options and help you find a plan that suits your clinic.",
                 description:
-                        "If your current plan no longer meets your clinic's needs, please contact Medora Support for assistance with changing your subscription plan. Our team will guide you through the available options and help you find a plan that suits your clinic.",
-                image: "/images/help/settings/request-plan-change.webp",
-                imageAlt:
-                    "Request plan change button in the Subscription plan section",
+                        "Select Contact us to change your plan to open an email to Medora Support. Explain the change you need, and the team will help you explore the available options.",
+                // image: "/images/help/settings/request-plan-change.webp",
+                // imageAlt: "Request plan change button in the Subscription plan section",
             },
         ],
         relatedGuides: [
