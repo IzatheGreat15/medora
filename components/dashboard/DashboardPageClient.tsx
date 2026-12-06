@@ -306,15 +306,15 @@ export default function DashboardPageContent({
         ))}
       </section>
 
-      <div className="w-full flex flex-col gap-5 xl:flex-row">
+      <div className="w-full flex flex-col gap-5">
         {/* Today's appointments */}
-        <section className="overflow-hidden rounded-2xl border w-full xl:w-1/2 border-slate-200 bg-white">
+        <section className="overflow-hidden rounded-2xl border w-full border-slate-200 bg-white">
           <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div>
               <div className="flex items-center gap-2">
                 <CalendarDays size={19} className="text-[#176B55]" />
                 <h2 className="text-lg font-bold text-[#173F35]">
-                  Today&apos;s appointments
+                  Today's appointments
                 </h2>
               </div>
 
@@ -367,7 +367,7 @@ export default function DashboardPageContent({
                       key={appointment.id}
                       className="flex flex-col gap-3 p-5 transition hover:bg-slate-50/70 sm:flex-row sm:items-center sm:gap-4 sm:px-6"
                     >
-                      <div className="flex w-full shrink-0 items-center gap-3 sm:w-48">
+                      <div className="flex flex-1 w-full shrink-0 items-center gap-3 sm:w-48">
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DDF3E7] text-[#176B55]">
                           <Clock3 size={18} />
                         </div>
@@ -375,9 +375,6 @@ export default function DashboardPageContent({
                         <div>
                           <p className="font-semibold text-[#173F35]">
                             {formatTime(appointment.time)}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {appointment.id}
                           </p>
                         </div>
                       </div>
@@ -391,7 +388,7 @@ export default function DashboardPageContent({
                         </p>
                       </div>
 
-                      <div className="min-w-0 sm:w-48">
+                      <div className="min-w-0 sm:w-48  flex-1">
                         <p className="truncate text-sm font-medium text-slate-700">
                           {appointment.doctor}
                         </p>
@@ -402,11 +399,14 @@ export default function DashboardPageContent({
                         </p>
                       </div>
 
+                      <div className="flex w-full items-center justify-end gap-3 flex-1">
+
                       <span
                         className={`inline-flex w-fit shrink-0 items-center rounded-full border px-3 py-1 text-xs font-semibold ${statusStyles[status]}`}
                       >
                         {status}
                       </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -443,7 +443,7 @@ export default function DashboardPageContent({
         </section>
 
         {/* Doctors on duty */}
-        <section className="space-y-4 w-full xl:w-1/2">
+        <section className="space-y-4 w-full">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
