@@ -7,7 +7,6 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
-  LoaderCircle,
   MapPin,
   Pencil,
   Plus,
@@ -28,6 +27,7 @@ import {
   type Branch,
   type BranchStatus,
 } from "./actions";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 type StatusFilter = "All" | BranchStatus;
 
@@ -556,13 +556,11 @@ export default function BranchesPage() {
               {isLoading ? (
                 <tr>
                   <td colSpan={5} className="px-5 py-16 text-center">
-                    <div className="flex flex-col items-center gap-3 text-sm text-gray-500">
-                      <LoaderCircle
-                        size={22}
-                        className="animate-spin text-emerald-600"
-                      />
-                      Loading branches...
-                    </div>
+                    <LoadingSpinner
+                      label="Loading branches..."
+                      className="flex-col text-sm text-gray-500"
+                      size={22}
+                    />
                   </td>
                 </tr>
               ) : filteredBranches.length === 0 ? (
@@ -682,9 +680,10 @@ export default function BranchesPage() {
                           className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {deletingBranchId === branch.id ? (
-                            <LoaderCircle
+                            <LoadingSpinner
+                              label="Deleting branch"
+                              showLabel={false}
                               size={16}
-                              className="animate-spin"
                             />
                           ) : (
                             <Trash2 size={16} />
@@ -832,7 +831,11 @@ export default function BranchesPage() {
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSaving && (
-                  <LoaderCircle size={16} className="animate-spin" />
+                  <LoadingSpinner
+                    label="Creating branch"
+                    showLabel={false}
+                    size={16}
+                  />
                 )}
                 {isSaving ? "Creating..." : "Create branch"}
               </button>
@@ -888,7 +891,11 @@ export default function BranchesPage() {
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {deletingBranchId === branchToDelete.id && (
-                  <LoaderCircle size={16} className="animate-spin" />
+                  <LoadingSpinner
+                    label="Deleting branch"
+                    showLabel={false}
+                    size={16}
+                  />
                 )}
                 {deletingBranchId === branchToDelete.id
                   ? "Deleting..."

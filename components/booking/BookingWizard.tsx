@@ -16,6 +16,7 @@ import ServiceStep from "./steps/ServiceStep";
 import ScheduleServicesStep from "./steps/ScheduleServicesStep";
 import PatientDetailsStep from "./steps/PatientDetailsStep";
 import ReviewStep from "./steps/ReviewStep";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 import {
   checkExistingPublicBooking,
@@ -534,15 +535,18 @@ export default function BookingWizard({
                 disabled={!canContinue() || isSubmitting}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#125642] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
               >
-                {isSubmitting
-                  ? "Submitting..."
-                  : step === 5
-                    ? "Confirm booking"
-                    : step === 4
-                      ? "Review booking"
-                      : "Continue"}
-
-                {!isSubmitting && <ArrowRight size={16} />}
+                {isSubmitting ? (
+                  <LoadingSpinner label="Submitting..." size={16} />
+                ) : (
+                  <>
+                    {step === 5
+                      ? "Confirm booking"
+                      : step === 4
+                        ? "Review booking"
+                        : "Continue"}
+                    <ArrowRight size={16} />
+                  </>
+                )}
               </button>
             </div>
 
@@ -607,7 +611,11 @@ export default function BookingWizard({
                 }}
                 className="rounded-lg bg-[#52765E] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
               >
-                {isSubmitting ? "Processing..." : "Replace Booking"}
+                {isSubmitting ? (
+                  <LoadingSpinner label="Processing booking..." size={16} />
+                ) : (
+                  "Replace Booking"
+                )}
               </button>
             </div>
           </div>

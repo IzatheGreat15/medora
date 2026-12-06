@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { requireClinicUser } from "@/lib/auth/require-clinic-user";
 import DashboardLayoutClient from "@/components/dashboard/DashboardLayoutClient";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 async function AuthenticatedDashboard({
   children,
@@ -39,10 +40,8 @@ export default function DashboardLayout({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center">
-          <p className="text-sm text-slate-500">
-            Loading dashboard...
-          </p>
+        <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+          <LoadingSpinner label="Loading dashboard..." />
         </div>
       }
     >

@@ -11,8 +11,8 @@ import {
     Check,
     CheckCircle2,
     AlertCircle,
-    LoaderCircle,
 } from "lucide-react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 type SubscriptionPlan = {
     id: string;
@@ -478,13 +478,11 @@ export default function SubscriptionPlansPage() {
                                         colSpan={6}
                                         className="px-6 py-16 text-center"
                                     >
-                                        <LoaderCircle
-                                            className="mx-auto animate-spin text-[#176B55]"
+                                        <LoadingSpinner
+                                            label="Loading subscription plans..."
+                                            className="flex-col text-sm text-slate-500"
                                             size={26}
                                         />
-                                        <p className="mt-3 text-sm text-slate-500">
-                                            Loading subscription plans...
-                                        </p>
                                     </td>
                                 </tr>
                             ) : filteredPlans.length === 0 ? (
@@ -965,9 +963,10 @@ export default function SubscriptionPlansPage() {
                                     className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 text-sm font-semibold text-white transition hover:bg-[#125642] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                     {saving ? (
-                                        <LoaderCircle
+                                        <LoadingSpinner
+                                            label="Saving subscription plan"
+                                            showLabel={false}
                                             size={17}
-                                            className="animate-spin"
                                         />
                                     ) : (
                                         <Check size={17} />
@@ -1028,9 +1027,10 @@ export default function SubscriptionPlansPage() {
                                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                                 {deleting && (
-                                    <LoaderCircle
+                                    <LoadingSpinner
+                                        label="Deleting subscription plan"
+                                        showLabel={false}
                                         size={16}
-                                        className="animate-spin"
                                     />
                                 )}
 

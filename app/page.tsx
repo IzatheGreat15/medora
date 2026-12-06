@@ -30,6 +30,7 @@ import {
   Bell,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 
 type SubscriptionPlan = {
@@ -884,10 +885,11 @@ export default function Home() {
 
           {plansLoading ? (
             <div className="mt-14 flex flex-col items-center justify-center py-16 text-center">
-              <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand/20 border-t-brand" />
-              <p className="mt-4 text-sm text-slate-500">
-                Loading subscription plans...
-              </p>
+              <LoadingSpinner
+                label="Loading subscription plans..."
+                className="flex-col text-sm text-slate-500"
+                size={32}
+              />
             </div>
           ) : plansError ? (
             <div className="mt-14 rounded-2xl border border-slate-200 bg-slate-50 px-6 py-12 text-center">

@@ -21,7 +21,6 @@ import {
   Check,
   Ban,
   AlertTriangle,
-  LoaderCircle,
 } from "lucide-react";
 
 import {
@@ -33,6 +32,7 @@ import {
   type Service,
 } from "./actions";
 import Toast, { ToastType } from "@/components/shared/Toast";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 type ServiceFormData = {
   name: string;
@@ -390,7 +390,10 @@ export default function ServicesPage() {
                     colSpan={5}
                     className="px-5 py-16 text-center text-sm text-[#718078]"
                   >
-                    Loading services...
+                    <LoadingSpinner
+                      label="Loading services..."
+                      className="mx-auto text-[#718078]"
+                    />
                   </td>
                 </tr>
               ) : (
@@ -778,7 +781,11 @@ function ServiceModal({
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#125642] focus:outline-none focus:ring-2 focus:ring-[#176B55] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
+                <LoadingSpinner
+                  label="Saving service"
+                  showLabel={false}
+                  size={16}
+                />
               ) : (
                 <Check className="h-4 w-4" />
               )}
@@ -871,7 +878,11 @@ function DeleteConfirmationModal({
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {deleting ? (
-              <LoaderCircle className="h-4 w-4 animate-spin" />
+              <LoadingSpinner
+                label="Deleting service"
+                showLabel={false}
+                size={16}
+              />
             ) : (
               <Trash2 className="h-4 w-4" />
             )}

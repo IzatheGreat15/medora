@@ -19,7 +19,6 @@ import {
     StickyNote,
     ChevronLeft,
     ChevronRight,
-    RefreshCw,
     Plus,
 } from "lucide-react";
 
@@ -33,6 +32,7 @@ import type { CalendarEvent } from "@/lib/calendar/types";
 import Calendar from "@/components/calendar/Calendar";
 import SelectedBookingDrawer from "@/components/bookings/SelectedBookingDrawer";
 import EditBookingModal from "@/components/bookings/EditBookingModal";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
 
 const statuses: DashboardAppointmentStatus[] = [
@@ -560,10 +560,11 @@ export default function BookingsPage() {
                 {/* Loading */}
                 {isLoading && bookings.length === 0 && (
                     <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-                        <RefreshCw size={24} className="animate-spin text-[#176B55]" />
-                        <p className="mt-4 text-sm font-medium text-slate-600">
-                            Loading bookings...
-                        </p>
+                        <LoadingSpinner
+                            label="Loading bookings..."
+                            className="flex-col text-sm font-medium text-slate-600"
+                            size={24}
+                        />
                     </div>
                 )}
 

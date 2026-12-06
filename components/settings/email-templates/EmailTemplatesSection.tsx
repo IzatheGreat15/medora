@@ -15,7 +15,6 @@ import {
     ChevronDown,
     Pencil,
     RotateCcw,
-    Loader2,
     AlertTriangle,
     X,
 } from "lucide-react";
@@ -26,6 +25,7 @@ import {
     type ClinicEmailTemplate,
 } from "@/components/settings/settings-data-actions";
 import Toast, { ToastType } from "@/components/shared/Toast";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 type ToastState = {
     message: string;
@@ -264,13 +264,11 @@ export default function EmailTemplatesSection() {
                             {isLoading ? (
                                 <tr>
                                     <td colSpan={3} className="py-12 text-center">
-                                        <Loader2
+                                        <LoadingSpinner
+                                            label="Loading email templates..."
+                                            className="flex-col text-sm text-slate-500"
                                             size={22}
-                                            className="mx-auto animate-spin text-[#176B55]"
                                         />
-                                        <p className="mt-2 text-sm text-slate-500">
-                                            Loading email templates...
-                                        </p>
                                     </td>
                                 </tr>
                             ) : filteredTemplates.length === 0 ? (
@@ -366,9 +364,10 @@ export default function EmailTemplatesSection() {
                                                         className="text-slate-500 transition hover:text-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >
                                                         {resettingCode === template.code ? (
-                                                            <Loader2
+                                                            <LoadingSpinner
+                                                                label={`Resetting ${template.name}`}
+                                                                showLabel={false}
                                                                 size={20}
-                                                                className="animate-spin"
                                                             />
                                                         ) : (
                                                             <RotateCcw
@@ -483,13 +482,11 @@ export default function EmailTemplatesSection() {
                                     className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-orange-600 px-6 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-70"
                                 >
                                     {isPending ? (
-                                        <>
-                                            <Loader2
-                                                size={17}
-                                                className="animate-spin"
-                                            />
-                                            Resetting...
-                                        </>
+                                        <LoadingSpinner
+                                            label="Resetting email template..."
+                                            showLabel={false}
+                                            size={17}
+                                        />
                                     ) : (
                                         <>
                                             <RotateCcw size={17} />

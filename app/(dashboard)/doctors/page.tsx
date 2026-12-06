@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
     Activity,
     ArrowUpRight,
-    LoaderCircle,
     UserCheck,
     UserRound,
     Users,
@@ -17,6 +16,7 @@ import DoctorsTable, {
     type DoctorTableItem,
 } from "@/components/doctor/DoctorsTable";
 import DeleteConfirmModal from "@/components/shared/DeleteConfirmModal";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import type { CalendarEvent } from "@/lib/calendar/types";
 
 import {
@@ -650,8 +650,10 @@ export default function DoctorsPage() {
 
                 {isLoading ? (
                     <div className="flex justify-center gap-2 p-8 text-sm text-slate-500">
-                        <LoaderCircle size={22} className="animate-spin text-emerald-600" />
-                        Loading doctors and schedules...
+                        <LoadingSpinner
+                            label="Loading doctors and schedules..."
+                            size={22}
+                        />
                     </div>
                 ) : viewMode === "table" ? (
                     <DoctorsTable

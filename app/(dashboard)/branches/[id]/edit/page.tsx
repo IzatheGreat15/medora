@@ -14,7 +14,6 @@ import {
   Building2,
   Check,
   Clock3,
-  LoaderCircle,
   Mail,
   MapPin,
   Phone,
@@ -25,6 +24,7 @@ import {
 import DoctorsTable, {
   type DoctorTableItem,
 } from "@/components/doctor/DoctorsTable";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 import {
   getBranchById,
@@ -243,9 +243,8 @@ function EditBranchForm() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-64 items-center justify-center gap-3 text-sm text-slate-500">
-        <LoaderCircle className="h-5 w-5 animate-spin text-[#176B55]" />
-        Loading branch details...
+      <div className="flex min-h-64 items-center justify-center text-sm text-slate-500">
+        <LoadingSpinner label="Loading branch details..." size={20} />
       </div>
     );
   }
@@ -478,7 +477,11 @@ function EditBranchForm() {
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#125744] focus:outline-none focus:ring-4 focus:ring-[#DDF3E7] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? (
-              <LoaderCircle className="h-4 w-4 animate-spin" />
+              <LoadingSpinner
+                label="Saving branch"
+                showLabel={false}
+                size={16}
+              />
             ) : (
               <Save className="h-4 w-4" />
             )}

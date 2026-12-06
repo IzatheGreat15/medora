@@ -15,9 +15,9 @@ import {
   CalendarDays,
   UserRound,
   Send,
-  LoaderCircle,
 } from "lucide-react";
 import Toast, { ToastType } from "@/components/shared/Toast";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 type ClinicStatus = "Trial" | "Active" | "Inactive" | "Past due";
 
@@ -339,11 +339,11 @@ export default function ClinicsPage() {
 
       {loading ? (
         <div className="rounded-[20px] border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
-          <LoaderCircle
-            className="mx-auto animate-spin text-[#176B55]"
+          <LoadingSpinner
+            label="Loading clinics..."
+            className="flex-col"
             size={26}
           />
-          Loading clinics...
         </div>
       ) : clinics.length === 0 ? (
         <div className="rounded-[20px] border border-slate-200 bg-white p-10 text-center shadow-sm">

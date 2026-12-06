@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import PlatformAdminLayout from "@/components/admin/PlatformAdminLayout";
 import { requirePlatformAdmin } from "@/lib/auth/require-platform-admin";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 async function AuthenticatedAdminLayout({
   children,
@@ -37,10 +38,8 @@ export default function Layout({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center">
-          <p className="text-sm text-slate-500">
-            Loading admin dashboard...
-          </p>
+        <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+          <LoadingSpinner label="Loading admin dashboard..." />
         </div>
       }
     >

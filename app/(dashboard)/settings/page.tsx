@@ -19,6 +19,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import { ClinicSubscription, getClinicSubscription } from "@/components/settings/actions";
 import {
   getClinicSettings,
@@ -421,11 +422,12 @@ export default function SettingsPage() {
         </div>
 
         {isLoadingSettings ? (
-          <div className="flex min-h-[350px] flex-col items-center justify-center gap-3">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#DDF3E7] border-t-[#176B55]" />
-            <p className="text-sm text-slate-500">
-              Loading clinic information...
-            </p>
+          <div className="flex min-h-[350px] items-center justify-center">
+            <LoadingSpinner
+              label="Loading clinic information..."
+              className="flex-col text-sm text-slate-500"
+              size={32}
+            />
           </div>
         ) : (
           <div className="space-y-8 p-5 sm:p-6">
@@ -886,10 +888,8 @@ export default function SettingsPage() {
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="space-y-5 p-5 sm:p-6">
           {isLoadingSubscription ? (
-            <div className="rounded-2xl border border-slate-200 p-5">
-              <p className="text-sm text-slate-500">
-                Loading subscription...
-              </p>
+            <div className="flex justify-center rounded-2xl border border-slate-200 p-5 text-sm text-slate-500">
+              <LoadingSpinner label="Loading subscription..." />
             </div>
           ) : subscriptionError ? (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">

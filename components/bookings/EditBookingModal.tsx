@@ -10,7 +10,8 @@ import {
   type BookingEditOptions,
   type DashboardBooking,
 } from "@/app/(dashboard)/bookings/actions";
-import { X, Loader2, CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
+import { X, CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 type Props = {
   booking: DashboardBooking | null;
@@ -427,8 +428,7 @@ export default function EditBookingModal({
     return (
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4">
         <div className="rounded-xl bg-white px-6 py-5 text-sm text-slate-600 shadow-xl">
-          <Loader2 className="mr-2 inline animate-spin" size={17} />
-          Loading booking details...
+          <LoadingSpinner label="Loading booking details..." size={17} />
         </div>
       </div>
     );
@@ -873,7 +873,11 @@ export default function EditBookingModal({
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#173F35] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving && (
-                <Loader2 size={16} className="animate-spin" />
+                <LoadingSpinner
+                  label={booking ? "Saving booking changes" : "Creating booking"}
+                  showLabel={false}
+                  size={16}
+                />
               )}
 
               {saving

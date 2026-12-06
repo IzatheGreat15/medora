@@ -26,6 +26,7 @@ import {
   type ClinicStaffMember,
 } from "./actions";
 import Toast, { ToastType } from "../shared/Toast";
+import LoadingSpinner from "../shared/LoadingSpinner";
 
 type StaffStatus = "Active" | "Inactive";
 type StaffMember = ClinicStaffMember;
@@ -405,10 +406,11 @@ export default function StaffSection() {
           {/* Loading */}
           {isLoading ? (
             <div className="py-12 text-center">
-              <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#DDF3E7] border-t-[#176B55]" />
-              <p className="mt-3 text-sm text-slate-500">
-                Loading staff members...
-              </p>
+              <LoadingSpinner
+                label="Loading staff members..."
+                className="flex-col text-sm text-slate-500"
+                size={28}
+              />
             </div>
           ) : filteredStaff.length > 0 ? (
             /* Staff table */
@@ -534,7 +536,11 @@ export default function StaffSection() {
                               }`}
                             >
                               {isProcessing ? (
-                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <LoadingSpinner
+                                  label={`${member.status === "Active" ? "Deactivating" : "Activating"} ${member.name}`}
+                                  showLabel={false}
+                                  size={16}
+                                />
                               ) : (
                                 <UserRoundX size={17} />
                               )}
@@ -713,7 +719,11 @@ export default function StaffSection() {
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#176B55] px-4 text-sm font-semibold text-white transition hover:bg-[#173F35] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSaving ? (
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    <LoadingSpinner
+                      label="Saving staff member"
+                      showLabel={false}
+                      size={16}
+                    />
                   ) : editingStaff ? (
                     <Check size={16} />
                   ) : (
@@ -790,7 +800,11 @@ export default function StaffSection() {
                 }`}
               >
                 {isConfirming && (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  <LoadingSpinner
+                    label="Processing staff action"
+                    showLabel={false}
+                    size={16}
+                  />
                 )}
                 {isConfirming ? "Processing..." : confirmation.confirmLabel}
               </button>
