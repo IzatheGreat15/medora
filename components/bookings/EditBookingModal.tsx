@@ -10,7 +10,19 @@ import {
   type BookingEditOptions,
   type DashboardBooking,
 } from "@/app/(dashboard)/bookings/actions";
-import { X, Loader2, CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
+import {
+  hasScheduleConflict,
+  toTimeLabel,
+  type ScheduledTime,
+} from "@/lib/booking/schedule";
+import {
+  X,
+  Loader2,
+  CalendarDays,
+  Clock3,
+  Plus,
+  Trash2,
+} from "lucide-react";
 
 type Props = {
   booking: DashboardBooking | null;
@@ -23,6 +35,19 @@ type ServiceSelection = {
   serviceId: string;
   doctorId: string;
   time: string;
+};
+
+type SlotRequest = {
+  bookingId: string | null;
+  branchId: string;
+  date: string;
+  selections: Pick<ServiceSelection, "serviceId" | "doctorId">[];
+};
+
+type SlotLoadResult = {
+  requestKey: string;
+  slotsByService: Record<string, string[]>;
+  errorsByService: Record<string, string>;
 };
 
 const inputClassName =
@@ -50,9 +75,8 @@ export default function EditBookingModal({
       }),
   );
 
-  const [slotsByService, setSlotsByService] = useState<
-    Record<string, string[]>
-  >({});
+  const [slotLoadResult, setSlotLoadResult] =
+    useState<SlotLoadResult | null>(null);
 
   const [fullName, setFullName] = useState(booking?.patient ?? "");
   const [email, setEmail] = useState(booking?.email ?? "");
@@ -60,7 +84,6 @@ export default function EditBookingModal({
   const [notes, setNotes] = useState(booking?.notes ?? "");
 
   const [loadingOptions, setLoadingOptions] = useState(true);
-  const [loadingSlots, setLoadingSlots] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Load booking options and existing booking selections.
@@ -86,7 +109,7 @@ export default function EditBookingModal({
             booking.services.map((item) => ({
               serviceId: item.serviceId,
               doctorId: item.doctorId,
-              time: item.time,
+              time: toTimeLabel(item.time),
             })),
           );
         }
@@ -193,6 +216,39 @@ export default function EditBookingModal({
 
   // Change appointment time.
   function handleTimeChange(index: number, time: string) {
+    const selection = services[index];
+
+    if (!selection || !slotsByService[selection.serviceId]?.includes(time)) {
+      return;
+    }
+
+    const otherAppointments = services.flatMap(
+      (other, otherIndex): ScheduledTime[] => {
+        if (otherIndex === index || !other.doctorId || !other.time) {
+          return [];
+        }
+
+        return [
+          {
+            doctorId: other.doctorId,
+            time: other.time,
+            durationMinutes: getServiceDetails(other).duration,
+          },
+        ];
+      },
+    );
+
+    if (
+      hasScheduleConflict(
+        selection.doctorId,
+        time,
+        getServiceDetails(selection).duration,
+        otherAppointments,
+      )
+    ) {
+      return;
+    }
+
     setServices((current) =>
       current.map((item, itemIndex) =>
         itemIndex === index ? { ...item, time } : item,
@@ -200,11 +256,17 @@ export default function EditBookingModal({
     );
   }
 
+  function handleDateChange(value: string) {
+    setDate(value);
+    setServices((current) =>
+      current.map((selection) => ({ ...selection, time: "" })),
+    );
+  }
+
   // Change branch.
   function handleBranchChange(value: string) {
     setBranchId(value);
     setServices([]);
-    setSlotsByService({});
   }
 
   // Get doctors available for a particular service.
@@ -254,6 +316,7 @@ export default function EditBookingModal({
   const slotRequestKey = useMemo(
     () =>
       JSON.stringify({
+        bookingId: booking?.id ?? null,
         branchId,
         date,
         selections: services.map(({ serviceId, doctorId }) => ({
@@ -261,74 +324,84 @@ export default function EditBookingModal({
           doctorId,
         })),
       }),
-    [branchId, date, services],
+    [booking?.id, branchId, date, services],
   );
+  const slotRequest = useMemo<SlotRequest>(
+    () => JSON.parse(slotRequestKey),
+    [slotRequestKey],
+  );
+  const currentSlotLoadResult =
+    slotLoadResult?.requestKey === slotRequestKey ? slotLoadResult : null;
+  const slotsByService = currentSlotLoadResult?.slotsByService ?? {};
+  const slotErrorsByService = currentSlotLoadResult?.errorsByService ?? {};
+  const hasSlotRequests = Boolean(
+    slotRequest.branchId &&
+      slotRequest.date &&
+      slotRequest.selections.some(
+        (selection) => selection.serviceId && selection.doctorId,
+      ),
+  );
+  const loadingSlots = hasSlotRequests && !currentSlotLoadResult;
 
   // Load available slots separately for every service.
   useEffect(() => {
-    if (!branchId || !date || services.length === 0) {
-      setSlotsByService({});
-      setLoadingSlots(false);
-      return;
-    }
-
-    const completeSelections = services.filter(
-      (item) => item.serviceId && item.doctorId,
+    const completeSelections = slotRequest.selections.filter(
+      (selection) => selection.serviceId && selection.doctorId,
     );
 
-    if (completeSelections.length === 0) {
-      setSlotsByService({});
-      setLoadingSlots(false);
+    if (!slotRequest.branchId || !slotRequest.date || !completeSelections.length) {
       return;
     }
 
     let active = true;
 
     async function loadSlots() {
-      setLoadingSlots(true);
-      setSlotsByService({});
-
-      try {
-        const results = await Promise.all(
-          completeSelections.map(async (selection) => {
+      const results = await Promise.all(
+        completeSelections.map(async (selection) => {
+          try {
             const slots = await getPendingBookingEditSlots(
-              booking?.id ?? null,
+              slotRequest.bookingId,
               {
-                branchId,
+                branchId: slotRequest.branchId,
                 serviceId: selection.serviceId,
                 doctorId: selection.doctorId,
-                date,
+                date: slotRequest.date,
               },
             );
 
             return {
               serviceId: selection.serviceId,
               slots,
+              error: "",
             };
-          }),
-        );
+          } catch (error) {
+            return {
+              serviceId: selection.serviceId,
+              slots: [],
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Unable to load available times. Please try again.",
+            };
+          }
+        }),
+      );
 
-        if (!active) return;
+      if (!active) return;
 
-        const mappedSlots: Record<string, string[]> = {};
+      const slotsByService: Record<string, string[]> = {};
+      const errorsByService: Record<string, string> = {};
 
-        results.forEach((result) => {
-          mappedSlots[result.serviceId] = result.slots;
-        });
+      results.forEach((result) => {
+        slotsByService[result.serviceId] = result.slots;
+        if (result.error) errorsByService[result.serviceId] = result.error;
+      });
 
-        setSlotsByService(mappedSlots);
-      } catch (error) {
-        if (active) {
-          onMessage(
-            error instanceof Error
-              ? error.message
-              : "Unable to load available times.",
-            "error",
-          );
-        }
-      } finally {
-        if (active) setLoadingSlots(false);
-      }
+      setSlotLoadResult({
+        requestKey: slotRequestKey,
+        slotsByService,
+        errorsByService,
+      });
     }
 
     void loadSlots();
@@ -336,7 +409,7 @@ export default function EditBookingModal({
     return () => {
       active = false;
     };
-  }, [booking?.id, slotRequestKey, onMessage]);
+  }, [slotRequest, slotRequestKey]);
 
   const totalPrice = services.reduce((total, selection) => {
     return total + getServiceDetails(selection).price;
@@ -346,14 +419,30 @@ export default function EditBookingModal({
     return total + getServiceDetails(selection).duration;
   }, 0);
 
+  const scheduledServices: ScheduledTime[] = services.map((selection) => ({
+    doctorId: selection.doctorId,
+    time: selection.time,
+    durationMinutes: getServiceDetails(selection).duration,
+  }));
+
   const allServicesComplete =
     services.length > 0 &&
-    services.every(
-      (item) =>
-        item.serviceId &&
-        item.doctorId &&
-        item.time,
-    );
+    services.every((selection, index) => {
+      const { serviceId, doctorId, time } = selection;
+
+      return Boolean(
+        serviceId &&
+          doctorId &&
+          time &&
+          slotsByService[serviceId]?.includes(time) &&
+          !hasScheduleConflict(
+            doctorId,
+            time,
+            scheduledServices[index].durationMinutes,
+            scheduledServices.filter((_, otherIndex) => otherIndex !== index),
+          ),
+      );
+    });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -578,7 +667,7 @@ export default function EditBookingModal({
                       timeZone: "Asia/Manila",
                     })}
                     value={date}
-                    onChange={(event) => setDate(event.target.value)}
+                    onChange={(event) => handleDateChange(event.target.value)}
                     className={inputClassName}
                   />
                 </label>
@@ -612,6 +701,29 @@ export default function EditBookingModal({
 
                     const slots =
                       slotsByService[selection.serviceId] ?? [];
+                    const slotError =
+                      slotErrorsByService[selection.serviceId] ?? "";
+                    const otherAppointments = scheduledServices.filter(
+                      (_, otherIndex) => otherIndex !== index,
+                    );
+                    const availableSlots = slots.filter(
+                      (slot) =>
+                        !hasScheduleConflict(
+                          selection.doctorId,
+                          slot,
+                          details.duration,
+                          otherAppointments,
+                        ),
+                    );
+                    const selectedTimeHasConflict = hasScheduleConflict(
+                      selection.doctorId,
+                      selection.time,
+                      details.duration,
+                      otherAppointments,
+                    );
+                    const selectedTimeStillAvailable =
+                      slots.includes(selection.time) &&
+                      !selectedTimeHasConflict;
 
                     return (
                       <div
@@ -707,33 +819,76 @@ export default function EditBookingModal({
                               Appointment time
                             </span>
 
-                            <select
-                              required
-                              value={selection.time}
-                              onChange={(event) =>
-                                handleTimeChange(index, event.target.value)
-                              }
-                              disabled={
-                                !selection.doctorId ||
-                                loadingSlots ||
-                                slots.length === 0
-                              }
-                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
-                            >
-                              <option value="">
-                                {loadingSlots
-                                  ? "Loading available times..."
-                                  : slots.length
-                                    ? "Select time"
-                                    : "No available times"}
-                              </option>
+                            {!selection.doctorId ? (
+                              <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                                Select a doctor to see available times.
+                              </p>
+                            ) : slotError ? (
+                              <p
+                                role="alert"
+                                className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+                              >
+                                {slotError}
+                              </p>
+                            ) : loadingSlots ? (
+                              <p
+                                role="status"
+                                className="mt-2 flex items-center gap-2 text-sm text-slate-500"
+                              >
+                                <Loader2
+                                  size={15}
+                                  className="animate-spin"
+                                />
+                                Finding available times...
+                              </p>
+                            ) : (
+                              <>
+                                <select
+                                  required
+                                  value={
+                                    availableSlots.includes(selection.time)
+                                      ? selection.time
+                                      : ""
+                                  }
+                                  onChange={(event) =>
+                                    handleTimeChange(index, event.target.value)
+                                  }
+                                  disabled={availableSlots.length === 0}
+                                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
+                                >
+                                  <option value="">
+                                    {availableSlots.length
+                                      ? "Select time"
+                                      : "No available times"}
+                                  </option>
 
-                              {slots.map((slot) => (
-                                <option key={slot} value={slot}>
-                                  {slot}
-                                </option>
-                              ))}
-                            </select>
+                                  {availableSlots.map((slot) => (
+                                    <option key={slot} value={slot}>
+                                      {slot}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                {availableSlots.length === 0 && (
+                                  <p className="mt-2 text-xs text-slate-500">
+                                    {slots.length > 0
+                                      ? "All times overlap with another service assigned to this doctor."
+                                      : "No available times for this doctor on the selected date."}
+                                  </p>
+                                )}
+                              </>
+                            )}
+
+                            {selection.time &&
+                              !loadingSlots &&
+                              !slotError &&
+                              !selectedTimeStillAvailable && (
+                                <p className="mt-2 text-xs text-amber-700">
+                                  This time is no longer available or overlaps
+                                  with another service. Please select another
+                                  time.
+                                </p>
+                              )}
                           </label>
 
                           {/* Service price and duration */}

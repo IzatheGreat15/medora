@@ -12,10 +12,13 @@ import {
 } from "lucide-react";
 
 import type {
-  Doctor,
   Service,
   BookingServiceSelection,
 } from "@/lib/booking/types";
+import {
+  hasScheduleConflict,
+  type ScheduledTime,
+} from "@/lib/booking/schedule";
 import { BookingDoctorOption, getAvailableBookingSlots } from "@/app/book-an-appointment/actions";
 
 type GetAvailableSlots = typeof getAvailableBookingSlots;
@@ -36,19 +39,6 @@ type ScheduleServicesStepProps = {
   getAvailableSlots: GetAvailableSlots;
 };
 
-function timeToMinutes(time: string): number {
-  const match = time.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
-
-  if (!match) return -1;
-
-  const [, hour, minute, period] = match;
-
-  return (
-    ((Number(hour) % 12) + (period === "PM" ? 12 : 0)) * 60 +
-    Number(minute)
-  );
-}
-
 export default function ScheduleServicesStep({
   clinicId,
   branchId,
@@ -68,31 +58,8 @@ export default function ScheduleServicesStep({
     String(today.getDate()).padStart(2, "0"),
   ].join("-");
 
-  const getBlockedSlots = (currentServiceId: string): string[] => {
-    const currentService = availableServices.find(
-      (service) => service.id === currentServiceId,
-    );
-
-    if (!currentService) return [];
-
-    const currentDoctor = doctors.find((doctor) =>
-      doctor.branchServices?.some(
-        (assignment) =>
-          assignment.branchId === branchId &&
-          assignment.serviceId === currentServiceId,
-      ),
-    );
-
-    const currentAssignment = currentDoctor?.branchServices?.find(
-      (assignment) =>
-        assignment.branchId === branchId &&
-        assignment.serviceId === currentServiceId,
-    );
-
-    const currentDuration =
-      currentAssignment?.durationMinutes ?? currentService.durationMinutes;
-
-    const blocked: string[] = [];
+  const getBlockedSlots = (currentServiceId: string): ScheduledTime[] => {
+    const blocked: ScheduledTime[] = [];
 
     for (const other of services) {
       if (
@@ -109,9 +76,7 @@ export default function ScheduleServicesStep({
         (service) => service.id === other.serviceId,
       );
 
-      const otherDoctor = doctors.find(
-        (doctor) => doctor.id === other.doctorId,
-      );
+      const otherDoctor = doctors.find((doctor) => doctor.id === other.doctorId);
 
       const otherAssignment = otherDoctor?.branchServices?.find(
         (assignment) =>
@@ -124,14 +89,11 @@ export default function ScheduleServicesStep({
       const otherDuration =
         otherAssignment?.durationMinutes ?? otherService.durationMinutes;
 
-      const otherStart = timeToMinutes(other.time);
-
-      if (otherStart < 0) continue;
-
-      // Keep the selected time as a blocked candidate.
-      blocked.push(
-        `${other.doctorId}|${otherStart}|${otherStart + otherDuration}`,
-      );
+      blocked.push({
+        doctorId: other.doctorId,
+        time: other.time,
+        durationMinutes: otherDuration,
+      });
     }
 
     return blocked;
@@ -254,7 +216,7 @@ type ServiceScheduleCardProps = {
     time: string,
   ) => void;
   getAvailableSlots: GetAvailableSlots;
-  blockedSlots: string[];
+  blockedSlots: ScheduledTime[];
 };
 
 function ServiceScheduleCard({
@@ -485,19 +447,12 @@ function ServiceScheduleCard({
                     <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {slots.map((slot) => {
                         const selected = selection.time === slot;
-                        const slotStart = timeToMinutes(slot);
-                        const slotEnd = slotStart + duration;
-
-                        const hasConflict = blockedSlots.some((blocked) => {
-                          const [doctorId, start, end] = blocked.split("|");
-
-                          if (doctorId !== selection.doctorId) return false;
-
-                          const otherStart = Number(start);
-                          const otherEnd = Number(end);
-
-                          return slotStart < otherEnd && otherStart < slotEnd;
-                        });
+                        const hasConflict = hasScheduleConflict(
+                          selection.doctorId,
+                          slot,
+                          duration,
+                          blockedSlots,
+                        );
 
                         return (
                           <button
