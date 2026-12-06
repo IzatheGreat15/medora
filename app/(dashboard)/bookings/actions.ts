@@ -26,6 +26,7 @@ export type DashboardBooking = {
   date: string;
   status: DashboardAppointmentStatus;
   notes: string;
+  clinicEditReason: string;
   services: DashboardBookingService[];
 };
 
@@ -98,6 +99,7 @@ export async function getClinicBookings(): Promise<DashboardBooking[]> {
       patient_email,
       patient_phone,
       patient_notes,
+      clinic_edit_reason,
       appointment_date,
       status,
       booking_services (
@@ -187,6 +189,7 @@ export async function getClinicBookings(): Promise<DashboardBooking[]> {
     date: booking.appointment_date,
     status: mapStatus(booking.status),
     notes: booking.patient_notes ?? "",
+    clinicEditReason: booking.clinic_edit_reason ?? "",
 
     // Individual appointment details from booking_services
     services: (booking.booking_services ?? [])
@@ -688,6 +691,7 @@ export type BookingServiceInput = {
 type BookingFormInput = {
   branchId: string;
   date: string;
+  clinicEditReason?: string;
   services: BookingServiceInput[];
   patient: {
     fullName: string;
@@ -699,6 +703,7 @@ type BookingFormInput = {
 
 export type UpdatePendingBookingInput = BookingFormInput & {
   bookingId: string;
+  clinicEditReason: string;
 };
 
 export type CreateBookingInput = BookingFormInput;
@@ -726,6 +731,7 @@ type PreparedBooking = {
   clinicId: string;
   supabase: Awaited<ReturnType<typeof getClinicContext>>["supabase"];
   patient: NormalizedPatient;
+  clinicEditReason: string;
   services: PreparedBookingService[];
 };
 
@@ -948,6 +954,18 @@ async function prepareBooking(
   parseBookingDate(input.date);
 
   const patient = validatePatientDetails(input.patient);
+  if (
+    input.clinicEditReason !== undefined &&
+    typeof input.clinicEditReason !== "string"
+  ) {
+    fail("Please provide a valid clinic edit reason.");
+  }
+
+  const clinicEditReason = input.clinicEditReason?.trim() ?? "";
+
+  if (clinicEditReason.length > 1000) {
+    fail("Clinic edit reason cannot exceed 1,000 characters.");
+  }
 
   const { clinicId, supabase } = bookingId
     ? await getEditBookingContext(bookingId)
@@ -1035,6 +1053,7 @@ async function prepareBooking(
     clinicId,
     supabase,
     patient,
+    clinicEditReason,
     services: preparedServices,
   };
 }
@@ -1053,6 +1072,7 @@ function getBookingRecord(
     patient_email: prepared.patient.email,
     patient_phone: prepared.patient.phone,
     patient_notes: prepared.patient.notes,
+    clinic_edit_reason: prepared.clinicEditReason || null,
     appointment_date: input.date,
   };
 }
@@ -1085,6 +1105,13 @@ export async function updatePendingBooking(
 ) {
   if (!input || !isUuid(input.bookingId)) {
     fail("Please select a valid booking.");
+  }
+
+  if (
+    typeof input.clinicEditReason !== "string" ||
+    !input.clinicEditReason.trim()
+  ) {
+    fail("Please provide a reason for editing this booking.");
   }
 
   const prepared = await prepareBooking(input, input.bookingId);

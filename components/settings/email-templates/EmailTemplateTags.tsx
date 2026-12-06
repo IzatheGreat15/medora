@@ -39,6 +39,7 @@ const tagGroups: TagGroup[] = [
       { label: "Appointment Time", value: "{{appointment_time}}" },
       { label: "Doctor Name", value: "{{doctor_name}}" },
       { label: "Service Name", value: "{{service_name}}" },
+      { label: "Clinic Edit Reason", value: "{{clinic_edit_reason}}" },
     ],
   },
   {

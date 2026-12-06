@@ -20,6 +20,7 @@ export async function resolveBookingVariables(
       patient_email,
       patient_phone,
       patient_notes,
+      clinic_edit_reason,
       appointment_date,
       booking_services (
         id,
@@ -132,6 +133,8 @@ export async function resolveBookingVariables(
     patient_email: booking.patient_email,
     patient_phone: booking.patient_phone,
     patient_notes: booking.patient_notes,
+    clinic_edit_reason:
+      booking.clinic_edit_reason ?? "No reason was provided by the clinic.",
 
     clinic_name: clinic.name,
     clinic_email: clinic.contact_email,

@@ -82,6 +82,9 @@ export default function EditBookingModal({
   const [email, setEmail] = useState(booking?.email ?? "");
   const [phone, setPhone] = useState(booking?.phone ?? "");
   const [notes, setNotes] = useState(booking?.notes ?? "");
+  const [clinicEditReason, setClinicEditReason] = useState(
+    booking?.clinicEditReason ?? "",
+  );
 
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -457,6 +460,11 @@ export default function EditBookingModal({
       return;
     }
 
+    if (booking && !clinicEditReason.trim()) {
+      onMessage("Please provide a reason for editing this booking.", "error");
+      return;
+    }
+
     if (!allServicesComplete) {
       onMessage(
         "Please select a service, doctor, and time for every appointment.",
@@ -488,6 +496,7 @@ export default function EditBookingModal({
         await updatePendingBooking({
           bookingId: booking.id,
           ...input,
+          clinicEditReason: clinicEditReason.trim(),
         });
 
         onMessage("Booking updated successfully.", "success");
@@ -736,7 +745,7 @@ export default function EditBookingModal({
                           </h5>
 
                           {/* Only available when adding */}
-                          {!isEditing && (
+                          {/* {!isEditing && ( */}
                             <button
                               type="button"
                               onClick={() => handleRemoveService(index)}
@@ -745,7 +754,7 @@ export default function EditBookingModal({
                               <Trash2 size={14} />
                               Remove
                             </button>
-                          )}
+                          {/* )} */}
                         </div>
 
                         <div className="space-y-3">
@@ -973,6 +982,30 @@ export default function EditBookingModal({
                 )}
               </div>
             </section>
+
+            {isEditing && (
+              <section className="border-t border-slate-100 pt-5">
+                <label
+                  htmlFor="booking-clinic-edit-reason"
+                  className="mb-1.5 block text-sm font-medium text-slate-600"
+                >
+                  Clinic Edit Reason <span className="text-rose-500">*</span>
+                </label>
+
+                <textarea
+                  id="booking-clinic-edit-reason"
+                  required
+                  rows={3}
+                  maxLength={1000}
+                  value={clinicEditReason}
+                  onChange={(event) =>
+                    setClinicEditReason(event.target.value)
+                  }
+                  className={`resize-y ${inputClassName}`}
+                  placeholder="Explain why this booking is being changed."
+                />
+              </section>
+            )}
 
             {/* Patient notes */}
             <section className="border-t border-slate-100 pt-5">

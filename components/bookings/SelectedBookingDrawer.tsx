@@ -273,6 +273,21 @@ export default function SelectedBookingDrawer({
               {booking.notes || "No notes provided."}
             </div>
           </section>
+
+          {booking.clinicEditReason && (
+            <section>
+              <div className="flex items-center gap-2">
+                <Pencil size={17} className="text-[#176B55]" />
+                <h4 className="font-semibold text-[#173F35]">
+                  Clinic Edit Reason
+                </h4>
+              </div>
+
+              <div className="mt-3 rounded-xl border border-slate-200 p-4 text-sm leading-6 text-slate-600">
+                {booking.clinicEditReason}
+              </div>
+            </section>
+          )}
         </div>
 
         {/* Footer actions */}
