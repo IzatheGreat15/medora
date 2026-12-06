@@ -498,6 +498,7 @@ export default function EditBookingModal({
                     onChange={(event) => setFullName(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No name provided" : "Full name"}
                   />
                 </label>
 
@@ -513,6 +514,7 @@ export default function EditBookingModal({
                     onChange={(event) => setEmail(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No email provided" : "Email"}
                   />
                 </label>
 
@@ -528,6 +530,7 @@ export default function EditBookingModal({
                     onChange={(event) => setPhone(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No phone provided" : "Phone"}
                   />
                 </label>
               </div>
@@ -846,7 +849,9 @@ export default function EditBookingModal({
                 className={`resize-y ${
                   isEditing ? readonlyClassName : inputClassName
                 }`}
-                placeholder="Additional notes..."
+                placeholder={
+                  isEditing ? "No notes provided" : "Additional notes..."
+                }
               />
             </section>
           </div>
