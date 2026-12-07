@@ -877,6 +877,7 @@ export default function BookingsPage() {
                     booking={bookingToEdit}
                     onClose={closeEditBooking}
                     onSaved={async () => {
+                        finishEditingBooking();
                         await loadBookings();
 
                         // After editing, refresh and reselect the updated booking.
@@ -891,8 +892,6 @@ export default function BookingsPage() {
                                 setSelectedBooking(updatedBooking);
                             }
                         }
-
-                        finishEditingBooking();
                     }}
                     onMessage={(message, type) => {
                         setActionMessage(message);
