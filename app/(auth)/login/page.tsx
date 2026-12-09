@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { signIn } from "./actions";
 import Link from "next/link";
 import LoginSubmitButton from "@/components/auth/LoginSubmitButton";
+import PasswordInput from "@/components/auth/PasswordInput";
 
 const errorMessages: Record<string, string> = {
   invalid_input: "Please enter your email address and password.",
@@ -97,13 +98,11 @@ async function LoginContent({ searchParams }: LoginPageProps) {
             </Link>
           </div>
 
-          <input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="current-password"
             required
-            className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none transition focus:border-[#176B55] focus:ring-2 focus:ring-[#176B55]/15"
             placeholder="Enter your password"
           />
         </div>
