@@ -211,6 +211,7 @@ export async function getClinicBookings(): Promise<DashboardBooking[]> {
 export async function updateBookingStatus(
   bookingId: string,
   status: "Approved" | "Rejected",
+  clinicRejectReason = "",
 ) {
   if (
     typeof bookingId !== "string" ||
@@ -223,11 +224,26 @@ export async function updateBookingStatus(
   if (!["Approved", "Rejected"].includes(status)) {
     throw new Error("Invalid booking status.");
   }
+  if (typeof clinicRejectReason !== "string") {
+    throw new Error("Invalid rejection reason.");
+  }
+  const rejectionReason = clinicRejectReason.trim();
+  if (status === "Rejected" && !rejectionReason) {
+    throw new Error("Please provide a reason for rejecting this booking.");
+  }
+  if (rejectionReason.length > 1000) {
+    throw new Error("The rejection reason must be 1000 characters or fewer.");
+  }
   const { clinicId, supabase } = await getClinicContext();
   // 1. Update booking status.
   const { data, error } = await supabase
     .from("bookings")
-    .update({ status })
+    .update({
+      status,
+      ...(status === "Rejected"
+        ? { clinic_reject_reason: rejectionReason }
+        : {}),
+    })
     .eq("id", bookingId)
     .eq("clinic_id", clinicId)
     .eq("status", "Pending")

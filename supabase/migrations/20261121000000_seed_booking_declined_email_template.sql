@@ -100,6 +100,21 @@ VALUES (
                                 We're sorry for the inconvenience. We'd still love to assist you and hope you'll consider booking another appointment with us.
                             </p>
 
+                            <!-- Clinic rejection reason -->
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                                style="margin-bottom:24px; background-color:#FFF8F4; border:1px solid #F3DFD5; border-radius:10px;">
+                                <tr>
+                                    <td style="padding:16px 20px;">
+                                        <p style="margin:0 0 6px; font-size:13px; font-weight:bold; color:#A65B35;">
+                                            Reason for decline
+                                        </p>
+                                        <p style="margin:0; font-size:14px; line-height:22px; color:#53645A;">
+                                            {{clinic_reject_reason}}
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+
                             <!-- Appointment details -->
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
                                 style="background-color:#F5F8F5; border:1px solid #E4EBE5; border-radius:10px;">

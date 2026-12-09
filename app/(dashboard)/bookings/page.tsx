@@ -320,6 +320,7 @@ export default function BookingsPage() {
     async function updateStatus(
         booking: DashboardBooking,
         status: "Approved" | "Rejected",
+        clinicRejectReason = "",
     ) {
         if (isUpdatingStatus) return;
 
@@ -330,6 +331,7 @@ export default function BookingsPage() {
             await saveBookingStatus(
                 booking.id,
                 status === "Approved" ? "Approved" : "Rejected",
+                clinicRejectReason,
             );
 
             await loadBookings();

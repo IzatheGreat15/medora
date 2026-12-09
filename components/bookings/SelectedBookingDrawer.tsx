@@ -26,6 +26,7 @@ type SelectedBookingDrawerProps = {
   onUpdateStatus: (
     booking: DashboardBooking,
     status: "Approved" | "Rejected",
+    clinicRejectReason?: string,
   ) => void;
 };
 
@@ -108,9 +109,10 @@ export default function SelectedBookingDrawer({
 }: SelectedBookingDrawerProps) {
   const [showDeclineModal, setShowDeclineModal] = useState(false);
   const [showApproveModal, setShowApproveModal] = useState(false);
+  const [clinicRejectReason, setClinicRejectReason] = useState("");
 
   const handleDecline = () => {
-    onUpdateStatus(booking, "Rejected");
+    onUpdateStatus(booking, "Rejected", clinicRejectReason.trim());
     setShowDeclineModal(false);
   };
 
@@ -299,7 +301,10 @@ export default function SelectedBookingDrawer({
                 <button
                   type="button"
                   disabled={isUpdatingStatus}
-                  onClick={() => setShowDeclineModal(true)}
+                  onClick={() => {
+                    setClinicRejectReason("");
+                    setShowDeclineModal(true);
+                  }}
                   className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <X size={17} />
@@ -378,6 +383,26 @@ export default function SelectedBookingDrawer({
               notified.
             </p>
 
+            <label
+              htmlFor="clinic-reject-reason"
+              className="mt-5 block text-sm font-medium text-slate-700"
+            >
+              Reason for rejection <span className="text-rose-600">*</span>
+            </label>
+            <textarea
+              id="clinic-reject-reason"
+              required
+              maxLength={1000}
+              rows={4}
+              value={clinicRejectReason}
+              onChange={(event) => setClinicRejectReason(event.target.value)}
+              placeholder="Explain why this booking is being rejected."
+              className="mt-2 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-rose-400"
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              This reason will be included in the decline email.
+            </p>
+
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -390,7 +415,7 @@ export default function SelectedBookingDrawer({
 
               <button
                 type="button"
-                disabled={isUpdatingStatus}
+                disabled={isUpdatingStatus || !clinicRejectReason.trim()}
                 onClick={handleDecline}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
