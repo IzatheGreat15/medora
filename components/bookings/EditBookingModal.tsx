@@ -25,6 +25,80 @@ type ServiceSelection = {
   time: string;
 };
 
+function clockTimeToMinutes(time: string): number {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function appointmentTimeToMinutes(time: string): number {
+  const match = time.match(/^(\d{1,2}):(\d{2})(?:\s?(AM|PM))?$/i);
+  if (!match) return -1;
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3]?.toUpperCase();
+
+  if (!period) return hour * 60 + minute;
+
+  return ((hour % 12) + (period === "PM" ? 12 : 0)) * 60 + minute;
+}
+
+function formatAppointmentTime(time: string): string {
+  const match = time.match(/^(\d{2}):(\d{2})$/);
+  if (!match) return time;
+
+  const hours = Number(match[1]);
+  const minutes = match[2];
+  const period = hours >= 12 ? "PM" : "AM";
+  const displayHour = hours % 12 || 12;
+
+  return `${displayHour}:${minutes} ${period}`;
+}
+
+function hasAvailableTimeForDate(
+  doctor: BookingEditOptions["doctors"][number],
+  branchId: string,
+  serviceId: string,
+  date: string,
+  defaultDuration: number,
+): boolean {
+  const assignment = doctor.branchServices.find(
+    (item) => item.branchId === branchId && item.serviceId === serviceId,
+  );
+  if (!assignment) return false;
+  if (!date) return true;
+
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const duration = assignment?.durationMinutes ?? defaultDuration;
+
+  if (duration <= 0) return false;
+
+  const unavailableTimes = doctor.unavailableTimes.filter(
+    (range) => date >= range.startDate && date <= range.endDate,
+  );
+
+  return (doctor.workingHoursByBranch[branchId] ?? []).some((range) => {
+    if (range.dayOfWeek !== weekday) return false;
+
+    const start = clockTimeToMinutes(range.startTime);
+    const end = clockTimeToMinutes(range.endTime);
+
+    for (let slotStart = start; slotStart + duration <= end; slotStart += 15) {
+      const slotEnd = slotStart + duration;
+      const unavailable = unavailableTimes.some(
+        (time) =>
+          slotStart < clockTimeToMinutes(time.endTime) &&
+          clockTimeToMinutes(time.startTime) < slotEnd,
+      );
+
+      if (!unavailable) return true;
+    }
+
+    return false;
+  });
+}
+
 const inputClassName =
   "w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]";
 
@@ -83,11 +157,55 @@ export default function EditBookingModal({
           setBranchId(initialBranch?.id ?? "");
 
           setServices(
-            booking.services.map((item) => ({
-              serviceId: item.serviceId,
-              doctorId: item.doctorId,
-              time: item.time,
-            })),
+            booking.services.map((item) => {
+              const doctor = result.doctors.find(
+                (option) => option.id === item.doctorId,
+              );
+              const service = result.services.find(
+                (option) => option.id === item.serviceId,
+              );
+              const available =
+                doctor &&
+                service &&
+                hasAvailableTimeForDate(
+                  doctor,
+                  initialBranch?.id ?? "",
+                  item.serviceId,
+                  booking.date,
+                  service.durationMinutes,
+                );
+              const duration =
+                doctor?.branchServices.find(
+                  (assignment) =>
+                    assignment.branchId === (initialBranch?.id ?? "") &&
+                    assignment.serviceId === item.serviceId,
+                )?.durationMinutes ??
+                service?.durationMinutes ??
+                0;
+              const appointmentStart = appointmentTimeToMinutes(item.time);
+              const overlapsUnavailableTime =
+                doctor?.unavailableTimes.some(
+                  (range) =>
+                    booking.date >= range.startDate &&
+                    booking.date <= range.endDate &&
+                    appointmentStart >= 0 &&
+                    appointmentStart <
+                      clockTimeToMinutes(range.endTime) &&
+                    clockTimeToMinutes(range.startTime) <
+                      appointmentStart + duration,
+                ) ?? false;
+              const canKeepTime = Boolean(
+                available && !overlapsUnavailableTime,
+              );
+
+              return {
+                serviceId: item.serviceId,
+                doctorId: available ? item.doctorId : "",
+                time: canKeepTime
+                  ? formatAppointmentTime(item.time)
+                  : "",
+              };
+            }),
           );
         }
       } catch (error) {
@@ -207,15 +325,32 @@ export default function EditBookingModal({
     setSlotsByService({});
   }
 
+  function handleDateChange(value: string) {
+    setDate(value);
+    setServices((current) =>
+      current.map((item) => ({
+        ...item,
+        doctorId: "",
+        time: "",
+      })),
+    );
+    setSlotsByService({});
+  }
+
   // Get doctors available for a particular service.
   function getAvailableDoctors(serviceId: string) {
     if (!options || !branchId || !serviceId) return [];
 
+    const service = options.services.find((item) => item.id === serviceId);
+    if (!service) return [];
+
     return options.doctors.filter((doctor) =>
-      doctor.branchServices.some(
-        (assignment) =>
-          assignment.branchId === branchId &&
-          assignment.serviceId === serviceId,
+      hasAvailableTimeForDate(
+        doctor,
+        branchId,
+        serviceId,
+        date,
+        service.durationMinutes,
       ),
     );
   }
@@ -578,7 +713,9 @@ export default function EditBookingModal({
                       timeZone: "Asia/Manila",
                     })}
                     value={date}
-                    onChange={(event) => setDate(event.target.value)}
+                    onChange={(event) =>
+                      handleDateChange(event.target.value)
+                    }
                     className={inputClassName}
                   />
                 </label>
@@ -690,7 +827,11 @@ export default function EditBookingModal({
                               disabled={!selection.serviceId}
                               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
                             >
-                              <option value="">Select doctor</option>
+                              <option value="">
+                                {availableDoctors.length
+                                  ? "Select doctor"
+                                  : "No doctors available on this date"}
+                              </option>
 
                               {availableDoctors.map((doctor) => (
                                 <option key={doctor.id} value={doctor.id}>

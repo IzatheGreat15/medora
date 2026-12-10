@@ -49,6 +49,20 @@ export type BookingEditOptions = {
       price: number | null;
       durationMinutes: number | null;
     }[];
+    workingHoursByBranch: Record<
+      string,
+      {
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+      }[]
+    >;
+    unavailableTimes: {
+      startDate: string;
+      endDate: string;
+      startTime: string;
+      endTime: string;
+    }[];
   }[];
 };
 
@@ -401,7 +415,13 @@ async function getEditBookingContext(bookingId: string) {
 
 export async function getBookingEditOptions(): Promise<BookingEditOptions> {
   const { clinicId, supabase } = await getClinicContext();
-  const [branchResult, serviceResult, doctorResult, assignmentResult] =
+  const [
+    branchResult,
+    serviceResult,
+    doctorResult,
+    assignmentResult,
+    unavailableTimeResult,
+  ] =
     await Promise.all([
       supabase
         .from("branches")
@@ -425,12 +445,18 @@ export async function getBookingEditOptions(): Promise<BookingEditOptions> {
         .from("doctor_branches")
         .select("id, doctor_id, branch_id")
         .eq("clinic_id", clinicId),
+      supabase
+        .from("doctor_unavailable_times")
+        .select("doctor_id, start_date, end_date, start_time, end_time")
+        .eq("clinic_id", clinicId)
+        .gte("end_date", getManilaDate()),
     ]);
   if (
     branchResult.error ||
     serviceResult.error ||
     doctorResult.error ||
-    assignmentResult.error
+    assignmentResult.error ||
+    unavailableTimeResult.error
   ) {
     console.error(
       "Failed to load edit options:",
@@ -438,6 +464,7 @@ export async function getBookingEditOptions(): Promise<BookingEditOptions> {
       serviceResult.error?.message,
       doctorResult.error?.message,
       assignmentResult.error?.message,
+      unavailableTimeResult.error?.message,
     );
     fail("Unable to load booking options.");
   }
@@ -449,18 +476,39 @@ export async function getBookingEditOptions(): Promise<BookingEditOptions> {
     price_override: number | null;
     duration_override: number | null;
   }[] = [];
+  let workingHours: {
+    doctor_branch_id: string;
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+  }[] = [];
   if (assignmentIds.length) {
-    const { data, error } = await supabase
-      .from("doctor_branch_services")
-      .select(
-        "doctor_branch_id, service_id, price_override, duration_override",
-      )
-      .in("doctor_branch_id", assignmentIds);
-    if (error) {
-      console.error("Failed to load doctor services:", error.message);
-      fail("Unable to load doctor service assignments.");
+    const [
+      { data: serviceRows, error: serviceError },
+      { data: workingHourRows, error: workingHoursError },
+    ] = await Promise.all([
+      supabase
+        .from("doctor_branch_services")
+        .select(
+          "doctor_branch_id, service_id, price_override, duration_override",
+        )
+        .in("doctor_branch_id", assignmentIds),
+      supabase
+        .from("doctor_working_hours")
+        .select("doctor_branch_id, day_of_week, start_time, end_time")
+        .in("doctor_branch_id", assignmentIds),
+    ]);
+
+    if (serviceError || workingHoursError) {
+      console.error("Failed to load doctor schedules:", {
+        services: serviceError?.message,
+        workingHours: workingHoursError?.message,
+      });
+      fail("Unable to load doctor schedules.");
     }
-    serviceAssignments = data ?? [];
+
+    serviceAssignments = serviceRows ?? [];
+    workingHours = workingHourRows ?? [];
   }
   return {
     branches: branchResult.data ?? [],
@@ -474,6 +522,19 @@ export async function getBookingEditOptions(): Promise<BookingEditOptions> {
       const doctorAssignments = assignments.filter(
         (item) => item.doctor_id === doctor.id,
       );
+      const workingHoursByBranch = Object.fromEntries(
+        doctorAssignments.map((assignment) => [
+          assignment.branch_id,
+          workingHours
+            .filter((hour) => hour.doctor_branch_id === assignment.id)
+            .map((hour) => ({
+              dayOfWeek: Number(hour.day_of_week),
+              startTime: String(hour.start_time).slice(0, 5),
+              endTime: String(hour.end_time).slice(0, 5),
+            })),
+        ]),
+      );
+
       return {
         id: doctor.id,
         name: doctor.name,
@@ -495,6 +556,15 @@ export async function getBookingEditOptions(): Promise<BookingEditOptions> {
                 : Number(item.duration_override),
           }];
         }),
+        workingHoursByBranch,
+        unavailableTimes: (unavailableTimeResult.data ?? [])
+          .filter((item) => item.doctor_id === doctor.id)
+          .map((item) => ({
+            startDate: item.start_date,
+            endDate: item.end_date,
+            startTime: String(item.start_time).slice(0, 5),
+            endTime: String(item.end_time).slice(0, 5),
+          })),
       };
     }),
   };
@@ -575,6 +645,10 @@ export async function getPendingBookingEditSlots(
 
   const duration =
     doctorService.durationMinutes ?? service.durationMinutes;
+  const unavailableTimes = doctor.unavailableTimes.filter(
+    (range) =>
+      input.date >= range.startDate && input.date <= range.endDate,
+  );
 
   const { data: workingHours, error: hoursError } = await supabase
     .from("doctor_working_hours")
@@ -653,8 +727,13 @@ export async function getPendingBookingEditSlots(
           slotStart < booking.end &&
           booking.start < slotEnd,
       );
+      const overlapsUnavailableTime = unavailableTimes.some(
+        (range) =>
+          slotStart < timeToMinutes(range.endTime) &&
+          timeToMinutes(range.startTime) < slotEnd,
+      );
 
-      if (!overlaps) {
+      if (!overlaps && !overlapsUnavailableTime) {
         slots.add(minutesToLabel(slotStart));
       }
     }
@@ -863,6 +942,39 @@ async function validateBookingAvailability(
 
   if (!fitsSchedule) {
     fail("The selected time is outside the doctor's working hours.");
+  }
+
+  const { data: unavailableTimes, error: unavailableTimesError } =
+    await supabase
+      .from("doctor_unavailable_times")
+      .select("start_time, end_time")
+      .eq("clinic_id", clinicId)
+      .eq("doctor_id", input.doctorId)
+      .lte("start_date", input.date)
+      .gte("end_date", input.date);
+
+  if (unavailableTimesError) {
+    console.error(
+      "Failed to verify doctor unavailable times:",
+      unavailableTimesError.message,
+    );
+    fail("Unable to validate the doctor's availability.");
+  }
+
+  const overlapsUnavailableTime = (unavailableTimes ?? []).some(
+    (range) => {
+      const unavailableStart = timeToMinutes(range.start_time);
+      const unavailableEnd = timeToMinutes(range.end_time);
+
+      return (
+        start < unavailableEnd &&
+        unavailableStart < start + duration
+      );
+    },
+  );
+
+  if (overlapsUnavailableTime) {
+    fail("The selected time falls within the doctor's unavailable hours.");
   }
 
   if (
