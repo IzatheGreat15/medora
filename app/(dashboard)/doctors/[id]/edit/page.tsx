@@ -1,15 +1,12 @@
 "use client";
 import { Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Branch, BranchSchedule, DayKey, DoctorForm, DoctorStatus, getDoctorEditData, saveDoctorEdit, Service, ServiceAssignment, WorkingHourRule } from "./actions";
+import { Branch, BranchSchedule, DayKey, DoctorForm, DoctorStatus, DoctorUnavailableTime, getDoctorEditData, saveDoctorEdit, Service, ServiceAssignment, WorkingHourRule } from "./actions";
 import {
   Building2,
   CalendarDays,
-  Check,
   ChevronDown,
-  Clock3,
   Mail,
-  MapPin,
   Phone,
   Save,
   Stethoscope,
@@ -17,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import Toast from "@/components/shared/Toast";
+import DoctorBranchAssignment from "./DoctorBranchAssignment";
+import DoctorUnavailableTimes from "./DoctorUnavailableTimes";
 const days: { key: DayKey; label: string; short: string }[] = [
   { key: "monday", label: "Monday", short: "Mon" },
   { key: "tuesday", label: "Tuesday", short: "Tue" },
@@ -93,6 +92,7 @@ function EditDoctorForm() {
   const [services, setServices] = useState<Service[]>([]);
   const [schedules, setSchedules] = useState<BranchSchedule[]>([]);
   const [assignments, setAssignments] = useState<ServiceAssignment[]>([]);
+  const [unavailableTimes, setUnavailableTimes] = useState<DoctorUnavailableTime[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
@@ -112,6 +112,7 @@ function EditDoctorForm() {
           rules: schedule.rules.map((rule) => ({ ...rule, id: createRule(rule.selectedDays, rule.startTime, rule.endTime).id })),
         })));
         setAssignments(data.assignments);
+        setUnavailableTimes(data.unavailableTimes);
       } catch (error) {
         if (!cancelled) {
           setForm(null);
@@ -506,342 +507,31 @@ function EditDoctorForm() {
             const schedule = schedules.find(
               (item) => item.branchId === branch.id,
             );
+
             return (
-              <div
+              <DoctorBranchAssignment
                 key={branch.id}
-                className={`overflow-hidden rounded-2xl border transition ${
-                  checked
-                    ? "border-[#B8D8C7]"
-                    : "border-slate-200"
-                }`}
-              >
-                <label
-                  className={`flex cursor-pointer items-center gap-3 p-4 ${
-                    checked
-                      ? "bg-[#F0F8F2]"
-                      : "bg-white hover:bg-slate-50"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleBranch(branch.id)}
-                    className="h-4 w-4 accent-[#176B55]"
-                  />
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#176B55] ring-1 ring-slate-200">
-                    <Building2 className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[#173F35]">
-                      {branch.name}
-                    </span>
-                    <span className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-                      <MapPin className="h-3.5 w-3.5" />
-                      {branch.address}
-                    </span>
-                  </span>
-                  {checked ? (
-                    <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#176B55] ring-1 ring-[#B8D8C7]">
-                      Enabled
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-400">
-                      Disabled
-                    </span>
-                  )}
-                </label>
-                {checked && schedule && (
-                  <div className="border-t border-[#DDE9E1] p-4 sm:p-5">
-                    <div className="grid gap-6 xl:grid-cols-2">
-                      {/* Working hours */}
-                      <div className="min-w-0">
-                        <div className="mb-4 flex items-start gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#DDF3E7] text-[#176B55]">
-                            <Clock3 className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-semibold text-[#173F35]">
-                              Working hours
-                            </h3>
-                            <p className="mt-1 text-xs leading-5 text-slate-500">
-                              Set the days and times this doctor works
-                              at {branch.name}.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="space-y-4">
-                          {schedule.rules.map((rule, ruleIndex) => (
-                            <div
-                              key={rule.id}
-                              className="rounded-xl border border-[#DDE9E1] bg-white p-4"
-                            >
-                              <div className="mb-3 flex items-center justify-between gap-3">
-                                <p className="text-sm font-semibold text-[#173F35]">
-                                  Working hours {ruleIndex + 1}
-                                </p>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    removeWorkingHours(
-                                      branch.id,
-                                      rule.id,
-                                    )
-                                  }
-                                  className="text-xs font-medium text-rose-600 hover:text-rose-700"
-                                >
-                                  Remove
-                                </button>
-                              </div>
-                              <p className="mb-2 text-xs font-medium text-slate-500">
-                                Select days
-                              </p>
-                              <div className="flex flex-wrap gap-2">
-                                {days.map(({ key, short }) => {
-                                  const selected =
-                                    rule.selectedDays.includes(key);
-                                  return (
-                                    <label
-                                      key={key}
-                                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium ${
-                                        selected
-                                          ? "border-[#82A995] bg-[#F0F8F2] text-[#176B55]"
-                                          : "border-slate-200 text-slate-500 hover:bg-slate-50"
-                                      }`}
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={selected}
-                                        onChange={(e) =>
-                                          updateRule(
-                                            branch.id,
-                                            rule.id,
-                                            {
-                                              selectedDays: e.target
-                                                .checked
-                                                ? [
-                                                    ...rule.selectedDays,
-                                                    key,
-                                                  ]
-                                                : rule.selectedDays.filter(
-                                                    (day) =>
-                                                      day !== key,
-                                                  ),
-                                            },
-                                          )
-                                        }
-                                        className="h-3.5 w-3.5 accent-[#176B55]"
-                                      />
-                                      {short}
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                                <Field label="Start time">
-                                  <input
-                                    type="time"
-                                    required
-                                    value={rule.startTime}
-                                    onChange={(e) =>
-                                      updateRule(
-                                        branch.id,
-                                        rule.id,
-                                        {
-                                          startTime: e.target.value,
-                                        },
-                                      )
-                                    }
-                                    className={inputClass}
-                                  />
-                                </Field>
-                                <Field label="End time">
-                                  <input
-                                    type="time"
-                                    required
-                                    value={rule.endTime}
-                                    onChange={(e) =>
-                                      updateRule(
-                                        branch.id,
-                                        rule.id,
-                                        {
-                                          endTime: e.target.value,
-                                        },
-                                      )
-                                    }
-                                    className={inputClass}
-                                  />
-                                </Field>
-                              </div>
-                            </div>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              addWorkingHours(branch.id)
-                            }
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#82A995] bg-[#F8FCF9] px-4 py-3 text-sm font-semibold text-[#176B55] transition hover:bg-[#F0F8F2]"
-                          >
-                            <span className="text-lg leading-none">
-                              +
-                            </span>
-                            Add new working hours
-                          </button>
-                        </div>
-                        <div className="mt-3 rounded-xl bg-[#F0F8F2] p-3 text-xs leading-5 text-[#53645D]">
-                          {schedule.rules.some(
-                            (rule) => rule.selectedDays.length > 0,
-                          )
-                            ? schedule.rules
-                                .filter(
-                                  (rule) =>
-                                    rule.selectedDays.length > 0,
-                                )
-                                .map(
-                                  (rule) =>
-                                    `${rule.selectedDays
-                                      .map(
-                                        (dayKey) =>
-                                          days.find(
-                                            (day) =>
-                                              day.key === dayKey,
-                                          )?.short,
-                                      )
-                                      .join(", ")} ${rule.startTime}–${rule.endTime}`,
-                                )
-                                .join(" · ")
-                            : "No working hours configured for this branch yet."}
-                        </div>
-                      </div>
-                      {/* Services */}
-                      <div className="min-w-0">
-                        <div className="mb-4 flex items-start gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#DDF3E7] text-[#176B55]">
-                            <Stethoscope className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-semibold text-[#173F35]">
-                              Services at {branch.name}
-                            </h3>
-                            <p className="mt-1 text-xs leading-5 text-slate-500">
-                              Assign services for this branch. Leave
-                              overrides blank to use default values.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="space-y-3">
-                          {services.map((service) => {
-                            const assignment = getAssignment(
-                              branch.id,
-                              service.id,
-                            );
-                            return (
-                              <div
-                                key={service.id}
-                                className={`rounded-xl border p-3.5 ${
-                                  assignment.assigned
-                                    ? "border-[#B8D8C7] bg-white"
-                                    : "border-slate-200 bg-slate-50/50"
-                                }`}
-                              >
-                                <label className="flex cursor-pointer items-start gap-3">
-                                  <input
-                                    type="checkbox"
-                                    checked={assignment.assigned}
-                                    onChange={(e) =>
-                                      updateAssignment(
-                                        branch.id,
-                                        service.id,
-                                        {
-                                          assigned: e.target.checked,
-                                        },
-                                      )
-                                    }
-                                    className="mt-1 h-4 w-4 accent-[#176B55]"
-                                  />
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-semibold text-slate-800">
-                                      {service.name}
-                                    </span>
-                                    <span className="mt-1 block text-xs text-slate-500">
-                                      Default: ₱
-                                      {service.defaultPrice.toLocaleString()}
-                                      {" · "}
-                                      {service.defaultDuration} min
-                                    </span>
-                                    {assignment.assigned && (
-                                      <span className="mt-1 block text-xs font-medium text-[#176B55]">
-                                        Applied: ₱
-                                        {assignment.priceOverride.trim()
-                                          ? Number(
-                                              assignment.priceOverride,
-                                            ).toLocaleString()
-                                          : service.defaultPrice.toLocaleString()}
-                                        {" · "}
-                                        {assignment.durationOverride.trim()
-                                          ? Number(
-                                              assignment.durationOverride,
-                                            )
-                                          : service.defaultDuration}{" "}
-                                        min
-                                      </span>
-                                    )}
-                                  </span>
-                                </label>
-                                {assignment.assigned && (
-                                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                                    <Field label="Rate override (₱)">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={assignment.priceOverride}
-                                        onChange={(e) =>
-                                          updateAssignment(
-                                            branch.id,
-                                            service.id,
-                                            {
-                                              priceOverride:
-                                                e.target.value,
-                                            },
-                                          )
-                                        }
-                                        placeholder={`Default ₱${service.defaultPrice}`}
-                                        className={inputClass}
-                                      />
-                                    </Field>
-                                    <Field label="Duration override (min)">
-                                      <input
-                                        type="number"
-                                        min="1"
-                                        step="1"
-                                        value={
-                                          assignment.durationOverride
-                                        }
-                                        onChange={(e) =>
-                                          updateAssignment(
-                                            branch.id,
-                                            service.id,
-                                            {
-                                              durationOverride:
-                                                e.target.value,
-                                            },
-                                          )
-                                        }
-                                        placeholder={`Default ${service.defaultDuration} min`}
-                                        className={inputClass}
-                                      />
-                                    </Field>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+                branch={branch}
+                checked={checked}
+                schedule={schedule}
+                services={services}
+                days={days}
+                inputClass={inputClass}
+                onToggleBranch={() => toggleBranch(branch.id)}
+                onUpdateRule={(ruleId, patch) =>
+                  updateRule(branch.id, ruleId, patch)
+                }
+                onAddWorkingHours={() => addWorkingHours(branch.id)}
+                onRemoveWorkingHours={(ruleId) =>
+                  removeWorkingHours(branch.id, ruleId)
+                }
+                getAssignment={(serviceId) =>
+                  getAssignment(branch.id, serviceId)
+                }
+                onUpdateAssignment={(serviceId, patch) =>
+                  updateAssignment(branch.id, serviceId, patch)
+                }
+              />
             );
           })}
         </div>
@@ -857,6 +547,10 @@ function EditDoctorForm() {
           is connected.
         </p>
       </section>
+
+      {/* Doctor Unavailable */}
+      <DoctorUnavailableTimes doctorId={doctorId} times={unavailableTimes} />
+
       {/* Form actions  */}
       <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-slate-400">

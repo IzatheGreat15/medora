@@ -75,6 +75,22 @@ export type WorkingHourRule = {
   endTime: string;
 };
 
+export type DoctorUnavailableTime = {
+  id: string;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  reason: string;
+};
+
+export type SaveDoctorUnavailableTimeInput = Omit<
+  DoctorUnavailableTime,
+  "id"
+> & {
+  id?: string;
+};
+
 const DAY_TO_NUMBER: Record<DayKey, number> = {
   sunday: 0,
   monday: 1,
@@ -211,6 +227,7 @@ export async function getDoctorEditData(doctorId: string) {
     { data: branches, error: branchesError },
     { data: services, error: servicesError },
     { data: doctorBranches, error: doctorBranchesError },
+    { data: unavailableTimes, error: unavailableTimesError },
   ] = await Promise.all([
     supabase
       .from("branches")
@@ -227,6 +244,13 @@ export async function getDoctorEditData(doctorId: string) {
       .select("id, branch_id")
       .eq("doctor_id", doctorId)
       .eq("clinic_id", clinicId),
+    supabase
+      .from("doctor_unavailable_times")
+      .select("id, start_date, end_date, start_time, end_time, reason")
+      .eq("doctor_id", doctorId)
+      .eq("clinic_id", clinicId)
+      .order("start_date")
+      .order("start_time"),
   ]);
 
   if (branchesError) {
@@ -240,6 +264,12 @@ export async function getDoctorEditData(doctorId: string) {
   if (doctorBranchesError) {
     throw new Error(
       `Failed to load doctor branches: ${doctorBranchesError.message}`,
+    );
+  }
+
+  if (unavailableTimesError) {
+    throw new Error(
+      `Failed to load unavailable times: ${unavailableTimesError.message}`,
     );
   }
 
@@ -370,7 +400,164 @@ export async function getDoctorEditData(doctorId: string) {
     })),
     schedules,
     assignments,
+    unavailableTimes: (unavailableTimes ?? []).map((row) => ({
+      id: row.id,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      startTime: String(row.start_time).slice(0, 5),
+      endTime: String(row.end_time).slice(0, 5),
+      reason: row.reason,
+    })),
   };
+}
+
+function isValidUnavailableDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+  );
+}
+
+function validateUnavailableTime(input: SaveDoctorUnavailableTimeInput) {
+  if (
+    !isValidUnavailableDate(input.startDate) ||
+    !isValidUnavailableDate(input.endDate) ||
+    input.endDate < input.startDate
+  ) {
+    throw new Error("Please provide a valid start and end date.");
+  }
+
+  const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  if (
+    !validTime.test(input.startTime) ||
+    !validTime.test(input.endTime) ||
+    input.endTime <= input.startTime
+  ) {
+    throw new Error("Please ensure the end time is later than the start time.");
+  }
+
+  if (!input.reason.trim()) {
+    throw new Error("Please provide a reason for this unavailable time.");
+  }
+}
+
+export async function saveDoctorUnavailableTime(
+  doctorId: string,
+  input: SaveDoctorUnavailableTimeInput,
+) {
+  const { clinicId } = await requireClinicUser();
+  const supabase = createSupabaseAdmin();
+
+  validateUnavailableTime(input);
+
+  const { data: doctor, error: doctorError } = await supabase
+    .from("doctors")
+    .select("id")
+    .eq("id", doctorId)
+    .eq("clinic_id", clinicId)
+    .maybeSingle();
+
+  if (doctorError) {
+    throw new Error(`Failed to verify doctor: ${doctorError.message}`);
+  }
+
+  if (!doctor) {
+    throw new Error("Doctor not found or you do not have permission to edit it.");
+  }
+
+  const values = {
+    start_date: input.startDate,
+    end_date: input.endDate,
+    start_time: input.startTime,
+    end_time: input.endTime,
+    reason: input.reason.trim(),
+  };
+
+  if (input.id) {
+    const { data, error } = await supabase
+      .from("doctor_unavailable_times")
+      .update(values)
+      .eq("id", input.id)
+      .eq("doctor_id", doctorId)
+      .eq("clinic_id", clinicId)
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Failed to update unavailable time: ${error.message}`);
+    }
+
+    if (!data) {
+      throw new Error("Unavailable time not found.");
+    }
+
+    revalidatePath(`/doctors/${doctorId}/edit`);
+    return data.id;
+  }
+
+  const { data, error } = await supabase
+    .from("doctor_unavailable_times")
+    .insert({
+      doctor_id: doctorId,
+      clinic_id: clinicId,
+      ...values,
+    })
+    .select("id")
+    .single();
+
+  if (error) {
+    throw new Error(`Failed to add unavailable time: ${error.message}`);
+  }
+
+  revalidatePath(`/doctors/${doctorId}/edit`);
+  return data.id;
+}
+
+export async function deleteDoctorUnavailableTime(
+  doctorId: string,
+  unavailableTimeId: string,
+) {
+  const { clinicId } = await requireClinicUser();
+  const supabase = createSupabaseAdmin();
+
+  const { data: doctor, error: doctorError } = await supabase
+    .from("doctors")
+    .select("id")
+    .eq("id", doctorId)
+    .eq("clinic_id", clinicId)
+    .maybeSingle();
+
+  if (doctorError) {
+    throw new Error(`Failed to verify doctor: ${doctorError.message}`);
+  }
+
+  if (!doctor) {
+    throw new Error("Doctor not found or you do not have permission to edit it.");
+  }
+
+  const { data, error } = await supabase
+    .from("doctor_unavailable_times")
+    .delete()
+    .eq("id", unavailableTimeId)
+    .eq("doctor_id", doctorId)
+    .eq("clinic_id", clinicId)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to delete unavailable time: ${error.message}`);
+  }
+
+  if (!data) {
+    throw new Error("Unavailable time not found.");
+  }
+
+  revalidatePath(`/doctors/${doctorId}/edit`);
 }
 
 export async function saveDoctorEdit(input: SaveInput) {
