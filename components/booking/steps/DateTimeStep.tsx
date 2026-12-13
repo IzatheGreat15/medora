@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import {
   CalendarDays,
   Clock3,
-  LoaderCircle,
 } from "lucide-react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 import type {
   AvailableBookingSlotsInput,
@@ -164,9 +164,8 @@ export default function DateTimeStep({
             Select a date to view available times.
           </p>
         ) : isLoading ? (
-          <div className="mt-4 flex items-center gap-2 rounded-lg bg-[#F7F9F6] px-3 py-4 text-sm text-slate-500">
-            <LoaderCircle size={17} className="animate-spin" />
-            Checking the doctor&apos;s availability…
+          <div className="mt-4 flex items-center justify-center rounded-lg bg-[#F7F9F6] px-3 py-4 text-sm text-slate-500">
+            <LoadingSpinner label="Checking the doctor's availability..." size={17} />
           </div>
         ) : loadError ? (
           <p

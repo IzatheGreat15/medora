@@ -6,10 +6,10 @@ import {
   CalendarDays,
   Check,
   Clock3,
-  Loader2,
   Stethoscope,
   UserRound,
 } from "lucide-react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 import type {
   Doctor,
@@ -454,10 +454,11 @@ function ServiceScheduleCard({
             </label>
 
             {loadingSlots && (
-              <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Loader2 size={13} className="animate-spin" />
-                Loading
-              </span>
+              <LoadingSpinner
+                label="Loading available times..."
+                className="text-xs text-slate-500"
+                size={13}
+              />
             )}
           </div>
 
@@ -471,8 +472,7 @@ function ServiceScheduleCard({
             </p>
           ) : loadingSlots ? (
             <div className="mt-3 flex items-center justify-center rounded-xl border border-slate-100 py-8 text-sm text-slate-500">
-              <Loader2 size={17} className="mr-2 animate-spin" />
-              Finding available times...
+              <LoadingSpinner label="Finding available times..." size={17} />
             </div>
           ) : slotError ? (
             <p

@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
     Activity,
     ArrowUpRight,
-    LoaderCircle,
     UserCheck,
     UserRound,
     Users,
@@ -17,6 +16,8 @@ import DoctorsTable, {
     type DoctorTableItem,
 } from "@/components/doctor/DoctorsTable";
 import DeleteConfirmModal from "@/components/shared/DeleteConfirmModal";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 import type { CalendarEvent } from "@/lib/calendar/types";
 
 import {
@@ -285,17 +286,17 @@ function AddDoctorModal({
                             >
                                 Account status
                             </label>
-                            <select
+                            <CustomSelect
                                 id="doctor-status"
                                 value={status}
-                                onChange={(event) =>
-                                    setStatus(event.target.value as DoctorStatus)
+                                onValueChange={(value) =>
+                                    setStatus(value as DoctorStatus)
                                 }
                                 className={inputClass}
                             >
                                 <option value="Active">Active</option>
                                 <option value="Inactive">Inactive</option>
-                            </select>
+                            </CustomSelect>
                         </div>
 
                         <div>
@@ -650,8 +651,10 @@ export default function DoctorsPage() {
 
                 {isLoading ? (
                     <div className="flex justify-center gap-2 p-8 text-sm text-slate-500">
-                        <LoaderCircle size={22} className="animate-spin text-emerald-600" />
-                        Loading doctors and schedules...
+                        <LoadingSpinner
+                            label="Loading doctors and schedules..."
+                            size={22}
+                        />
                     </div>
                 ) : viewMode === "table" ? (
                     <DoctorsTable
@@ -669,17 +672,17 @@ export default function DoctorsPage() {
                         <div className="flex flex-wrap items-end gap-3">
                             <div className="min-w-[190px] flex-1">
                                 <label htmlFor="schedule-doctor-filter" className="mb-1.5 block text-xs font-medium text-slate-600">Doctor</label>
-                                <select id="schedule-doctor-filter" value={scheduleDoctorFilter} onChange={(event) => setScheduleDoctorFilter(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#82A995]">
+                                <CustomSelect id="schedule-doctor-filter" value={scheduleDoctorFilter} onValueChange={setScheduleDoctorFilter} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#82A995]">
                                     <option value="all">All doctors</option>
                                     {scheduleDoctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}
-                                </select>
+                                </CustomSelect>
                             </div>
                             <div className="min-w-[190px] flex-1">
                                 <label htmlFor="schedule-branch-filter" className="mb-1.5 block text-xs font-medium text-slate-600">Branch</label>
-                                <select id="schedule-branch-filter" value={scheduleBranchFilter} onChange={(event) => setScheduleBranchFilter(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#82A995]">
+                                <CustomSelect id="schedule-branch-filter" value={scheduleBranchFilter} onValueChange={setScheduleBranchFilter} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#82A995]">
                                     <option value="all">All branches</option>
                                     {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-                                </select>
+                                </CustomSelect>
                             </div>
                             <div className="text-xs text-slate-500">{filteredSchedules.length} working-hour {filteredSchedules.length === 1 ? "entry" : "entries"}</div>
                         </div>
