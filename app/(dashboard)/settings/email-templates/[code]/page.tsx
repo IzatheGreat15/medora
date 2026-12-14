@@ -16,6 +16,7 @@ import {
   type ClinicEmailTemplateDetails,
 } from "@/components/settings/settings-data-actions";
 import Toast, { ToastType } from "@/components/shared/Toast";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 export default function EmailTemplatePage() {
   const params = useParams<{ code: string }>();
@@ -151,10 +152,8 @@ export default function EmailTemplatePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
-        <p className="text-sm text-gray-500">
-          Loading email template...
-        </p>
+      <div className="flex min-h-[400px] items-center justify-center text-sm text-gray-500">
+        <LoadingSpinner label="Loading email template..." />
       </div>
     );
   }
@@ -313,28 +312,7 @@ export default function EmailTemplatePage() {
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 text-sm font-semibold text-white transition hover:bg-[#125642] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? (
-              <>
-                <svg
-                  className="h-4 w-4 animate-spin"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                  />
-                </svg>
-                Saving...
-              </>
+              <LoadingSpinner label="Saving email template..." size={16} />
             ) : (
               "Save Changes"
             )}

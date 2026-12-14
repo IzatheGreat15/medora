@@ -10,7 +10,21 @@ import {
   type BookingEditOptions,
   type DashboardBooking,
 } from "@/app/(dashboard)/bookings/actions";
-import { X, Loader2, CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
+import {
+  hasScheduleConflict,
+  toTimeLabel,
+  type ScheduledTime,
+} from "@/lib/booking/schedule";
+import {
+  X,
+  Loader2,
+  CalendarDays,
+  Clock3,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import LoadingSpinner from "../shared/LoadingSpinner";
+import CustomSelect from "../shared/CustomSelect";
 
 type Props = {
   booking: DashboardBooking | null;
@@ -99,6 +113,19 @@ function hasAvailableTimeForDate(
   });
 }
 
+type SlotRequest = {
+  bookingId: string | null;
+  branchId: string;
+  date: string;
+  selections: Pick<ServiceSelection, "serviceId" | "doctorId">[];
+};
+
+type SlotLoadResult = {
+  requestKey: string;
+  slotsByService: Record<string, string[]>;
+  errorsByService: Record<string, string>;
+};
+
 const inputClassName =
   "w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55]";
 
@@ -124,17 +151,18 @@ export default function EditBookingModal({
       }),
   );
 
-  const [slotsByService, setSlotsByService] = useState<
-    Record<string, string[]>
-  >({});
+  const [slotLoadResult, setSlotLoadResult] =
+    useState<SlotLoadResult | null>(null);
 
   const [fullName, setFullName] = useState(booking?.patient ?? "");
   const [email, setEmail] = useState(booking?.email ?? "");
   const [phone, setPhone] = useState(booking?.phone ?? "");
   const [notes, setNotes] = useState(booking?.notes ?? "");
+  const [clinicEditReason, setClinicEditReason] = useState(
+    booking?.clinicEditReason ?? "",
+  );
 
   const [loadingOptions, setLoadingOptions] = useState(true);
-  const [loadingSlots, setLoadingSlots] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Load booking options and existing booking selections.
@@ -311,6 +339,39 @@ export default function EditBookingModal({
 
   // Change appointment time.
   function handleTimeChange(index: number, time: string) {
+    const selection = services[index];
+
+    if (!selection || !slotsByService[selection.serviceId]?.includes(time)) {
+      return;
+    }
+
+    const otherAppointments = services.flatMap(
+      (other, otherIndex): ScheduledTime[] => {
+        if (otherIndex === index || !other.doctorId || !other.time) {
+          return [];
+        }
+
+        return [
+          {
+            doctorId: other.doctorId,
+            time: other.time,
+            durationMinutes: getServiceDetails(other).duration,
+          },
+        ];
+      },
+    );
+
+    if (
+      hasScheduleConflict(
+        selection.doctorId,
+        time,
+        getServiceDetails(selection).duration,
+        otherAppointments,
+      )
+    ) {
+      return;
+    }
+
     setServices((current) =>
       current.map((item, itemIndex) =>
         itemIndex === index ? { ...item, time } : item,
@@ -318,10 +379,28 @@ export default function EditBookingModal({
     );
   }
 
+  function handleDateChange(value: string) {
+    setDate(value);
+    setServices((current) =>
+      current.map((selection) => ({ ...selection, time: "" })),
+    );
+  }
+
   // Change branch.
   function handleBranchChange(value: string) {
     setBranchId(value);
     setServices([]);
+  }
+
+  function handleDateChange(value: string) {
+    setDate(value);
+    setServices((current) =>
+      current.map((item) => ({
+        ...item,
+        doctorId: "",
+        time: "",
+      })),
+    );
     setSlotsByService({});
   }
 
@@ -389,6 +468,7 @@ export default function EditBookingModal({
   const slotRequestKey = useMemo(
     () =>
       JSON.stringify({
+        bookingId: booking?.id ?? null,
         branchId,
         date,
         selections: services.map(({ serviceId, doctorId }) => ({
@@ -396,74 +476,84 @@ export default function EditBookingModal({
           doctorId,
         })),
       }),
-    [branchId, date, services],
+    [booking?.id, branchId, date, services],
   );
+  const slotRequest = useMemo<SlotRequest>(
+    () => JSON.parse(slotRequestKey),
+    [slotRequestKey],
+  );
+  const currentSlotLoadResult =
+    slotLoadResult?.requestKey === slotRequestKey ? slotLoadResult : null;
+  const slotsByService = currentSlotLoadResult?.slotsByService ?? {};
+  const slotErrorsByService = currentSlotLoadResult?.errorsByService ?? {};
+  const hasSlotRequests = Boolean(
+    slotRequest.branchId &&
+      slotRequest.date &&
+      slotRequest.selections.some(
+        (selection) => selection.serviceId && selection.doctorId,
+      ),
+  );
+  const loadingSlots = hasSlotRequests && !currentSlotLoadResult;
 
   // Load available slots separately for every service.
   useEffect(() => {
-    if (!branchId || !date || services.length === 0) {
-      setSlotsByService({});
-      setLoadingSlots(false);
-      return;
-    }
-
-    const completeSelections = services.filter(
-      (item) => item.serviceId && item.doctorId,
+    const completeSelections = slotRequest.selections.filter(
+      (selection) => selection.serviceId && selection.doctorId,
     );
 
-    if (completeSelections.length === 0) {
-      setSlotsByService({});
-      setLoadingSlots(false);
+    if (!slotRequest.branchId || !slotRequest.date || !completeSelections.length) {
       return;
     }
 
     let active = true;
 
     async function loadSlots() {
-      setLoadingSlots(true);
-      setSlotsByService({});
-
-      try {
-        const results = await Promise.all(
-          completeSelections.map(async (selection) => {
+      const results = await Promise.all(
+        completeSelections.map(async (selection) => {
+          try {
             const slots = await getPendingBookingEditSlots(
-              booking?.id ?? null,
+              slotRequest.bookingId,
               {
-                branchId,
+                branchId: slotRequest.branchId,
                 serviceId: selection.serviceId,
                 doctorId: selection.doctorId,
-                date,
+                date: slotRequest.date,
               },
             );
 
             return {
               serviceId: selection.serviceId,
               slots,
+              error: "",
             };
-          }),
-        );
+          } catch (error) {
+            return {
+              serviceId: selection.serviceId,
+              slots: [],
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Unable to load available times. Please try again.",
+            };
+          }
+        }),
+      );
 
-        if (!active) return;
+      if (!active) return;
 
-        const mappedSlots: Record<string, string[]> = {};
+      const slotsByService: Record<string, string[]> = {};
+      const errorsByService: Record<string, string> = {};
 
-        results.forEach((result) => {
-          mappedSlots[result.serviceId] = result.slots;
-        });
+      results.forEach((result) => {
+        slotsByService[result.serviceId] = result.slots;
+        if (result.error) errorsByService[result.serviceId] = result.error;
+      });
 
-        setSlotsByService(mappedSlots);
-      } catch (error) {
-        if (active) {
-          onMessage(
-            error instanceof Error
-              ? error.message
-              : "Unable to load available times.",
-            "error",
-          );
-        }
-      } finally {
-        if (active) setLoadingSlots(false);
-      }
+      setSlotLoadResult({
+        requestKey: slotRequestKey,
+        slotsByService,
+        errorsByService,
+      });
     }
 
     void loadSlots();
@@ -471,7 +561,7 @@ export default function EditBookingModal({
     return () => {
       active = false;
     };
-  }, [booking?.id, slotRequestKey, onMessage]);
+  }, [slotRequest, slotRequestKey]);
 
   const totalPrice = services.reduce((total, selection) => {
     return total + getServiceDetails(selection).price;
@@ -481,14 +571,30 @@ export default function EditBookingModal({
     return total + getServiceDetails(selection).duration;
   }, 0);
 
+  const scheduledServices: ScheduledTime[] = services.map((selection) => ({
+    doctorId: selection.doctorId,
+    time: selection.time,
+    durationMinutes: getServiceDetails(selection).duration,
+  }));
+
   const allServicesComplete =
     services.length > 0 &&
-    services.every(
-      (item) =>
-        item.serviceId &&
-        item.doctorId &&
-        item.time,
-    );
+    services.every((selection, index) => {
+      const { serviceId, doctorId, time } = selection;
+
+      return Boolean(
+        serviceId &&
+          doctorId &&
+          time &&
+          slotsByService[serviceId]?.includes(time) &&
+          !hasScheduleConflict(
+            doctorId,
+            time,
+            scheduledServices[index].durationMinutes,
+            scheduledServices.filter((_, otherIndex) => otherIndex !== index),
+          ),
+      );
+    });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -500,6 +606,11 @@ export default function EditBookingModal({
 
     if (services.length === 0) {
       onMessage("Please add at least one service.", "error");
+      return;
+    }
+
+    if (booking && !clinicEditReason.trim()) {
+      onMessage("Please provide a reason for editing this booking.", "error");
       return;
     }
 
@@ -534,6 +645,7 @@ export default function EditBookingModal({
         await updatePendingBooking({
           bookingId: booking.id,
           ...input,
+          clinicEditReason: clinicEditReason.trim(),
         });
 
         onMessage("Booking updated successfully.", "success");
@@ -562,8 +674,7 @@ export default function EditBookingModal({
     return (
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4">
         <div className="rounded-xl bg-white px-6 py-5 text-sm text-slate-600 shadow-xl">
-          <Loader2 className="mr-2 inline animate-spin" size={17} />
-          Loading booking details...
+          <LoadingSpinner label="Loading booking details..." size={17} />
         </div>
       </div>
     );
@@ -633,6 +744,7 @@ export default function EditBookingModal({
                     onChange={(event) => setFullName(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No name provided" : "Full name"}
                   />
                 </label>
 
@@ -648,6 +760,7 @@ export default function EditBookingModal({
                     onChange={(event) => setEmail(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No email provided" : "Email"}
                   />
                 </label>
 
@@ -663,6 +776,7 @@ export default function EditBookingModal({
                     onChange={(event) => setPhone(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No phone provided" : "Phone"}
                   />
                 </label>
               </div>
@@ -681,12 +795,10 @@ export default function EditBookingModal({
                     Branch
                   </span>
 
-                  <select
+                  <CustomSelect
                     required
                     value={branchId}
-                    onChange={(event) =>
-                      handleBranchChange(event.target.value)
-                    }
+                    onValueChange={handleBranchChange}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
                   >
                     <option value="">Select branch</option>
@@ -696,7 +808,7 @@ export default function EditBookingModal({
                         {branch.name}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </label>
 
                 {/* Shared appointment date */}
@@ -749,6 +861,29 @@ export default function EditBookingModal({
 
                     const slots =
                       slotsByService[selection.serviceId] ?? [];
+                    const slotError =
+                      slotErrorsByService[selection.serviceId] ?? "";
+                    const otherAppointments = scheduledServices.filter(
+                      (_, otherIndex) => otherIndex !== index,
+                    );
+                    const availableSlots = slots.filter(
+                      (slot) =>
+                        !hasScheduleConflict(
+                          selection.doctorId,
+                          slot,
+                          details.duration,
+                          otherAppointments,
+                        ),
+                    );
+                    const selectedTimeHasConflict = hasScheduleConflict(
+                      selection.doctorId,
+                      selection.time,
+                      details.duration,
+                      otherAppointments,
+                    );
+                    const selectedTimeStillAvailable =
+                      slots.includes(selection.time) &&
+                      !selectedTimeHasConflict;
 
                     return (
                       <div
@@ -761,7 +896,7 @@ export default function EditBookingModal({
                           </h5>
 
                           {/* Only available when adding */}
-                          {!isEditing && (
+                          {/* {!isEditing && ( */}
                             <button
                               type="button"
                               onClick={() => handleRemoveService(index)}
@@ -770,7 +905,7 @@ export default function EditBookingModal({
                               <Trash2 size={14} />
                               Remove
                             </button>
-                          )}
+                          {/* )} */}
                         </div>
 
                         <div className="space-y-3">
@@ -780,14 +915,11 @@ export default function EditBookingModal({
                               Service
                             </span>
 
-                            <select
+                            <CustomSelect
                               required
                               value={selection.serviceId}
-                              onChange={(event) =>
-                                handleServiceChange(
-                                  index,
-                                  event.target.value,
-                                )
+                              onValueChange={(value) =>
+                                handleServiceChange(index, value)
                               }
                               disabled={isEditing || !branchId}
                               className={`w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500`}
@@ -806,7 +938,7 @@ export default function EditBookingModal({
                                   {service.name}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </label>
 
                           {/* Doctor */}
@@ -815,14 +947,11 @@ export default function EditBookingModal({
                               Doctor
                             </span>
 
-                            <select
+                            <CustomSelect
                               required
                               value={selection.doctorId}
-                              onChange={(event) =>
-                                handleDoctorChange(
-                                  index,
-                                  event.target.value,
-                                )
+                              onValueChange={(value) =>
+                                handleDoctorChange(index, value)
                               }
                               disabled={!selection.serviceId}
                               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
@@ -838,7 +967,7 @@ export default function EditBookingModal({
                                   {doctor.name}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </label>
 
                           {/* Appointment time */}
@@ -848,33 +977,76 @@ export default function EditBookingModal({
                               Appointment time
                             </span>
 
-                            <select
-                              required
-                              value={selection.time}
-                              onChange={(event) =>
-                                handleTimeChange(index, event.target.value)
-                              }
-                              disabled={
-                                !selection.doctorId ||
-                                loadingSlots ||
-                                slots.length === 0
-                              }
-                              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
-                            >
-                              <option value="">
-                                {loadingSlots
-                                  ? "Loading available times..."
-                                  : slots.length
-                                    ? "Select time"
-                                    : "No available times"}
-                              </option>
+                            {!selection.doctorId ? (
+                              <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                                Select a doctor to see available times.
+                              </p>
+                            ) : slotError ? (
+                              <p
+                                role="alert"
+                                className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+                              >
+                                {slotError}
+                              </p>
+                            ) : loadingSlots ? (
+                              <p
+                                role="status"
+                                className="mt-2 flex items-center gap-2 text-sm text-slate-500"
+                              >
+                                <Loader2
+                                  size={15}
+                                  className="animate-spin"
+                                />
+                                Finding available times...
+                              </p>
+                            ) : (
+                              <>
+                                <select
+                                  required
+                                  value={
+                                    availableSlots.includes(selection.time)
+                                      ? selection.time
+                                      : ""
+                                  }
+                                  onChange={(event) =>
+                                    handleTimeChange(index, event.target.value)
+                                  }
+                                  disabled={availableSlots.length === 0}
+                                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
+                                >
+                                  <option value="">
+                                    {availableSlots.length
+                                      ? "Select time"
+                                      : "No available times"}
+                                  </option>
 
-                              {slots.map((slot) => (
-                                <option key={slot} value={slot}>
-                                  {slot}
-                                </option>
-                              ))}
-                            </select>
+                                  {availableSlots.map((slot) => (
+                                    <option key={slot} value={slot}>
+                                      {slot}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                {availableSlots.length === 0 && (
+                                  <p className="mt-2 text-xs text-slate-500">
+                                    {slots.length > 0
+                                      ? "All times overlap with another service assigned to this doctor."
+                                      : "No available times for this doctor on the selected date."}
+                                  </p>
+                                )}
+                              </>
+                            )}
+
+                            {selection.time &&
+                              !loadingSlots &&
+                              !slotError &&
+                              !selectedTimeStillAvailable && (
+                                <p className="mt-2 text-xs text-amber-700">
+                                  This time is no longer available or overlaps
+                                  with another service. Please select another
+                                  time.
+                                </p>
+                              )}
                           </label>
 
                           {/* Service price and duration */}
@@ -960,6 +1132,30 @@ export default function EditBookingModal({
               </div>
             </section>
 
+            {isEditing && (
+              <section className="border-t border-slate-100 pt-5">
+                <label
+                  htmlFor="booking-clinic-edit-reason"
+                  className="mb-1.5 block text-sm font-medium text-slate-600"
+                >
+                  Clinic Edit Reason <span className="text-rose-500">*</span>
+                </label>
+
+                <textarea
+                  id="booking-clinic-edit-reason"
+                  required
+                  rows={3}
+                  maxLength={1000}
+                  value={clinicEditReason}
+                  onChange={(event) =>
+                    setClinicEditReason(event.target.value)
+                  }
+                  className={`resize-y ${inputClassName}`}
+                  placeholder="Explain why this booking is being changed."
+                />
+              </section>
+            )}
+
             {/* Patient notes */}
             <section className="border-t border-slate-100 pt-5">
               <div className="mb-1.5 flex items-center justify-between">
@@ -987,7 +1183,9 @@ export default function EditBookingModal({
                 className={`resize-y ${
                   isEditing ? readonlyClassName : inputClassName
                 }`}
-                placeholder="Additional notes..."
+                placeholder={
+                  isEditing ? "No notes provided" : "Additional notes..."
+                }
               />
             </section>
           </div>
@@ -1014,7 +1212,11 @@ export default function EditBookingModal({
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#173F35] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving && (
-                <Loader2 size={16} className="animate-spin" />
+                <LoadingSpinner
+                  label={booking ? "Saving booking changes" : "Creating booking"}
+                  showLabel={false}
+                  size={16}
+                />
               )}
 
               {saving

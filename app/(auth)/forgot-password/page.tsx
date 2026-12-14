@@ -4,6 +4,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -99,7 +100,14 @@ export default function ForgotPasswordPage() {
           disabled={loading}
           className="w-full rounded-lg bg-[#176B55] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#145744] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {loading ? "Sending reset link..." : "Send reset link"}
+          {loading ? (
+            <LoadingSpinner
+              label="Sending reset link..."
+              size={17}
+            />
+          ) : (
+            "Send reset link"
+          )}
         </button>
       </form>
 

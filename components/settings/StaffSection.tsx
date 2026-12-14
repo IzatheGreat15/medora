@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
-  ChevronDown,
   Mail,
   Pencil,
   Plus,
@@ -26,6 +25,8 @@ import {
   type ClinicStaffMember,
 } from "./actions";
 import Toast, { ToastType } from "../shared/Toast";
+import LoadingSpinner from "../shared/LoadingSpinner";
+import CustomSelect from "../shared/CustomSelect";
 
 type StaffStatus = "Active" | "Inactive";
 type StaffMember = ClinicStaffMember;
@@ -382,33 +383,28 @@ export default function StaffSection() {
               </div>
 
               {/* Status filter */}
-              <div className="relative w-[112px] shrink-0 sm:w-36">
-                <select
+              <CustomSelect
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
+                  onValueChange={setStatusFilter}
                   aria-label="Filter staff by status"
-                  className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-2 pr-7 text-xs text-slate-600 outline-none focus:border-[#82A995] sm:h-11 sm:pl-3 sm:pr-9 sm:text-sm"
-                >
+                  containerClassName="w-[112px] shrink-0 sm:w-36"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-2 pr-7 text-xs text-slate-600 outline-none focus:border-[#82A995] sm:h-11 sm:pl-3 sm:pr-9 sm:text-sm"
+              >
                   <option>All statuses</option>
                   <option>Active</option>
                   <option>Inactive</option>
-                </select>
-
-                <ChevronDown
-                  size={15}
-                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 sm:right-3"
-                />
-              </div>
+              </CustomSelect>
             </div>
           </div>
 
           {/* Loading */}
           {isLoading ? (
             <div className="py-12 text-center">
-              <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#DDF3E7] border-t-[#176B55]" />
-              <p className="mt-3 text-sm text-slate-500">
-                Loading staff members...
-              </p>
+              <LoadingSpinner
+                label="Loading staff members..."
+                className="flex-col text-sm text-slate-500"
+                size={28}
+              />
             </div>
           ) : filteredStaff.length > 0 ? (
             /* Staff table */
@@ -534,7 +530,11 @@ export default function StaffSection() {
                               }`}
                             >
                               {isProcessing ? (
-                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <LoadingSpinner
+                                  label={`${member.status === "Active" ? "Deactivating" : "Activating"} ${member.name}`}
+                                  showLabel={false}
+                                  size={16}
+                                />
                               ) : (
                                 <UserRoundX size={17} />
                               )}
@@ -713,7 +713,11 @@ export default function StaffSection() {
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#176B55] px-4 text-sm font-semibold text-white transition hover:bg-[#173F35] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSaving ? (
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    <LoadingSpinner
+                      label="Saving staff member"
+                      showLabel={false}
+                      size={16}
+                    />
                   ) : editingStaff ? (
                     <Check size={16} />
                   ) : (
@@ -790,7 +794,11 @@ export default function StaffSection() {
                 }`}
               >
                 {isConfirming && (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  <LoadingSpinner
+                    label="Processing staff action"
+                    showLabel={false}
+                    size={16}
+                  />
                 )}
                 {isConfirming ? "Processing..." : confirmation.confirmLabel}
               </button>

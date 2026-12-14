@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 export default function SetPasswordPage() {
   const router = useRouter();
@@ -138,11 +139,8 @@ export default function SetPasswordPage() {
 
   if (checkingSession) {
     return (
-      <div className="py-8 text-center">
-        <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-[#DDE8E1] border-t-[#176B55]" />
-        <p className="text-sm text-[#53645D]">
-          Verifying your password link...
-        </p>
+      <div className="flex justify-center py-8 text-sm text-[#53645D]">
+        <LoadingSpinner label="Verifying your password link..." size={32} />
       </div>
     );
   }
@@ -264,7 +262,14 @@ export default function SetPasswordPage() {
           disabled={loading}
           className="w-full rounded-lg bg-[#176B55] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#145744] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {loading ? "Updating password..." : "Set password"}
+          {loading ? (
+            <LoadingSpinner
+              label="Updating password..."
+              size={17}
+            />
+          ) : (
+            "Set password"
+          )}
         </button>
       </form>
 
