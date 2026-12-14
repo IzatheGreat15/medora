@@ -12,10 +12,8 @@ import { useRouter } from "next/navigation";
 import {
     Mail,
     Search,
-    ChevronDown,
     Pencil,
     RotateCcw,
-    Loader2,
     AlertTriangle,
     X,
 } from "lucide-react";
@@ -26,6 +24,8 @@ import {
     type ClinicEmailTemplate,
 } from "@/components/settings/settings-data-actions";
 import Toast, { ToastType } from "@/components/shared/Toast";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type ToastState = {
     message: string;
@@ -222,22 +222,16 @@ export default function EmailTemplatesSection() {
                         </div>
 
                         {/* Status filter */}
-                        <div className="relative">
-                            <select
-                                value={statusFilter}
-                                onChange={(event) => setStatusFilter(event.target.value)}
-                                className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 pr-10 text-sm text-slate-600 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7] sm:w-[160px]"
-                            >
-                                <option value="all">All statuses</option>
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                            </select>
-
-                            <ChevronDown
-                                size={17}
-                                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                            />
-                        </div>
+                        <CustomSelect
+                            value={statusFilter}
+                            onValueChange={setStatusFilter}
+                            containerClassName="w-full sm:w-[160px]"
+                            className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 pr-10 text-sm text-slate-600 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
+                        >
+                            <option value="all">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </CustomSelect>
                     </div>
                 </div>
 
@@ -264,13 +258,11 @@ export default function EmailTemplatesSection() {
                             {isLoading ? (
                                 <tr>
                                     <td colSpan={3} className="py-12 text-center">
-                                        <Loader2
+                                        <LoadingSpinner
+                                            label="Loading email templates..."
+                                            className="flex-col text-sm text-slate-500"
                                             size={22}
-                                            className="mx-auto animate-spin text-[#176B55]"
                                         />
-                                        <p className="mt-2 text-sm text-slate-500">
-                                            Loading email templates...
-                                        </p>
                                     </td>
                                 </tr>
                             ) : filteredTemplates.length === 0 ? (
@@ -366,9 +358,10 @@ export default function EmailTemplatesSection() {
                                                         className="text-slate-500 transition hover:text-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >
                                                         {resettingCode === template.code ? (
-                                                            <Loader2
+                                                            <LoadingSpinner
+                                                                label={`Resetting ${template.name}`}
+                                                                showLabel={false}
                                                                 size={20}
-                                                                className="animate-spin"
                                                             />
                                                         ) : (
                                                             <RotateCcw
@@ -483,13 +476,11 @@ export default function EmailTemplatesSection() {
                                     className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-orange-600 px-6 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-70"
                                 >
                                     {isPending ? (
-                                        <>
-                                            <Loader2
-                                                size={17}
-                                                className="animate-spin"
-                                            />
-                                            Resetting...
-                                        </>
+                                        <LoadingSpinner
+                                            label="Resetting email template..."
+                                            showLabel={false}
+                                            size={17}
+                                        />
                                     ) : (
                                         <>
                                             <RotateCcw size={17} />

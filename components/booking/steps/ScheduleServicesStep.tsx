@@ -1,15 +1,16 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   Clock3,
-  Loader2,
   Stethoscope,
   UserRound,
 } from "lucide-react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
 import type {
   Service,
@@ -20,6 +21,7 @@ import {
   type ScheduledTime,
 } from "@/lib/booking/schedule";
 import { BookingDoctorOption, getAvailableBookingSlots } from "@/app/book-an-appointment/actions";
+import CustomSelect from "@/components/shared/CustomSelect";
 
 type GetAvailableSlots = typeof getAvailableBookingSlots;
 
@@ -234,6 +236,8 @@ function ServiceScheduleCard({
   const [slots, setSlots] = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotError, setSlotError] = useState("");
+  const [isExpanded, setIsExpanded] = useState(true);
+  const contentId = useId();
 
   const selectedDoctor = doctors.find(
     (doctor) => doctor.id === selection.doctorId,
@@ -321,11 +325,18 @@ function ServiceScheduleCard({
     if (!selection.doctorId || !slots.includes(time)) return;
 
     onScheduleChange(service.id, selection.doctorId, time);
+    setIsExpanded(false);
   };
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="flex items-start gap-3 border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-5">
+      <button
+        type="button"
+        onClick={() => setIsExpanded((expanded) => !expanded)}
+        aria-expanded={isExpanded}
+        aria-controls={contentId}
+        className="flex w-full items-start gap-3 border-b border-slate-100 bg-slate-50 px-4 py-4 text-left transition hover:bg-slate-100 sm:px-5"
+      >
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#DDF3E7] text-sm font-bold text-[#176B55]">
           {index + 1}
         </div>
@@ -352,9 +363,20 @@ function ServiceScheduleCard({
             <Check size={15} />
           </span>
         )}
-      </div>
 
-      <div className="space-y-5 p-4 sm:p-5">
+        <ChevronDown
+          size={18}
+          className={`shrink-0 text-slate-500 transition-transform ${
+            isExpanded ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      <div
+        id={contentId}
+        hidden={!isExpanded}
+        className="space-y-5 p-4 sm:p-5"
+      >
         <div>
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
             <UserRound size={16} className="text-[#176B55]" />
@@ -362,45 +384,20 @@ function ServiceScheduleCard({
           </label>
 
           {doctors.length > 0 ? (
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {doctors.map((doctor) => {
-                const selected = selection.doctorId === doctor.id;
-
-                return (
-                  <button
-                    key={doctor.id}
-                    type="button"
-                    onClick={() => handleDoctorChange(doctor.id)}
-                    aria-pressed={selected}
-                    className={`flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition ${selected
-                        ? "border-[#176B55] bg-[#F0F8F3]"
-                        : "border-slate-200 hover:border-[#82A995]"
-                      }`}
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DDF3E7] text-[#176B55]">
-                      <Stethoscope size={17} />
-                    </span>
-
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-slate-800">
-                        {doctor.name}
-                      </span>
-
-                      <span className="mt-0.5 block text-xs text-slate-500">
-                        Available at this branch
-                      </span>
-                    </span>
-
-                    {selected && (
-                      <Check
-                        size={17}
-                        className="shrink-0 text-[#176B55]"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <CustomSelect
+              value={selection.doctorId}
+              onValueChange={handleDoctorChange}
+              placeholder="Select a doctor"
+              aria-label="Select a doctor"
+              containerClassName="mt-3"
+              className="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-800 outline-none transition focus:border-[#176B55] focus:ring-2 focus:ring-[#176B55]/10"
+            >
+              {doctors.map((doctor) => (
+                <option key={doctor.id} value={doctor.id}>
+                  {doctor.name}
+                </option>
+              ))}
+            </CustomSelect>
           ) : (
             <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
               No doctors are currently assigned to this service at this branch.
@@ -416,10 +413,11 @@ function ServiceScheduleCard({
             </label>
 
             {loadingSlots && (
-              <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Loader2 size={13} className="animate-spin" />
-                Loading
-              </span>
+              <LoadingSpinner
+                label="Loading available times..."
+                className="text-xs text-slate-500"
+                size={13}
+              />
             )}
           </div>
 
@@ -433,8 +431,7 @@ function ServiceScheduleCard({
             </p>
           ) : loadingSlots ? (
             <div className="mt-3 flex items-center justify-center rounded-xl border border-slate-100 py-8 text-sm text-slate-500">
-              <Loader2 size={17} className="mr-2 animate-spin" />
-              Finding available times...
+              <LoadingSpinner label="Finding available times..." size={17} />
             </div>
           ) : slotError ? (
             <p

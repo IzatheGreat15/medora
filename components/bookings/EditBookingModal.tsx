@@ -23,6 +23,8 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import LoadingSpinner from "../shared/LoadingSpinner";
+import CustomSelect from "../shared/CustomSelect";
 
 type Props = {
   booking: DashboardBooking | null;
@@ -525,8 +527,7 @@ export default function EditBookingModal({
     return (
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4">
         <div className="rounded-xl bg-white px-6 py-5 text-sm text-slate-600 shadow-xl">
-          <Loader2 className="mr-2 inline animate-spin" size={17} />
-          Loading booking details...
+          <LoadingSpinner label="Loading booking details..." size={17} />
         </div>
       </div>
     );
@@ -596,6 +597,7 @@ export default function EditBookingModal({
                     onChange={(event) => setFullName(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No name provided" : "Full name"}
                   />
                 </label>
 
@@ -611,6 +613,7 @@ export default function EditBookingModal({
                     onChange={(event) => setEmail(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No email provided" : "Email"}
                   />
                 </label>
 
@@ -626,6 +629,7 @@ export default function EditBookingModal({
                     onChange={(event) => setPhone(event.target.value)}
                     readOnly={isEditing}
                     className={isEditing ? readonlyClassName : inputClassName}
+                    placeholder={isEditing ? "No phone provided" : "Phone"}
                   />
                 </label>
               </div>
@@ -644,12 +648,10 @@ export default function EditBookingModal({
                     Branch
                   </span>
 
-                  <select
+                  <CustomSelect
                     required
                     value={branchId}
-                    onChange={(event) =>
-                      handleBranchChange(event.target.value)
-                    }
+                    onValueChange={handleBranchChange}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
                   >
                     <option value="">Select branch</option>
@@ -659,7 +661,7 @@ export default function EditBookingModal({
                         {branch.name}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </label>
 
                 {/* Shared appointment date */}
@@ -764,14 +766,11 @@ export default function EditBookingModal({
                               Service
                             </span>
 
-                            <select
+                            <CustomSelect
                               required
                               value={selection.serviceId}
-                              onChange={(event) =>
-                                handleServiceChange(
-                                  index,
-                                  event.target.value,
-                                )
+                              onValueChange={(value) =>
+                                handleServiceChange(index, value)
                               }
                               disabled={isEditing || !branchId}
                               className={`w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500`}
@@ -790,7 +789,7 @@ export default function EditBookingModal({
                                   {service.name}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </label>
 
                           {/* Doctor */}
@@ -799,14 +798,11 @@ export default function EditBookingModal({
                               Doctor
                             </span>
 
-                            <select
+                            <CustomSelect
                               required
                               value={selection.doctorId}
-                              onChange={(event) =>
-                                handleDoctorChange(
-                                  index,
-                                  event.target.value,
-                                )
+                              onValueChange={(value) =>
+                                handleDoctorChange(index, value)
                               }
                               disabled={!selection.serviceId}
                               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
@@ -818,7 +814,7 @@ export default function EditBookingModal({
                                   {doctor.name}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </label>
 
                           {/* Appointment time */}
@@ -1034,7 +1030,9 @@ export default function EditBookingModal({
                 className={`resize-y ${
                   isEditing ? readonlyClassName : inputClassName
                 }`}
-                placeholder="Additional notes..."
+                placeholder={
+                  isEditing ? "No notes provided" : "Additional notes..."
+                }
               />
             </section>
           </div>
@@ -1061,7 +1059,11 @@ export default function EditBookingModal({
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#173F35] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving && (
-                <Loader2 size={16} className="animate-spin" />
+                <LoadingSpinner
+                  label={booking ? "Saving booking changes" : "Creating booking"}
+                  showLabel={false}
+                  size={16}
+                />
               )}
 
               {saving

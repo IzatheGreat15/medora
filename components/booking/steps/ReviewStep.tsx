@@ -1,6 +1,7 @@
 
 import {
   CalendarDays,
+  Info,
   Mail,
   MapPin,
   Phone,
@@ -171,6 +172,15 @@ export default function ReviewStep({
             ₱{estimatedTotal.toLocaleString("en-PH")}
           </span>
         </div>
+      </div>
+
+      <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800">
+        <Info size={18} className="mt-0.5 shrink-0" />
+        <p>
+          <strong>Please note:</strong> The combined duration and total price
+          shown are estimates. The clinic will confirm the final duration and
+          price.
+        </p>
       </div>
     </section>
   );

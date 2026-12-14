@@ -9,7 +9,6 @@ import {
   CalendarClock,
   CalendarX,
   Check,
-  ChevronDown,
   Clock,
   ImagePlus,
   Mail,
@@ -19,6 +18,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import CustomSelect from "@/components/shared/CustomSelect";
 import { ClinicSubscription, getClinicSubscription } from "@/components/settings/actions";
 import {
   getClinicSettings,
@@ -421,11 +422,12 @@ export default function SettingsPage() {
         </div>
 
         {isLoadingSettings ? (
-          <div className="flex min-h-[350px] flex-col items-center justify-center gap-3">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#DDF3E7] border-t-[#176B55]" />
-            <p className="text-sm text-slate-500">
-              Loading clinic information...
-            </p>
+          <div className="flex min-h-[350px] items-center justify-center">
+            <LoadingSpinner
+              label="Loading clinic information..."
+              className="flex-col text-sm text-slate-500"
+              size={32}
+            />
           </div>
         ) : (
           <div className="space-y-8 p-5 sm:p-6">
@@ -839,16 +841,16 @@ export default function SettingsPage() {
                             Choose how far in advance to email the patient.
                           </p>
 
-                          <div className="relative mt-3 max-w-xs">
-                            <select
+                          <CustomSelect
                               id="reminderDays"
                               value={reminderDays}
-                              onChange={(event) => {
-                                setReminderDays(Number(event.target.value));
+                              onValueChange={(value) => {
+                                setReminderDays(Number(value));
                                 setMessage("");
                               }}
-                              className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-700 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
-                            >
+                              containerClassName="mt-3 max-w-xs"
+                              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-700 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
+                          >
                               {reminderOptions.map((option) => (
                                 <option
                                   key={option.value}
@@ -857,12 +859,7 @@ export default function SettingsPage() {
                                   {option.label}
                                 </option>
                               ))}
-                            </select>
-                            <ChevronDown
-                              size={16}
-                              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                            />
-                          </div>
+                          </CustomSelect>
                         </div>
                       </div>
                     </div>
@@ -886,10 +883,8 @@ export default function SettingsPage() {
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="space-y-5 p-5 sm:p-6">
           {isLoadingSubscription ? (
-            <div className="rounded-2xl border border-slate-200 p-5">
-              <p className="text-sm text-slate-500">
-                Loading subscription...
-              </p>
+            <div className="flex justify-center rounded-2xl border border-slate-200 p-5 text-sm text-slate-500">
+              <LoadingSpinner label="Loading subscription..." />
             </div>
           ) : subscriptionError ? (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
