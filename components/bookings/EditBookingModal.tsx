@@ -379,13 +379,6 @@ export default function EditBookingModal({
     );
   }
 
-  function handleDateChange(value: string) {
-    setDate(value);
-    setServices((current) =>
-      current.map((selection) => ({ ...selection, time: "" })),
-    );
-  }
-
   // Change branch.
   function handleBranchChange(value: string) {
     setBranchId(value);
@@ -401,19 +394,6 @@ export default function EditBookingModal({
         time: "",
       })),
     );
-    setSlotsByService({});
-  }
-
-  function handleDateChange(value: string) {
-    setDate(value);
-    setServices((current) =>
-      current.map((item) => ({
-        ...item,
-        doctorId: "",
-        time: "",
-      })),
-    );
-    setSlotsByService({});
   }
 
   // Get doctors available for a particular service.
