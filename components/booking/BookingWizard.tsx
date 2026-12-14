@@ -360,7 +360,14 @@ export default function BookingWizard({
                 {branch?.name}
               </p>
               <p className="mt-1 text-sm text-slate-600">
-                {booking.date}
+                {new Date(`${booking.date}T12:00:00`).toLocaleDateString(
+                  "en-PH",
+                  {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  },
+                )}
               </p>
             </div>
 
