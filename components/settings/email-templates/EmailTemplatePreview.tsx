@@ -147,6 +147,10 @@ export default function EmailTemplatePreview({
 
     // Sample appointment information
     appointment_date: "November 30, 2026",
+    clinic_edit_reason:
+      "The clinic adjusted the appointment to fit the specialist's schedule.",
+    clinic_reject_reason:
+      "The requested time is no longer available. Please choose another date.",
     branch_name: "Cebu City Branch",
     branch_address: "Cebu City, Philippines",
 

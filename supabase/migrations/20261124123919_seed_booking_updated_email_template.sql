@@ -100,6 +100,21 @@ VALUES (
                                 Please review your updated appointment details below.
                             </p>
 
+                            <!-- Clinic edit reason -->
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                                style="margin-bottom:20px; background-color:#F5F8F5; border:1px solid #E4EBE5; border-radius:10px;">
+                                <tr>
+                                    <td style="padding:18px 20px;">
+                                        <p style="margin:0 0 6px; font-size:13px; font-weight:bold; color:#34483A;">
+                                            Reason for this update
+                                        </p>
+                                        <p style="margin:0; font-size:13px; line-height:21px; color:#53645A;">
+                                            {{clinic_edit_reason}}
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+
                             <!-- Appointment details -->
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
                                 style="background-color:#F5F8F5; border:1px solid #E4EBE5; border-radius:10px;">

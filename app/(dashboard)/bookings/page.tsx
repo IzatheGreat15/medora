@@ -320,6 +320,7 @@ export default function BookingsPage() {
     async function updateStatus(
         booking: DashboardBooking,
         status: "Approved" | "Rejected",
+        clinicRejectReason = "",
     ) {
         if (isUpdatingStatus) return;
 
@@ -330,6 +331,7 @@ export default function BookingsPage() {
             await saveBookingStatus(
                 booking.id,
                 status === "Approved" ? "Approved" : "Rejected",
+                clinicRejectReason,
             );
 
             await loadBookings();
@@ -869,6 +871,7 @@ export default function BookingsPage() {
                     booking={bookingToEdit}
                     onClose={closeEditBooking}
                     onSaved={async () => {
+                        finishEditingBooking();
                         await loadBookings();
 
                         // After editing, refresh and reselect the updated booking.
@@ -883,8 +886,6 @@ export default function BookingsPage() {
                                 setSelectedBooking(updatedBooking);
                             }
                         }
-
-                        finishEditingBooking();
                     }}
                     onMessage={(message, type) => {
                         setActionMessage(message);
