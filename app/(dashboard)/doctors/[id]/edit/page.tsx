@@ -44,6 +44,13 @@ const inputClass =
 const labelClass = "mb-2 block text-sm font-medium text-slate-700";
 const cardClass =
   "rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6";
+
+function getLocalToday(): string {
+  const now = new Date();
+
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 function Field({
   label,
   children,
@@ -129,6 +136,9 @@ function EditDoctorForm() {
   const assignedBranchIds = useMemo(
     () => [...new Set(schedules.map((schedule) => schedule.branchId))],
     [schedules],
+  );
+  const currentUnavailableTimes = unavailableTimes.filter(
+    (time) => time.endDate >= getLocalToday(),
   );
   function updateField<K extends keyof DoctorForm>(
     key: K,
@@ -543,7 +553,10 @@ function EditDoctorForm() {
       </section>
 
       {/* Doctor Unavailable */}
-      <DoctorUnavailableTimes doctorId={doctorId} times={unavailableTimes} />
+      <DoctorUnavailableTimes
+        doctorId={doctorId}
+        times={currentUnavailableTimes}
+      />
 
       {/* Form actions  */}
       <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">

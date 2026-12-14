@@ -22,6 +22,12 @@ type DoctorUnavailableTimesProps = {
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-[#263B33] outline-none transition focus:border-[#82A995] focus:ring-4 focus:ring-[#DDF3E7] disabled:bg-slate-50";
 
+function getLocalToday(): string {
+  const now = new Date();
+
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 function createRows(times: DoctorUnavailableTimeData[]): UnavailableTimeRow[] {
   return times.map((time) => ({
     ...time,
@@ -48,8 +54,7 @@ export default function DoctorUnavailableTimes({
   }
 
   function addRow() {
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const today = getLocalToday();
     const rowKey = `new-${Date.now()}-${Math.random()}`;
 
     setRows((current) => [
