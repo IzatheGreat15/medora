@@ -28,6 +28,19 @@ export type DoctorBranchServiceOption = {
   durationMinutes: number | null;
 };
 
+export type DoctorUnavailableTimeOption = {
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+};
+
+export type DoctorWorkingHourOption = {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+};
+
 export type BookingDoctorOption = {
   id: string;
   name: string;
@@ -35,6 +48,8 @@ export type BookingDoctorOption = {
   branchIds: string[];
   serviceIds: string[];
   branchServices: DoctorBranchServiceOption[];
+  workingHoursByBranch: Record<string, DoctorWorkingHourOption[]>;
+  unavailableTimes: DoctorUnavailableTimeOption[];
   availability: string;
   initials: string;
 };
@@ -300,6 +315,7 @@ export async function getPublicBookingOptions(
     serviceResult,
     doctorResult,
     assignmentResult,
+    unavailableTimeResult,
   ] = await Promise.all([
     supabase
       .from("branches")
@@ -326,13 +342,20 @@ export async function getPublicBookingOptions(
       .from("doctor_branches")
       .select("id, doctor_id, branch_id")
       .eq("clinic_id", clinicId),
+
+    supabase
+      .from("doctor_unavailable_times")
+      .select("doctor_id, start_date, end_date, start_time, end_time")
+      .eq("clinic_id", clinicId)
+      .gte("end_date", manilaDateString()),
   ]);
 
   if (
     branchResult.error ||
     serviceResult.error ||
     doctorResult.error ||
-    assignmentResult.error
+    assignmentResult.error ||
+    unavailableTimeResult.error
   ) {
     console.error(
       "Failed to load booking options",
@@ -340,6 +363,7 @@ export async function getPublicBookingOptions(
       serviceResult.error?.message,
       doctorResult.error?.message,
       assignmentResult.error?.message,
+      unavailableTimeResult.error?.message,
     );
 
     fail("Unable to load the clinic's booking options.");
@@ -354,25 +378,41 @@ export async function getPublicBookingOptions(
     price_override: number | null;
     duration_override: number | null;
   }[] = [];
+  let workingHours: {
+    doctor_branch_id: string;
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+  }[] = [];
 
   if (assignmentIds.length) {
-    const { data, error } = await supabase
-      .from("doctor_branch_services")
-      .select(
-        "doctor_branch_id, service_id, price_override, duration_override",
-      )
-      .in("doctor_branch_id", assignmentIds);
+    const [
+      { data: services, error: servicesError },
+      { data: hours, error: hoursError },
+    ] = await Promise.all([
+      supabase
+        .from("doctor_branch_services")
+        .select(
+          "doctor_branch_id, service_id, price_override, duration_override",
+        )
+        .in("doctor_branch_id", assignmentIds),
+      supabase
+        .from("doctor_working_hours")
+        .select("doctor_branch_id, day_of_week, start_time, end_time")
+        .in("doctor_branch_id", assignmentIds),
+    ]);
 
-    if (error) {
-      console.error(
-        "Failed to load doctor services:",
-        error.message,
-      );
+    if (servicesError || hoursError) {
+      console.error("Failed to load doctor schedules:", {
+        services: servicesError?.message,
+        workingHours: hoursError?.message,
+      });
 
-      fail("Unable to load doctor service assignments.");
+      fail("Unable to load doctor schedules.");
     }
 
-    serviceAssignments = data ?? [];
+    serviceAssignments = services ?? [];
+    workingHours = hours ?? [];
   }
 
   const branches: BookingBranchOption[] = (
@@ -428,6 +468,19 @@ export async function getPublicBookingOptions(
           : [];
       });
 
+    const workingHoursByBranch = Object.fromEntries(
+      doctorAssignments.map((assignment) => [
+        assignment.branch_id,
+        workingHours
+          .filter((hour) => hour.doctor_branch_id === assignment.id)
+          .map((hour) => ({
+            dayOfWeek: Number(hour.day_of_week),
+            startTime: String(hour.start_time).slice(0, 5),
+            endTime: String(hour.end_time).slice(0, 5),
+          })),
+      ]),
+    );
+
     return {
       id: doctor.id,
       name: doctor.name,
@@ -443,6 +496,15 @@ export async function getPublicBookingOptions(
         ),
       ],
       branchServices,
+      workingHoursByBranch,
+      unavailableTimes: (unavailableTimeResult.data ?? [])
+        .filter((row) => row.doctor_id === doctor.id)
+        .map((row) => ({
+          startDate: row.start_date,
+          endDate: row.end_date,
+          startTime: String(row.start_time).slice(0, 5),
+          endTime: String(row.end_time).slice(0, 5),
+        })),
       availability: "Availability depends on the selected schedule.",
       initials: String(doctor.name)
         .split(/\s+/)
@@ -528,6 +590,9 @@ async function getAssignmentAndService(
     duration:
       assignmentOption.durationMinutes ?? service.durationMinutes,
     price: assignmentOption.price ?? service.price,
+    unavailableTimes: doctor.unavailableTimes.filter(
+      (range) => input.date >= range.startDate && input.date <= range.endDate,
+    ),
   };
 }
 
@@ -547,7 +612,7 @@ export async function getAvailableBookingSlots(
 
   const { weekday } = parseDate(input.date);
 
-  const { supabase, assignmentId, duration } =
+  const { supabase, assignmentId, duration, unavailableTimes } =
     await getAssignmentAndService(input);
 
   const { data: workingHours, error: hoursError } = await supabase
@@ -623,8 +688,13 @@ export async function getAvailableBookingSlots(
         (booking) =>
           slotStart < booking.end && booking.start < slotEnd,
       );
+      const overlapsUnavailableTime = unavailableTimes.some(
+        (range) =>
+          slotStart < timeToMinutes(range.endTime) &&
+          timeToMinutes(range.startTime) < slotEnd,
+      );
 
-      if (!overlaps) {
+      if (!overlaps && !overlapsUnavailableTime) {
         slots.add(minutesToLabel(slotStart));
       }
     }
@@ -774,6 +844,7 @@ export async function createPublicBooking(
       service,
       duration,
       price,
+      unavailableTimes,
     } = assignment;
 
     if (!duration || duration <= 0) {
@@ -781,6 +852,17 @@ export async function createPublicBooking(
     }
 
     const slotEnd = slotStart + duration;
+    const overlapsUnavailableTime = unavailableTimes.some(
+      (range) =>
+        slotStart < timeToMinutes(range.endTime) &&
+        timeToMinutes(range.startTime) < slotEnd,
+    );
+
+    if (overlapsUnavailableTime) {
+      fail(
+        `The selected time for ${service.name} is within the doctor's unavailable hours.`,
+      );
+    }
 
     // Verify the doctor's working hours.
     const { data: workingHours, error: hoursError } =

@@ -41,6 +41,11 @@ type ScheduleServicesStepProps = {
   getAvailableSlots: GetAvailableSlots;
 };
 
+function clockTimeToMinutes(time: string): number {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
 export default function ScheduleServicesStep({
   clinicId,
   branchId,
@@ -101,6 +106,10 @@ export default function ScheduleServicesStep({
     return blocked;
   };
 
+  const selectedWeekday = date
+    ? new Date(`${date}T00:00:00`).getDay()
+    : null;
+
   return (
     <section>
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -158,12 +167,58 @@ export default function ScheduleServicesStep({
             );
           }
 
-          const eligibleDoctors = doctors.filter((doctor) =>
+          const assignedDoctors = doctors.filter((doctor) =>
             doctor.branchServices?.some(
               (assignment) =>
                 assignment.branchId === branchId &&
                 assignment.serviceId === service.id,
             ),
+          );
+          const eligibleDoctors = assignedDoctors.filter(
+            (doctor) => {
+              if (!date || selectedWeekday === null) return true;
+
+              const doctorAssignment = doctor.branchServices.find(
+                (assignment) =>
+                  assignment.branchId === branchId &&
+                  assignment.serviceId === service.id,
+              );
+              const duration =
+                doctorAssignment?.durationMinutes ?? service.durationMinutes;
+              const unavailableTimes = doctor.unavailableTimes.filter(
+                (range) =>
+                  date >= range.startDate && date <= range.endDate,
+              );
+
+              return (doctor.workingHoursByBranch[branchId] ?? []).some(
+                (workingHours) => {
+                  if (workingHours.dayOfWeek !== selectedWeekday) {
+                    return false;
+                  }
+
+                  const start = clockTimeToMinutes(workingHours.startTime);
+                  const end = clockTimeToMinutes(workingHours.endTime);
+
+                  for (
+                    let slotStart = start;
+                    slotStart + duration <= end;
+                    slotStart += 15
+                  ) {
+                    const slotEnd = slotStart + duration;
+                    const isUnavailable = unavailableTimes.some(
+                      (unavailable) =>
+                        slotStart <
+                          clockTimeToMinutes(unavailable.endTime) &&
+                        clockTimeToMinutes(unavailable.startTime) < slotEnd,
+                    );
+
+                    if (!isUnavailable) return true;
+                  }
+
+                  return false;
+                },
+              );
+            },
           );
 
           return (
@@ -175,6 +230,7 @@ export default function ScheduleServicesStep({
               date={date}
               service={service}
               doctors={eligibleDoctors}
+              hasAssignedDoctors={assignedDoctors.length > 0}
               selection={selection}
               onScheduleChange={onScheduleChange}
               getAvailableSlots={getAvailableSlots}
@@ -211,6 +267,7 @@ type ServiceScheduleCardProps = {
   date: string;
   service: Service;
   doctors: BookingDoctorOption[];
+  hasAssignedDoctors: boolean;
   selection: BookingServiceSelection;
   onScheduleChange: (
     serviceId: string,
@@ -228,6 +285,7 @@ function ServiceScheduleCard({
   date,
   service,
   doctors,
+  hasAssignedDoctors,
   selection,
   onScheduleChange,
   getAvailableSlots,
@@ -400,7 +458,9 @@ function ServiceScheduleCard({
             </CustomSelect>
           ) : (
             <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
-              No doctors are currently assigned to this service at this branch.
+              {hasAssignedDoctors
+                ? "No doctors are available for this service on the selected date."
+                : "No doctors are currently assigned to this service at this branch."}
             </p>
           )}
         </div>

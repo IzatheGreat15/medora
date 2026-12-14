@@ -192,6 +192,7 @@ export default function BookingWizard({
       date,
       services: current.services.map((selection) => ({
         ...selection,
+        doctorId: "",
         time: "",
       })),
     }));
