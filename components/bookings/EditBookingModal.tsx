@@ -981,23 +981,21 @@ export default function EditBookingModal({
                               </p>
                             ) : (
                               <>
-                                <select
+                                <CustomSelect
                                   required
                                   value={
                                     availableSlots.includes(selection.time)
                                       ? selection.time
                                       : ""
                                   }
-                                  onChange={(event) =>
-                                    handleTimeChange(index, event.target.value)
+                                  onValueChange={(value) =>
+                                    handleTimeChange(index, value)
                                   }
                                   disabled={availableSlots.length === 0}
                                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55] disabled:bg-slate-50"
                                 >
                                   <option value="">
-                                    {availableSlots.length
-                                      ? "Select time"
-                                      : "No available times"}
+                                    {availableSlots.length ? "Select time" : "No available times"}
                                   </option>
 
                                   {availableSlots.map((slot) => (
@@ -1005,7 +1003,7 @@ export default function EditBookingModal({
                                       {slot}
                                     </option>
                                   ))}
-                                </select>
+                                </CustomSelect>
 
                                 {availableSlots.length === 0 && (
                                   <p className="mt-2 text-xs text-slate-500">
