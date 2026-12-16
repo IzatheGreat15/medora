@@ -15,9 +15,18 @@ test("S1.1.1:T9 [OK] - patient submits a multi-service booking and persists Pend
   await page.getByRole("button", { name: new RegExp(world.serviceName) }).click();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  // Step 3: ScheduleServicesStep (date + doctor card button + slot)
+  // Step 3: ScheduleServicesStep (date + doctor CustomSelect + slot)
   await page.getByLabel(/Appointment date/i).fill(world.availableDate);
-  await page.getByRole("button", { name: new RegExp(world.doctorName) }).click();
+  const doctorCombobox = page.getByRole("combobox", { name: "Select a doctor" });
+  await expect(doctorCombobox).toBeVisible();
+  if (!(await doctorCombobox.textContent())?.includes(world.doctorName)) {
+    await doctorCombobox.click();
+    await page
+      .getByRole("listbox", { name: "Select a doctor" })
+      .getByRole("option", { name: new RegExp(world.doctorName) })
+      .click();
+  }
+  await expect(doctorCombobox).toContainText(world.doctorName);
   await page.getByRole("button", { name: "9:00 AM" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
 
