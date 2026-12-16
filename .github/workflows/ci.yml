@@ -53,11 +53,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: latest
 
       - name: Start local Supabase
+        id: start-supabase
         run: supabase start -x studio,realtime,storage,imgproxy,edge-runtime,logflare,vector,supavisor
 
       - name: Export local Supabase env
@@ -85,5 +86,5 @@ jobs:
         run: pnpm exec playwright test --project=api --project=e2e
 
       - name: Stop local Supabase
-        if: always()
+        if: always() && steps.start-supabase.outcome != 'skipped'
         run: supabase stop
