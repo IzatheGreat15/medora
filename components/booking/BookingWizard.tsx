@@ -587,8 +587,16 @@ export default function BookingWizard({
 
       {showExistingBookingModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-gray-900">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="existing-booking-modal-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="existing-booking-modal-title"
+              className="text-lg font-semibold text-gray-900"
+            >
               Existing Appointment Found
             </h2>
 

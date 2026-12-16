@@ -14,7 +14,7 @@ export type DashboardAppointmentStatus =
 export type DashboardData = {
   today: string;
   stats: {
-    appointmentsToday: number;
+    appointmentsForMonth: number;
     awaitingApproval: number;
     doctors: number;
     completedThisMonth: number;
@@ -81,6 +81,12 @@ function getMonthStart(dateString: string) {
   return `${dateString.slice(0, 7)}-01`;
 }
 
+function getMonthEnd(dateString: string) {
+  const [year, month] = dateString.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${dateString.slice(0, 7)}-${String(lastDay).padStart(2, "0")}`;
+}
+
 function normalizeTime(time: string) {
   return time.slice(0, 5);
 }
@@ -110,6 +116,7 @@ export async function getDashboardData(
   const today = getManilaDate(now);
   const currentTime = getManilaTime(now);
   const monthStart = getMonthStart(today);
+  const monthEnd = getMonthEnd(today);
 
   const analyticsStart = new Date(
     new Date(`${today}T12:00:00+08:00`).getTime() -
@@ -119,6 +126,8 @@ export async function getDashboardData(
 
   const [
     todayBookingsResult,
+    monthAppointmentsResult,
+    pendingBookingsResult,
     monthCompletedResult,
     analyticsBookingsResult,
     doctorsResult,
@@ -144,6 +153,19 @@ export async function getDashboardData(
       )
       .eq("clinic_id", clinicId)
       .eq("appointment_date", today),
+
+    supabase
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("clinic_id", clinicId)
+      .gte("appointment_date", monthStart)
+      .lte("appointment_date", monthEnd),
+
+    supabase
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("clinic_id", clinicId)
+      .eq("status", "Pending"),
 
     supabase
       .from("bookings")
@@ -192,6 +214,20 @@ export async function getDashboardData(
     throw formatDatabaseError(
       todayBookingsResult.error.message,
       "today's bookings",
+    );
+  }
+
+  if (monthAppointmentsResult.error) {
+    throw formatDatabaseError(
+      monthAppointmentsResult.error.message,
+      "monthly appointments",
+    );
+  }
+
+  if (pendingBookingsResult.error) {
+    throw formatDatabaseError(
+      pendingBookingsResult.error.message,
+      "pending bookings",
     );
   }
 
@@ -339,10 +375,8 @@ export async function getDashboardData(
     today,
     stats: {
       // These counts represent parent bookings, not individual service rows.
-      appointmentsToday: bookings.length,
-      awaitingApproval: bookings.filter(
-        (booking) => booking.status === "Pending",
-      ).length,
+      appointmentsForMonth: monthAppointmentsResult.count ?? 0,
+      awaitingApproval: pendingBookingsResult.count ?? 0,
       doctors: doctors.length,
       completedThisMonth: monthCompletedResult.count ?? 0,
     },

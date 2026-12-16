@@ -1,0 +1,413 @@
+import assert from "node:assert/strict";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {
+  computeContractHash,
+  stampTestDesigns,
+  validateTestDesigns,
+} from "./check-test-designs.mjs";
+
+function createFixture(options = {}) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "medora-test-design-"));
+  const relativeStoryPath = path.join(
+    "1_demo",
+    "1.1_feature",
+    "1.1.1_story.md",
+  );
+  const storyPath = path.join(root, "docs", "specs", relativeStoryPath);
+  const designPath = path.join(root, "docs", "test_designs", relativeStoryPath);
+  const storyDirectory = path.dirname(storyPath);
+  const designDirectory = path.dirname(designPath);
+  mkdirSync(storyDirectory, { recursive: true });
+  mkdirSync(designDirectory, { recursive: true });
+
+  const linkPath = path
+    .relative(storyDirectory, designPath)
+    .replace(/\\/g, "/");
+  const sourceSpecPath = path
+    .relative(designDirectory, storyPath)
+    .replace(/\\/g, "/");
+  const behaviorRows = options.behaviors ?? ["B1"];
+  const coveredBehaviors = options.coveredBehaviors ?? ["B1"];
+  const pathsLine = options.paths
+    ? `\npaths: [${options.paths.map((p) => `"${p}"`).join(", ")}]`
+    : "";
+  const story = `---
+title: Demo story
+feature: demo
+story: S1.1.1
+status: as-is${pathsLine}
+---
+
+## 2. Requirements
+| ID | Requirement | Source |
+|----|-------------|--------|
+| R1 | Do the demo | source |
+
+## 3. Behavior
+| ID | Behavior | Maps to | Source |
+|----|----------|---------|--------|
+${behaviorRows.map((id) => `| ${id} | Demo behavior | R1 | source |`).join("\n")}
+
+## 4. Test plan
+Function tests cover the behavior.
+Detailed cases: [Test Design](${linkPath})
+`;
+  writeFileSync(storyPath, story);
+
+  const hash = options.staleHash
+    ? "0".repeat(64)
+    : computeContractHash(story);
+  const reviewStatus =
+    options.reviewStatus ?? (options.implemented ? "approved" : "draft");
+  const defaultCases = [
+    {
+      id: "T1",
+      layer: options.layer ?? "function",
+      polarity: options.polarity ?? "OK",
+      covers: coveredBehaviors.join(", "),
+      scenario: "Valid fixture invokes the behavior",
+      oracle: "Expected result is returned",
+      status: options.implemented ? "implemented" : "planned",
+    },
+  ];
+  const cases = (options.testCases ?? defaultCases)
+    .map(
+      (item) =>
+        `| ${item.id} | ${item.layer ?? "function"} | ${item.polarity ?? "OK"} | ${item.covers ?? "B1"} | ${item.scenario ?? "Valid fixture"} | ${item.oracle ?? "Expected outcome"} | ${item.status ?? "planned"} |`,
+    )
+    .join("\n");
+  const walkthroughSection = options.walkthroughs
+    ? `\n## Detailed case walkthroughs\n${options.walkthroughs}\n`
+    : "";
+  const testDesign = `---
+title: Demo story — Test Design
+feature: demo
+story: S1.1.1
+source_spec: ${sourceSpecPath}
+contract_hash: ${hash}
+review_status: ${reviewStatus}
+---
+
+## Scope and isolation
+Use an isolated fixture.
+
+## Test cases
+| T ID | Layer | Polarity | Covers | Scenario / Input | Expected Oracle | Status |
+|------|-------|----------|--------|------------------|-----------------|--------|
+${cases}
+${walkthroughSection}
+## Explicitly untested behaviors
+| Behavior | Reason | Human approver |
+|----------|--------|----------------|
+${(options.justified ?? []).map((item) => `| ${item.behavior} | ${item.reason} | ${item.approver} |`).join("\n") || "| None | — | — |"}
+`;
+  writeFileSync(designPath, testDesign);
+
+  if (options.testFiles) {
+    for (const file of options.testFiles) {
+      const fullPath = path.join(root, file.path);
+      mkdirSync(path.dirname(fullPath), { recursive: true });
+      writeFileSync(fullPath, file.content);
+    }
+  } else if (options.implemented) {
+    const dirMap = {
+      unit: "unit",
+      function: "functions",
+      frontend: "frontend",
+      integration: "integration",
+      api: "api",
+      e2e: "e2e",
+    };
+    const layer = options.layer ?? "function";
+    const ext = layer === "e2e" || layer === "api" ? "spec.ts" : "test.ts";
+    const testPath = path.join(
+      root,
+      "tests",
+      dirMap[layer],
+      "demo",
+      `demo.${ext}`,
+    );
+    mkdirSync(path.dirname(testPath), { recursive: true });
+    const content =
+      options.testContent ??
+      `it("S1.1.1:T1 [${options.polarity ?? "OK"}] demo test case", () => { expect(1).toBe(1); });`;
+    writeFileSync(testPath, content);
+  }
+
+  return { root, storyPath, designPath };
+}
+
+function withFixture(options, callback) {
+  const fixture = createFixture(options);
+  try {
+    callback(fixture);
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+}
+
+test("accepts a current linked design with complete behavior coverage", () => {
+  withFixture({}, ({ root }) => {
+    assert.deepEqual(validateTestDesigns(root), []);
+  });
+});
+
+test("reports a behavior without a test or explicit exclusion", () => {
+  withFixture({ behaviors: ["B1", "B2"] }, ({ root }) => {
+    const errors = validateTestDesigns(root);
+    assert.ok(errors.some((error) => error.includes("B2 has no test case")));
+  });
+});
+
+test("accepts a justified behavior exclusion", () => {
+  withFixture(
+    {
+      behaviors: ["B1", "B2"],
+      reviewStatus: "approved",
+      justified: [
+        { behavior: "B2", reason: "Manual-only audit", approver: "Human" },
+      ],
+    },
+    ({ root }) => {
+      assert.deepEqual(validateTestDesigns(root), []);
+    },
+  );
+});
+
+test("requires human approval for behavior exclusions", () => {
+  withFixture(
+    {
+      behaviors: ["B1", "B2"],
+      justified: [
+        { behavior: "B2", reason: "Manual-only audit", approver: "Human" },
+      ],
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) =>
+          error.includes("behavior exclusions require an approved Test Design"),
+        ),
+      );
+    },
+  );
+});
+
+test("reports stale contract fingerprints", () => {
+  withFixture({ staleHash: true }, ({ root }) => {
+    const errors = validateTestDesigns(root);
+    assert.ok(
+      errors.some((error) => error.includes("contract hash is stale")),
+    );
+  });
+});
+
+test("requires implementation markers for cases marked implemented", () => {
+  withFixture({ implemented: true }, ({ root }) => {
+    assert.deepEqual(validateTestDesigns(root), []);
+  });
+});
+
+test("stamping a changed approved contract resets review to draft", () => {
+  withFixture(
+    { reviewStatus: "approved" },
+    ({ root, storyPath, designPath }) => {
+      const story = readFileSync(storyPath, "utf8").replace(
+        "Function tests cover the behavior.",
+        "Function and frontend tests cover the behavior.",
+      );
+      writeFileSync(storyPath, story);
+
+      const result = stampTestDesigns(root);
+      assert.deepEqual(result, { errors: [], updated: 1 });
+      assert.match(readFileSync(designPath, "utf8"), /review_status: draft/);
+      assert.deepEqual(validateTestDesigns(root), []);
+    },
+  );
+});
+
+test("rejects comment-only marker masquerading as implemented", () => {
+  withFixture(
+    {
+      implemented: true,
+      testContent: `// S1.1.1:T1 [OK] only in a comment\nit("unrelated", () => { expect(true).toBe(true); });`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) =>
+          error.includes("no active test block claiming S1.1.1:T1"),
+        ),
+      );
+    },
+  );
+});
+
+test("rejects empty test callback body", () => {
+  withFixture(
+    {
+      implemented: true,
+      testContent: `it("S1.1.1:T1 [OK] empty body", () => {});`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(errors.some((error) => error.includes("empty body")));
+    },
+  );
+});
+
+test("rejects it.skip for an implemented case while allowing runtime test.skip guard", () => {
+  withFixture(
+    {
+      implemented: true,
+      testContent: `it.skip("S1.1.1:T1 [OK] skipped registration", () => { expect(1).toBe(1); });`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) =>
+          error.includes("no active test block claiming S1.1.1:T1"),
+        ),
+      );
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      testContent: `test("S1.1.1:T1 [OK] runtime skip guard", async ({ page }) => {
+        test.skip(!process.env.E2E_TEST_DATABASE, "needs DB");
+        await page.goto("/demo");
+        await expect(page).toHaveURL(/demo/);
+      });`,
+    },
+    ({ root }) => {
+      assert.deepEqual(validateTestDesigns(root), []);
+    },
+  );
+});
+
+test("rejects implemented case on a draft Test Design", () => {
+  withFixture(
+    {
+      implemented: true,
+      reviewStatus: "draft",
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes('review_status is "draft"')),
+      );
+    },
+  );
+});
+
+test("rejects multiple S#:T# markers in one title and polarity mismatches", () => {
+  withFixture(
+    {
+      reviewStatus: "approved",
+      testCases: [
+        { id: "T1", layer: "function", polarity: "OK", covers: "B1", status: "implemented" },
+        { id: "T2", layer: "function", polarity: "NG", covers: "B1", status: "implemented" },
+      ],
+      testFiles: [
+        {
+          path: "tests/functions/demo/demo.test.ts",
+          content: `it("S1.1.1:T1 S1.1.1:T2 [OK] bundled markers", () => { expect(1).toBe(1); });`,
+        },
+      ],
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("claims 2 markers")),
+      );
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      polarity: "NG",
+      testContent: `it("S1.1.1:T1 [OK] wrong polarity tag", () => { expect(1).toBe(1); });`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("must include [NG]")),
+      );
+    },
+  );
+});
+
+test("rejects E2E tests with multiple page.goto calls or page.goto inside a loop", () => {
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      polarity: "OK",
+      testContent: `test("S1.1.1:T1 [OK] two navigations", async ({ page }) => {
+        await page.goto("/a");
+        await page.goto("/b");
+        await expect(page).toHaveURL(/b/);
+      });`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("2 page.goto calls")),
+      );
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      polarity: "NG",
+      testContent: `test("S1.1.1:T1 [NG] loop navigation", async ({ page }) => {
+        for (const id of ["a", "b"]) {
+          await page.goto("/items/" + id);
+          await expect(page).toHaveURL(/items/);
+        }
+      });`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("page.goto inside a loop")),
+      );
+    },
+  );
+});
+
+test("supports retired tombstone rows without requiring markers or giving coverage", () => {
+  withFixture(
+    {
+      reviewStatus: "approved",
+      testCases: [
+        { id: "T1", layer: "e2e", polarity: "—", covers: "—", scenario: "Retired legacy bundled test", oracle: "Superseded by T2", status: "retired" },
+        { id: "T2", layer: "function", polarity: "OK", covers: "B1", scenario: "Atomic OK case", oracle: "Returns expected value", status: "implemented" },
+      ],
+      testFiles: [
+        {
+          path: "tests/functions/demo/demo.test.ts",
+          content: `it.each(["a", "b"])("S1.1.1:T2 [OK] parameterized %s", (val) => { expect(val).toBeTruthy(); });`,
+        },
+      ],
+    },
+    ({ root }) => {
+      assert.deepEqual(validateTestDesigns(root), []);
+    },
+  );
+});

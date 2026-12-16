@@ -16,7 +16,7 @@ export const helpArticles: HelpArticleData[] = [
             {
                 title: "Review your clinic overview",
                 description:
-                    "At the top of your dashboard, you'll find summary cards showing today's appointments, bookings awaiting approval, the number of doctors, and appointments completed this month. Use these figures to quickly assess your clinic's activity.",
+                    "At the top of your dashboard, you'll find summary cards showing appointments for the month, all bookings awaiting approval, the number of doctors, and appointments completed this month. Use these figures to quickly assess your clinic's activity.",
                 image: "/images/help/dashboard/clinic-overview.webp",
                 imageAlt:
                     "Clinic overview with appointment, approval, doctor, and monthly completion summary cards",
@@ -48,7 +48,7 @@ export const helpArticles: HelpArticleData[] = [
             {
                 title: "Understand the analytics charts",
                 description:
-                    "Appointment Trends compares bookings and completed appointments over time. Booking Status shows the distribution of appointments by status. Popular Services highlights services with the most appointments, while Branch Performance compares appointment volumes across your clinic branches.",
+                    "Appointment Trends compares bookings and completed appointments over time. Booking Status shows the distribution of appointments by status, distinguishing Rejected (by the clinic) and Cancelled (by the patient). Popular Services (Top 5) highlights the top 5 services with the most appointments, while Branch Performance compares appointment volumes across your clinic branches.",
             },
         ],
         relatedGuides: [

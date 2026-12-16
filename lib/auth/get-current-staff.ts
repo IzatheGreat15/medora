@@ -4,10 +4,11 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { DashboardStaff } from "@/components/dashboard/DashboardLayoutClient";
+import type { User } from "@supabase/supabase-js";
+import type { CurrentStaff } from "@/lib/auth/types";
 import { cache } from "react";
 
-export const getCurrentStaff = cache(async (): Promise<{ user: any; staff: DashboardStaff }> => {
+export const getCurrentStaff = cache(async (): Promise<{ user: User; staff: CurrentStaff }> => {
   const supabase = await createSupabaseServerClient();
 
   const {
@@ -75,15 +76,30 @@ export const getCurrentStaff = cache(async (): Promise<{ user: any; staff: Dashb
     clinic = data;
   }
 
+  if (validPlatformAdmin) {
+    return {
+      user,
+      staff: {
+        id: staff.id,
+        first_name: staff.first_name,
+        last_name: staff.last_name,
+        role: "platform_admin",
+        clinic_role: null,
+        clinic_id: null,
+        clinic_name: "",
+      },
+    };
+  }
+
   // Attach the clinic information to the staff object.
-  const clinicStaff: DashboardStaff = {
+  const clinicStaff: CurrentStaff = {
     id: staff.id,
     first_name: staff.first_name,
     last_name: staff.last_name,
     role: "clinic_user",
     clinic_role: staff.clinic_role as "owner" | "manager" | "staff",
     clinic_id: staff.clinic_id,
-    clinic_name: clinic?.name ?? '',
+    clinic_name: clinic?.name ?? "",
   };
 
   return {
