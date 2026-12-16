@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdmin: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
+vi.mock("@/lib/email/render-email-template", () => ({
+  getEmailTemplate: vi.fn(),
+}));
 
 import {
   createPublicBooking,
@@ -12,6 +15,7 @@ import {
 } from "@/app/book-an-appointment/actions";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
+import { getEmailTemplate } from "@/lib/email/render-email-template";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
 
 const clinicId = "123e4567-e89b-12d3-a456-426614174000";
@@ -149,6 +153,14 @@ function validBooking(overrides: Partial<CreateBookingInput> = {}): CreateBookin
 describe("public booking server actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getEmailTemplate)
+      .mockReset()
+      .mockResolvedValue({ id: "tpl-booking-received" } as never);
+    vi.mocked(sendEmail).mockReset().mockResolvedValue({
+      success: true,
+      emailId: "email-1",
+      status: "sent",
+    });
     vi.useFakeTimers();
     // 2026-02-02 11:30 Asia/Manila (UTC+8)
     vi.setSystemTime(new Date("2026-02-02T03:30:00.000Z"));
@@ -758,16 +770,53 @@ describe("public booking server actions", () => {
     });
   });
 
-  it("S1.1.5:T1 [OK] inserts a Pending booking without sending any email", async () => {
-    const { tables, calls } = installInMemorySupabase(baseTables());
+  it("S1.1.5:T1 [OK] inserts a Pending booking and sends the booking_received email", async () => {
+    const { tables } = installInMemorySupabase(baseTables());
 
     const result = await createPublicBooking(validBooking());
 
     expect(result.success).toBe(true);
     expect(tables.bookings[0].status).toBe("Pending");
     expect(tables.booking_services).toHaveLength(1);
+    expect(getEmailTemplate).toHaveBeenCalledWith("booking_received", clinicId);
+    expect(sendEmail).toHaveBeenCalledWith({
+      templateId: "tpl-booking-received",
+      clinicId,
+      to: "alex.patient@example.com",
+      recipientName: "Alex Patient",
+      resolverIds: { id_booking: result.bookingId },
+    });
+  });
+
+  it("S1.1.5:T6 [OK] persists a Pending booking without calling sendEmail when booking_received template is missing", async () => {
+    vi.mocked(getEmailTemplate).mockResolvedValueOnce(null);
+    const { tables } = installInMemorySupabase(baseTables());
+
+    const result = await createPublicBooking(validBooking());
+
+    expect(result).toMatchObject({ success: true });
+    expect(tables.bookings[0].status).toBe("Pending");
+    expect(getEmailTemplate).toHaveBeenCalledWith("booking_received", clinicId);
     expect(sendEmail).not.toHaveBeenCalled();
-    expect(calls.map((c) => c.table)).not.toContain("emails");
+  });
+
+  it("S1.1.5:T7 [NG] logs email failure without failing a persisted Pending booking", async () => {
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error("smtp unavailable"));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { tables } = installInMemorySupabase(baseTables());
+
+    try {
+      const result = await createPublicBooking(validBooking());
+
+      expect(result).toMatchObject({ success: true });
+      expect(tables.bookings[0].status).toBe("Pending");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Failed to send booking received email:",
+        expect.any(Error),
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("S1.1.4:T7 [NG] rejects an insert error on bookings without returning a reference", async () => {
@@ -778,5 +827,6 @@ describe("public booking server actions", () => {
     await expect(createPublicBooking(validBooking())).rejects.toThrow(
       "Unable to submit",
     );
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });

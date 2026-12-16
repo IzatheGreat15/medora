@@ -3,6 +3,8 @@
 
 import "server-only";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { sendEmail } from "@/lib/email";
+import { getEmailTemplate } from "@/lib/email/render-email-template";
 
 export type BookingBranchOption = {
   id: string;
@@ -1146,6 +1148,27 @@ export async function createPublicBooking(
     }
 
     fail("Unable to save all selected services. Please try again.");
+  }
+
+  try {
+    const emailTemplate = await getEmailTemplate(
+      "booking_received",
+      input.clinicId,
+    );
+
+    if (emailTemplate) {
+      await sendEmail({
+        templateId: emailTemplate.id,
+        clinicId: input.clinicId,
+        to: email,
+        recipientName: fullName,
+        resolverIds: {
+          id_booking: bookingId,
+        },
+      });
+    }
+  } catch (emailError) {
+    console.error("Failed to send booking received email:", emailError);
   }
 
   return {

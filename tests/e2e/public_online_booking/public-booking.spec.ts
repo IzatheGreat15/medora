@@ -42,6 +42,9 @@ test("S1.1.1:T9 [OK] - patient submits a multi-service booking and persists Pend
   await expect(
     page.getByRole("heading", { name: "Booking request received" }),
   ).toBeVisible();
+  await expect(
+    page.getByText(/Please check your email for more details/i),
+  ).toBeVisible();
   await expect(page.getByText("Pending approval", { exact: true })).toBeVisible();
 
   const refText = await page.getByText(/^Reference:\s+/).textContent();
@@ -66,6 +69,20 @@ test("S1.1.1:T9 [OK] - patient submits a multi-service booking and persists Pend
         appointment_time: "09:00:00",
       },
     ],
+  });
+
+  const { data: queuedEmail } = await db
+    .from("emails")
+    .select("email_type, recipient_email, subject, status")
+    .eq("clinic_id", world.clinicId)
+    .eq("recipient_email", "alex.e2e@example.invalid")
+    .eq("email_type", "booking_received")
+    .single();
+
+  expect(queuedEmail).toMatchObject({
+    email_type: "booking_received",
+    recipient_email: "alex.e2e@example.invalid",
+    status: "sent",
   });
 });
 
