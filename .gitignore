@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/test-evidence-pilot/
 
 # next.js
 /.next/

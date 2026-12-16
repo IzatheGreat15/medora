@@ -1,0 +1,107 @@
+# Testing strategy
+
+> **Layer:** Statute (prefix `T`). Governed by [GOVERNANCE.md](./GOVERNANCE.md); indexed in [INDEX.md](./INDEX.md). Canonical owner of test types, directories, isolation, and commands (`G14`).
+>
+> **Status:** Vitest and Playwright are configured across six canonical test layers. Unit/function/frontend tests run with `pnpm test` (`test:unit`, `test:frontend`); local-Supabase integration tests run with `pnpm test:integration`; Playwright API/E2E projects run with `pnpm test:api` and `pnpm test:e2e`. Static AST Test Design consistency runs with `pnpm test:design`.
+
+This statute defines test execution, layer allocation, atomic polarity, and isolation. Test-case design, `T` IDs, behavior coverage, and freshness are defined by [spec_format.md](./spec_format.md).
+
+## Test types and applicability
+
+| Layer | Tool & Runtime | Tests | Directory |
+|---|---|---|---|
+| `unit` | Vitest (`node`) | Pure domain logic, validators, slot/date math, template rendering, and formatters; zero I/O | `tests/unit/<feature>/` |
+| `function` | Vitest (`node`) | Server Actions and `lib/**` behavior using predicate-enforcing relational doubles (never FIFO shift mocks or `as never` on valid action inputs) | `tests/functions/<feature>/` |
+| `frontend` | Vitest (`jsdom`) + React Testing Library + `userEvent` | Client-component interactions, semantic roles/labels, validation UI, conditional states, modals/drawers, and callbacks; actions mocked (no `.closest()`/Tailwind class assertions or `noValidate` hacks) | `tests/frontend/<feature>/` |
+| `integration` | Vitest (`node`) + local Supabase Postgres + `EMAIL_TRANSPORT=sink` | Server Actions and `lib/db/` persistence against real Postgres schema, constraints, SQL filters, and `clinic_id` tenant scoping; cookie/session redirects belong in `api`/`e2e` | `tests/integration/<feature>/` |
+| `api` | Playwright `APIRequestContext` | HTTP contract, status, auth/cookies, and response behavior of `app/api/**/route.ts` handlers | `tests/api/<feature>/` |
+| `e2e` | Playwright browser + isolated DB + `EMAIL_TRANSPORT=sink` | Thin layer of critical, atomic cross-layer user journeys through the running Next.js application | `tests/e2e/<feature>/` |
+
+Do not force every layer onto each story:
+
+- Pure business logic and normalization belong in `unit` (`node`, table-driven `it.each` matrices).
+- Server Actions are tested in `function` (fast relational doubles) and/or `integration` (real local Postgres CRUD/constraints); use `api` only when an `app/api/**/route.ts` handler is in scope.
+- Use `frontend` for client components. Async Server Components, RSC `<Suspense>` hydration, cookie/session redirects, and full-page journeys belong in `e2e`.
+- Keep E2E selective (`T6`). Prefer `unit`/`function`/`frontend` coverage for detailed branches and boundary matrices, and use `e2e` for critical cross-layer journeys.
+- A Test Design must state why each layer applies or does not apply to the story. Its detailed cases are approved separately from the story spec's high-level test approach.
+
+## Layer-allocation rubric (FE elements, business logic, CRUD)
+
+| Concern | `unit` / `function` | `frontend` | `integration` / `api` | `e2e` |
+|---|---|---|---|---|
+| **FE Elements** | Never (no DOM). | **Primary owner:** accessible roles/labels (`getByRole`/`getByLabelText`), disabled/loading/submitting states, dependent select resets, modals/drawers, empty/no-match/error alerts, client input gates. | Never (no DOM). | **Journey smoke only:** RSC `<Suspense>` hydration, real route transitions/redirects, focus/navigation blockers. Never test field-by-field disabled permutations here. |
+| **Business Logic** | **Primary owner:** slot overlap math, `Asia/Manila` date boundaries, price/duration overrides, status mapping, normalization/length bounds, template variable escaping (`it.each` matrices of uniform polarity). | UI-derived display logic only (wizard step gating, summary/total formatting from props). | Stateful domain invariants against real DB (status transitions, plan limits, owner/self-protection, email queue claim/retry). | Cross-actor or runtime-coupled invariants only (e.g., two-browser competing-slot conflict, expired-trial redirect). |
+| **CRUD Testing** | Pure payload parsers/normalizers (`unit`) + action guard & relational-double checks (`function`). | Pending/optimistic UI states, refresh callbacks, success/error feedback on mocked CRUD resolve/reject. | **Primary CRUD workhorse (OK + NG):** Create/Read/Filter/Update/Delete/Soft-Deactivate against real Postgres; verify rows, audit columns, constraints, `NG-Auth`, and `NG-Tenant`. | **1 canonical `OK` journey** per CRUD entity/critical flow verifying UI → server → persisted DB state survives reload/query, plus **1–2 critical `NG` cross-layer guardrails** (`T6`, `T8`). |
+
+## E2E journey design
+
+- **T1** Design every E2E case around **one coherent user journey and one terminal observable outcome**, never combining independent scenarios or chaining unrelated `NG → OK` recovery steps inside a single test. Start at a real user-reachable entry point, exercise the running application through browser interactions, and verify the resulting user-visible behavior. A recovery sequence (`[OK-RECOVERY]`) is permitted only when recovery itself is an explicitly specced standalone `B#` behavior.
+- **T2** Select distinct journeys according to the story's behavior and risk, rather than requiring every variant for every feature. Examples include a successful booking, no available times, an invalid clinic link, and a slot taken after selection. Keep independent outcomes in separate `test()` blocks. Cover exhaustive validation boundaries, malformed payload permutations, and states unreachable through the UI at `unit`, `function`, `frontend`, or `api` layers instead of forcing them into E2E.
+- **T3** Make each journey repeatable and isolated: describe its synthetic data, prerequisites, setup, observable assertions, and cleanup in the Test Design. Use a dedicated test database or isolated fixtures as specified in `T9`, and isolate email with `EMAIL_TRANSPORT=sink`. For a competing-booking scenario, arrange for a separate actor to complete the competing booking after the user selects the slot and before submission; wait for its completion explicitly and assert the resulting user-visible outcome. Do not rely on arbitrary sleeps or uncontrolled races. Never invent recovery behavior that the approved story contract does not establish.
+- **T4** — *retired, superseded by `T7`.*
+- **T5 — Atomic Polarity.** Enforce `1 test()/it() == 1 Case ID == 1 Polarity` (`[OK]`, `[NG]`, or `[OK-RECOVERY]`) across all layers. Parameterized `it.each` / `test.each` tables must have uniform polarity per table (never mix `OK` and `NG` rows in one `it.each` or branch with `if/else` inside a loop). In `tests/e2e/**`, each `test()` block must execute at most one `page.goto(...)` and never loop `page.goto(...)` across multiple fixtures unless explicitly tagged `[OK-RECOVERY]`.
+- **T6 — Feature-Scoped E2E Budget & NG Admission Gate.** Budget E2E cases **per Feature** (not per Story): target ~1 canonical `[OK]` user journey plus 1–2 high-risk cross-layer `[NG]` guardrails (e.g., auth/role redirect, invalid/ineligible public link, concurrent slot conflict). Reject field-level validation permutations at Gate 2 for E2E and allocate them to `unit`, `function`, or `frontend`.
+- **T7 — Single-Owner E2E Traceability.** Every E2E `test()` block carries **exactly one** owner `<story-id>:<T-id>` marker plus its polarity tag (`[OK]` / `[NG]` / `[OK-RECOVERY]`) in its test title (e.g., `S1.1.1:T9 [OK] — patient submits a multi-service booking`). When a single E2E journey traverses multiple stories, assign one owner story/case ID; sibling story Test Designs reference that owner case in their `Scope and isolation` section rather than stuffing multiple `S#:T#` markers into one test title.
+- **T8 — CRUD Persistence & Mandatory `NG-Auth` / `NG-Tenant` Guardrails.** Every mutating `E2E [OK]` CRUD test must verify persisted state (via page reload, subsequent UI read, or isolated DB query) rather than asserting toasts alone. Because `createSupabaseAdmin()` (`lib/supabase/admin.ts`) and `lib/db/audited-mutations.ts` bypass Postgres RLS via the service-role key, every authenticated Server Action and Route Handler MUST have explicit `[NG]` tests covering unauthorized/wrong-role access (`NG-Auth`) and cross-`clinic_id` access (`NG-Tenant`) asserting denial and unchanged DB state.
+- **T9 — Parallel-Safe Ephemeral Fixtures & Zero-Leak Env Isolation.** Never share one mutating clinic across parallel Playwright workers (`fullyParallel: true`). Provision per-test synthetic fixtures via Playwright `test.extend` with guaranteed `try/finally` cleanup deleting `emails → bookings → clinics → auth.users` even on failure. In `playwright.config.ts`, verify `NEXT_PUBLIC_SUPABASE_ANON_KEY` aligns with `E2E_SUPABASE_URL` when `E2E_TEST_DATABASE=1`, and enforce `EMAIL_TRANSPORT=sink` while stripping `GMAIL_REFRESH_TOKEN` unless live Gmail is explicitly opted in.
+
+Screenshot and report collection remains a pilot (`playwright.evidence.config.ts`), not a general requirement.
+
+## Commands
+
+| Command | Scope |
+|---|---|
+| `pnpm test` | Vitest `unit` + `function` + `frontend` tests |
+| `pnpm test:unit` | Vitest `unit` + `function` tests (`node` runtime) |
+| `pnpm test:frontend` | Vitest `frontend` tests (`jsdom` + RTL) |
+| `pnpm test:integration` | Vitest `integration` tests against local Supabase Postgres |
+| `pnpm test:api` | Playwright API project (`tests/api/`) |
+| `pnpm test:e2e` | Playwright E2E project (`tests/e2e/`) |
+| `pnpm test:design` | Static AST Test Design checker (links, 7-column schema, polarity, single-owner E2E, non-empty test bodies, `paths` existence, freshness; Forward Gate 3 compatible) |
+| `pnpm test:design:stamp` | Refreshes contract fingerprints; changed approved designs return to draft |
+| `pnpm lint` | ESLint |
+| `pnpm build` | Next.js production build |
+
+Static design validation (`pnpm test:design`) is intentionally decoupled from runtime test execution (`pnpm test`, `pnpm test:integration`, `pnpm test:e2e`) so Forward-loop Gate 3 red tests remain valid before implementation. CI runs the fast `check` job (`test:design`, `lint`, `test`, `build`) on every PR/push, and an optional `db-integration-e2e` job (local Supabase + `EMAIL_TRANSPORT=sink`) on manual dispatch or when `vars.ENABLE_SUPABASE_CI == '1'`; when `E2E_TEST_DATABASE=1` is enabled, E2E runs must execute a non-zero test count rather than silently passing via `test.skip`.
+
+## Isolation
+
+- **Unit (`node`):** pure logic only; zero database, network, or filesystem calls.
+- **Function (`node`):** never connect to a real Supabase project. Use a predicate-enforcing relational double (`tests/helpers/supabase-double.ts`) and typed action inputs (no `as never` casts on valid payloads).
+- **Frontend (`jsdom`):** mock Server Actions and network boundaries; interact via `userEvent` and semantic RTL queries.
+- **Email and other external effects:** set `EMAIL_TRANSPORT=sink` (or replace senders/providers with test doubles); assert calls/payloads without sending real messages.
+- **Integration / API / E2E:** use local Supabase (`supabase start`) or a dedicated test Supabase project with ephemeral per-test fixtures (`T9`) and `EMAIL_TRANSPORT=sink`. Never use production credentials or data.
+- For any story, record required fixtures and external-service doubles in the linked Test Design.
+
+## Writing and reviewing tests
+
+1. Architect defines observable behavior and a high-level test approach in the story spec.
+2. Test Author creates detailed test cases in the linked companion, maps each `T` to `B` IDs, and leaves `review_status: draft`.
+3. Human approves the Test Design before test implementation. Test Author then writes tests under the corresponding type/feature directory and includes exactly one `<story-id>:<T-id>` marker plus `[OK]`/`[NG]`/`[OK-RECOVERY]` polarity tag in each test title.
+4. The Test Author marks a case `implemented` only after `review_status` is `approved` and that marker exists in its correct test directory. `pnpm test:design` verifies this structural link via TypeScript AST and detects stale contract fingerprints.
+5. The Verifier runs the applicable focused tests and regression scope, checks the approved design-to-test mapping, and reports exact commands and outcomes.
+
+The checker verifies links, IDs, declared coverage, and freshness; it cannot judge whether an assertion meaningfully proves behavior. That remains a human-review and Verifier responsibility.
+
+## Environment decision still open
+
+Before requiring API/E2E in CI, decide how to provide an isolated Supabase test environment, how email is captured or disabled, and whether E2E is required or informational. Until then, report API/E2E as not run when their prerequisites are unavailable; do not silently substitute production services.
+
+## Amendment record — 2026-12-15 (6-layer architecture & atomic polarity)
+
+- **Rules affected:** Amended `T1`, retired `T4` (superseded by `T7`), added `T5–T9`; coordinated with `S2–S3` in [spec_format.md](./spec_format.md), `G1/G4/G8/G11` in [GOVERNANCE.md](./GOVERNANCE.md), `O11` in [orchestration.md](./orchestration.md), `AGENTS.md`, `.github/copilot-instructions.md`, `.github/agents/*.agent.md`, and `.github/workflows/ci.yml` under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
+- **Reason:** Eliminate OK/NG bundling in E2E and lower-layer tests, introduce pure `unit` and local-Supabase `integration` tiers, establish feature-scoped E2E budgets and single-owner E2E traceability, enforce `NG-Auth`/`NG-Tenant` guardrails for `createSupabaseAdmin()`, and isolate email via `EMAIL_TRANSPORT=sink`.
+- **Impact:** Companion tables adopt the 7-column schema with explicit `Layer` and `Polarity`; `scripts/check-test-designs.mjs` enforces AST marker/polarity/single-`page.goto` rules while remaining Forward Gate 3 compatible; CI gains an opt-in `db-integration-e2e` job.
+
+## Amendment record — 2026-12-04 (E2E journeys)
+
+- **Rules affected:** New [T1–T4](#e2e-journey-design), under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
+- **Reason:** Make E2E cases meaningful user journeys with separate outcomes, appropriate layer selection, reliable competing-booking setup, and story-level traceability.
+- **Impact:** The Test Author, Verifier, Architect, spec format, and forward/retrofit Gate 2 guidance reference these rules. Existing designs and tests are not automatically changed; evidence screenshots and reports remain a pilot. No commands, test types, approval gates, or story contracts change.
+- **Consistency check:** PASS: relative links and heading fragments in the amended files resolve; rule IDs `T1`–`T4` are defined once and referenced by the affected guidance. Canonical statuses, test types, and approval gates are unchanged; Architect, Test Author, Verifier, and both workflow gates reference the new rules. `pnpm test:design` passed. The first custom reference check failed because its shell input did not preserve the en dash; the corrected check passed.
+
+## Amendment record — 2026-11-30
+
+- **Rules affected:** `G7`, `G13`, and `G14`.
+- **Reason:** Clarify that test types and execution live here while detailed, Test Author-owned test cases live in the linked companion.
+- **Impact:** `spec_format.md`, both workflow guides, the Test Author and Verifier agents, `package.json`, and CI are updated in the same change.

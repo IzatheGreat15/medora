@@ -21,17 +21,25 @@ type PopularServicesChartProps = {
 export default function PopularServicesChart({
   data,
 }: PopularServicesChartProps) {
+  const topServices = [...data]
+    .sort(
+      (a, b) =>
+        b.appointments - a.appointments ||
+        a.service.localeCompare(b.service),
+    )
+    .slice(0, 5);
+
   return (
     <ChartCard
-      title="Popular services"
+      title="Popular Services (Top 5)"
       description="Most frequently booked clinic services."
       className="col-span-1"
     >
-      {data.length > 0 ? (
+      {topServices.length > 0 ? (
         <div className="h-[280px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
-              data={data}
+              data={topServices}
               layout="vertical"
               margin={{ top: 0, right: 15, left: 5, bottom: 0 }}
             >

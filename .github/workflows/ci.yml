@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12.4.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test design consistency
+        run: pnpm test:design
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit, function, and frontend tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  db-integration-e2e:
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SUPABASE_CI == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12.4.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase
+        run: supabase start -x studio,realtime,storage,imgproxy,edge-runtime,logflare,vector,supavisor
+
+      - name: Export local Supabase env
+        run: |
+          supabase status -o env | grep -E '^[A-Z0-9_]+=' > /tmp/supabase.env
+          set -a
+          . /tmp/supabase.env
+          set +a
+          echo "E2E_TEST_DATABASE=1" >> "$GITHUB_ENV"
+          echo "EMAIL_TRANSPORT=sink" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
+          echo "E2E_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "E2E_SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+          echo "E2E_SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
+
+      - name: Run DB integration tests
+        run: pnpm test:integration --passWithNoTests
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright API and E2E tests
+        run: pnpm exec playwright test --project=api --project=e2e
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop

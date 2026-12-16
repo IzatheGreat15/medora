@@ -1,0 +1,336 @@
+import { randomUUID } from "node:crypto";
+import { vi } from "vitest";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+
+export type Row = Record<string, unknown>;
+export type FilterOp =
+  | "eq"
+  | "neq"
+  | "in"
+  | "not"
+  | "is"
+  | "ilike"
+  | "gte"
+  | "lte"
+  | "match";
+
+export type Filter = [FilterOp, string, unknown, unknown?];
+
+export type QueryCall = {
+  table: string;
+  operation: "select" | "insert" | "update" | "delete";
+  selected?: string;
+  selectOptions?: { count?: "exact"; head?: boolean };
+  filters: Filter[];
+  insert?: Row | Row[];
+  update?: Row;
+  order?: { column: string; ascending: boolean };
+  limit?: number;
+};
+
+export type DoubleError = string | { code?: string; message: string };
+
+export type DoubleOptions = {
+  errors?: Record<string, DoubleError>;
+  errorForCall?: (call: QueryCall) => DoubleError | null | undefined;
+  returnNoUpdatedRow?: boolean;
+};
+
+type QueryResult = {
+  data: Row | Row[] | null;
+  count?: number | null;
+  error: { code?: string; message: string } | null;
+};
+
+function normalizeError(err: DoubleError): { code?: string; message: string } {
+  return typeof err === "string" ? { message: err } : err;
+}
+
+function getNestedValue(row: Row, key: string, tables: Record<string, Row[]>): unknown {
+  if (!key.includes(".")) return row[key];
+  const [relation, column] = key.split(".");
+  if (relation === "bookings" && row.booking_id) {
+    const parent = (tables.bookings ?? []).find((b) => b.id === row.booking_id);
+    return parent?.[column];
+  }
+  const embedded = row[relation];
+  if (embedded && typeof embedded === "object" && !Array.isArray(embedded)) {
+    return (embedded as Row)[column];
+  }
+  return undefined;
+}
+
+function matchesFilter(
+  row: Row,
+  [op, key, value, extra]: Filter,
+  tables: Record<string, Row[]>,
+): boolean {
+  const actual = getNestedValue(row, key, tables);
+
+  switch (op) {
+    case "eq":
+      return actual === value;
+    case "neq":
+      return actual !== value;
+    case "is":
+      return actual === value;
+    case "in":
+      return Array.isArray(value) && value.includes(actual);
+    case "not": {
+      if (value === "in" && typeof extra === "string") {
+        const list = extra
+          .replace(/[()"]/g, "")
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean);
+        return !list.includes(String(actual));
+      }
+      if (value === "is") {
+        return actual !== extra;
+      }
+      return actual !== value;
+    }
+    case "ilike": {
+      const pattern = String(value).replace(/%/g, "");
+      return String(actual ?? "").toLowerCase() === pattern.toLowerCase();
+    }
+    case "gte":
+      return String(actual ?? "") >= String(value);
+    case "lte":
+      return String(actual ?? "") <= String(value);
+    case "match": {
+      const criteria = value as Record<string, unknown>;
+      return Object.entries(criteria).every(([k, v]) => row[k] === v);
+    }
+    default:
+      return true;
+  }
+}
+
+function attachJoins(
+  row: Row,
+  table: string,
+  selection: string,
+  tables: Record<string, Row[]>,
+): Row {
+  let copy: Row = { ...row };
+  if (
+    selection &&
+    !selection.includes("*") &&
+    !selection.includes("(")
+  ) {
+    const columns = selection
+      .split(",")
+      .map((col) => col.trim())
+      .filter(Boolean);
+    copy = Object.fromEntries(columns.map((col) => [col, row[col]]));
+  }
+  if (selection.includes("booking_services")) {
+    copy.booking_services = (tables.booking_services ?? []).filter(
+      (svc) => svc.booking_id === row.id,
+    );
+  }
+  if (selection.includes("bookings!inner") || /\bbookings\s*\(/.test(selection)) {
+    const parent = (tables.bookings ?? []).find((b) => b.id === row.booking_id);
+    copy.bookings = parent ?? null;
+  }
+  if (table === "doctor_branches" && /\bbranches\s*\(/.test(selection)) {
+    const branch = (tables.branches ?? []).find((b) => b.id === row.branch_id);
+    copy.branches = branch ?? null;
+  }
+  return copy;
+}
+
+export function createInMemorySupabase(
+  initialTables: Record<string, Row[]> = {},
+  options: DoubleOptions = {},
+) {
+  const tables: Record<string, Row[]> = Object.fromEntries(
+    Object.entries(initialTables).map(([k, v]) => [k, v.map((r) => ({ ...r }))]),
+  );
+  const calls: QueryCall[] = [];
+
+  const client = {
+    from(table: string) {
+      const call: QueryCall = { table, operation: "select", filters: [] };
+      calls.push(call);
+
+      const execute = (single: boolean): QueryResult => {
+        const keyErr = options.errors?.[`${table}:${call.operation}`];
+        const cbErr = options.errorForCall?.(call);
+        const rawErr = cbErr ?? keyErr;
+        if (rawErr) {
+          return { data: null, count: null, error: normalizeError(rawErr) };
+        }
+
+        const tableRows = (tables[table] ??= []);
+
+        if (call.operation === "insert") {
+          const toInsert = Array.isArray(call.insert)
+            ? call.insert
+            : call.insert
+              ? [call.insert]
+              : [];
+          const inserted = toInsert.map((item) => ({
+            id: randomUUID(),
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            ...item,
+          }));
+          tableRows.push(...inserted);
+          const resultRows = call.selected
+            ? inserted.map((r) => attachJoins(r, table, call.selected!, tables))
+            : inserted;
+          return {
+            data: single ? (resultRows[0] ?? null) : resultRows,
+            count: resultRows.length,
+            error: null,
+          };
+        }
+
+        let matched = tableRows.filter((row) =>
+          call.filters.every((filter) => matchesFilter(row, filter, tables)),
+        );
+
+        if (call.selected?.includes("bookings!inner")) {
+          matched = matched.filter((row) =>
+            (tables.bookings ?? []).some((b) => b.id === row.booking_id),
+          );
+        }
+
+        if (call.operation === "update") {
+          if (options.returnNoUpdatedRow) {
+            matched = [];
+          } else if (call.update) {
+            matched.forEach((row) => Object.assign(row, call.update));
+          }
+        } else if (call.operation === "delete") {
+          const matchedSet = new Set(matched);
+          tables[table] = tableRows.filter((row) => !matchedSet.has(row));
+        }
+
+        if (call.order) {
+          const { column, ascending } = call.order;
+          matched = [...matched].sort((a, b) => {
+            const cmp = String(a[column] ?? "").localeCompare(
+              String(b[column] ?? ""),
+            );
+            return ascending ? cmp : -cmp;
+          });
+        }
+
+        if (typeof call.limit === "number") {
+          matched = matched.slice(0, call.limit);
+        }
+
+        if (call.selectOptions?.head) {
+          return { data: null, count: matched.length, error: null };
+        }
+
+        const resultRows = call.selected
+          ? matched.map((r) => attachJoins(r, table, call.selected!, tables))
+          : matched;
+
+        return {
+          data: single ? (resultRows[0] ?? null) : resultRows,
+          count: resultRows.length,
+          error: null,
+        };
+      };
+
+      const builder = {
+        select(
+          value: string,
+          selectOptions?: { count?: "exact"; head?: boolean },
+        ) {
+          call.selected = value;
+          call.selectOptions = selectOptions;
+          return builder;
+        },
+        insert(value: Row | Row[]) {
+          call.operation = "insert";
+          call.insert = value;
+          return builder;
+        },
+        update(value: Row) {
+          call.operation = "update";
+          call.update = value;
+          return builder;
+        },
+        delete() {
+          call.operation = "delete";
+          return builder;
+        },
+        eq(column: string, value: unknown) {
+          call.filters.push(["eq", column, value]);
+          return builder;
+        },
+        neq(column: string, value: unknown) {
+          call.filters.push(["neq", column, value]);
+          return builder;
+        },
+        is(column: string, value: unknown) {
+          call.filters.push(["is", column, value]);
+          return builder;
+        },
+        in(column: string, value: unknown[]) {
+          call.filters.push(["in", column, value]);
+          return builder;
+        },
+        not(column: string, operator: string, value: unknown) {
+          call.filters.push(["not", column, operator, value]);
+          return builder;
+        },
+        ilike(column: string, value: string) {
+          call.filters.push(["ilike", column, value]);
+          return builder;
+        },
+        gte(column: string, value: unknown) {
+          call.filters.push(["gte", column, value]);
+          return builder;
+        },
+        lte(column: string, value: unknown) {
+          call.filters.push(["lte", column, value]);
+          return builder;
+        },
+        match(criteria: Record<string, unknown>) {
+          call.filters.push(["match", "*", criteria]);
+          return builder;
+        },
+        order(column: string, opts?: { ascending?: boolean }) {
+          call.order = { column, ascending: opts?.ascending ?? true };
+          return builder;
+        },
+        limit(count: number) {
+          call.limit = count;
+          return builder;
+        },
+        maybeSingle() {
+          return Promise.resolve(execute(true));
+        },
+        single() {
+          return Promise.resolve(execute(true));
+        },
+        then(
+          resolve: (value: QueryResult) => unknown,
+          reject: (reason: unknown) => unknown,
+        ) {
+          return Promise.resolve(execute(false)).then(resolve, reject);
+        },
+      };
+
+      return builder;
+    },
+  };
+
+  return { client, calls, tables };
+}
+
+export function installInMemorySupabase(
+  initialTables: Record<string, Row[]> = {},
+  options: DoubleOptions = {},
+) {
+  const db = createInMemorySupabase(initialTables, options);
+  vi.mocked(createSupabaseAdmin).mockReturnValue(db.client as never);
+  return db;
+}

@@ -537,6 +537,7 @@ export default function BookingsPage() {
 
                         <button
                             type="button"
+                            aria-label="Add booking"
                             onClick={() => {
                                 setSelectedBooking(null);
                                 setBookingToEdit(null);

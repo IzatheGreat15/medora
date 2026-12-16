@@ -35,8 +35,8 @@ type DisplayStatus =
   | "Confirmed"
   | "Pending"
   | "Completed"
-  | "Rejected"
-  | "Cancelled";
+  | "Rejected (by the clinic)"
+  | "Cancelled (by the patient)";
 
 type DateRange = "7d" | "30d" | "90d";
 
@@ -53,8 +53,8 @@ const statusStyles: Record<DisplayStatus, string> = {
   Confirmed: "border-[#B9DCC8] bg-[#DDF3E7] text-[#176B55]",
   Pending: "border-amber-200 bg-amber-50 text-amber-700",
   Completed: "border-sky-200 bg-sky-50 text-sky-700",
-  Rejected: "border-rose-200 bg-rose-50 text-rose-700",
-  Cancelled: "border-slate-200 bg-slate-100 text-slate-600",
+  "Rejected (by the clinic)": "border-rose-200 bg-rose-50 text-rose-700",
+  "Cancelled (by the patient)": "border-slate-200 bg-slate-100 text-slate-600",
 };
 
 const dutyStyles: Record<DoctorDuty["status"], string> = {
@@ -67,9 +67,9 @@ function getDisplayStatus(status: AppointmentStatus): DisplayStatus {
     case "Approved":
       return "Confirmed";
     case "Rejected":
-      return "Rejected";
+      return "Rejected (by the clinic)";
     case "Cancelled":
-      return "Cancelled";
+      return "Cancelled (by the patient)";
     default:
       return status;
   }
@@ -78,8 +78,7 @@ function getDisplayStatus(status: AppointmentStatus): DisplayStatus {
 function formatTime(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
 
-  const date = new Date();
-  date.setHours(hours, minutes, 0, 0);
+  const date = new Date(2000, 0, 1, hours, minutes);
 
   return date.toLocaleTimeString("en-PH", {
     hour: "numeric",
@@ -113,9 +112,9 @@ export default function DashboardPageContent({
 
   const stats = [
     {
-      label: "Appointments today",
-      value: String(data.stats.appointmentsToday),
-      note: "Today's scheduled visits",
+      label: "Appointments for the Month",
+      value: String(data.stats.appointmentsForMonth),
+      note: "This month's scheduled visits",
       icon: CalendarDays,
     },
     {
@@ -217,8 +216,8 @@ export default function DashboardPageContent({
       "Confirmed",
       "Pending",
       "Completed",
-      "Rejected",
-      "Cancelled",
+      "Rejected (by the clinic)",
+      "Cancelled (by the patient)",
     ];
 
     return statuses.map((status) => ({
@@ -244,7 +243,11 @@ export default function DashboardPageContent({
         service,
         appointments,
       }))
-      .sort((a, b) => b.appointments - a.appointments)
+      .sort(
+        (a, b) =>
+          b.appointments - a.appointments ||
+          a.service.localeCompare(b.service),
+      )
       .slice(0, 5);
   }, [analyticsData]);
 
@@ -443,7 +446,7 @@ export default function DashboardPageContent({
               <ChevronRight size={16} />
             </button>
           </div>
-        </section>
+      </section>
 
         {/* Doctors on duty */}
         <section className="space-y-4 w-full">
@@ -543,8 +546,7 @@ export default function DashboardPageContent({
               </p>
             </div>
           )}
-        </section>
-      </div>
+      </section>
 
       {/* Analytics heading */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

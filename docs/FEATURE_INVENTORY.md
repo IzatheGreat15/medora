@@ -1,0 +1,297 @@
+# Medora feature inventory (Epic -> Feature -> Story)
+
+Reverse-engineered from the current codebase on 2026-11-30. This inventory describes product capabilities, not a one-to-one list of implementation functions. Technical details that do not deliver an independent outcome belong in a story's acceptance criteria, not in separate stories.
+
+Each active story has a user-centered statement in the form **"As a `<persona>`, I can `<capability>`, so that `<outcome>`."** Use a specific persona where known. For genuine background operations, use "As the system, I need to..." only for an externally meaningful operational outcome. This follows [story_breakdown.md](./agentic_workflows/story_breakdown.md) (SB11).
+
+Inventory IDs (`E#`, `F#`, `S#`) are stable traceability IDs, distinct from spec IDs (`R/B/T/V`) and governance rule IDs (`G/W/R/S/T/O/SB`). Retired IDs are kept in the tombstone section and must not be reused (SB9, GOVERNANCE G11).
+
+**Status:** Spec: `—` none, `as-is` current behavior documented, `forward` proposed behavior. Tests: `—` none, `partial` some behaviors covered. A linked spec or test does not imply full story coverage.
+
+**Archetypes:** **EM** entity management · **TF** transactional flow · **RA** read/analytics/content · **AC** access control.
+
+---
+
+## E1 · Bookings & Appointments
+Patient-facing appointment requests and clinic staff management of booking status and changes.
+
+### F1.1 · Public online booking (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S1.1.1 | Browse booking options | As a patient, I can browse available branches, services, and doctors, so that I can choose the care I need. | [As-is spec](./specs/1_bookings_appointments/1.1_public_online_booking/1.1.1_browse_booking_options.md) | [Function](../tests/functions/public_online_booking/public-booking-actions.test.ts) · [Frontend](../tests/frontend/public_online_booking/public-booking-components.test.tsx) · [E2E planned](./test_designs/1_bookings_appointments/1.1_public_online_booking/1.1.1_browse_booking_options.md) |
+| S1.1.2 | Choose an available slot | As a patient, I can choose an available appointment time, so that I can request a visit that fits my schedule. | [As-is spec](./specs/1_bookings_appointments/1.1_public_online_booking/1.1.2_choose_an_available_slot.md) | [Function](../tests/functions/public_online_booking/public-booking-actions.test.ts) · [Frontend](../tests/frontend/public_online_booking/public-booking-components.test.tsx) |
+| S1.1.3 | Enter patient details | As a patient, I can provide my contact and patient details, so that the clinic can identify and follow up on my request. | [As-is spec](./specs/1_bookings_appointments/1.1_public_online_booking/1.1.3_enter_patient_details.md) | [Function](../tests/functions/public_online_booking/public-booking-actions.test.ts) · [Frontend](../tests/frontend/public_online_booking/public-booking-components.test.tsx) |
+| S1.1.4 | Review and submit a booking request | As a patient, I can review my selections and submit a booking request, so that the clinic can consider my appointment. | [As-is spec](./specs/1_bookings_appointments/1.1_public_online_booking/1.1.4_review_and_submit_a_booking_request.md) | [Function](../tests/functions/public_online_booking/public-booking-actions.test.ts) · [Frontend](../tests/frontend/public_online_booking/public-booking-components.test.tsx) |
+| S1.1.5 | See that a request is pending | As a patient, I can see that my submitted request is pending rather than confirmed, so that I do not mistake it for an approved appointment. | [As-is spec](./specs/1_bookings_appointments/1.1_public_online_booking/1.1.5_see_that_a_request_is_pending.md) | [Function](../tests/functions/public_online_booking/public-booking-actions.test.ts) · [Frontend](../tests/frontend/public_online_booking/public-booking-components.test.tsx) |
+
+`S1.1.5` captures the current no-confirmation-email-on-submit behavior as a pending-status outcome; it is not a separate implementation task. Public booking submission writes a Pending booking, and the success screen says it is awaiting clinic confirmation.
+
+### F1.2 · Staff booking management (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S1.2.1 | List and filter bookings | As clinic staff, I can list and filter my clinic's bookings, so that I can find and manage the appointments that need attention. | [As-is spec](./specs/1_bookings_appointments/1.2_staff_booking_management/1.2.1_list_filter_bookings.md) | [Function](../tests/functions/staff_booking_management/booking-actions.test.ts) · [Frontend](../tests/frontend/staff_booking_management/staff-bookings.test.tsx) |
+| S1.2.2 | Approve a booking | As clinic staff, I can approve a pending booking, so that the patient knows the clinic has accepted the appointment. | [As-is spec](./specs/1_bookings_appointments/1.2_staff_booking_management/1.2.2_approve_booking.md) | [Function](../tests/functions/staff_booking_management/booking-actions.test.ts) · [Frontend](../tests/frontend/staff_booking_management/staff-bookings.test.tsx) |
+| S1.2.3 | Decline a booking | As clinic staff, I can decline a pending booking, so that the patient knows the clinic cannot accept the request. | [As-is spec](./specs/1_bookings_appointments/1.2_staff_booking_management/1.2.3_decline_booking.md) | [Function](../tests/functions/staff_booking_management/booking-actions.test.ts) · [Frontend](../tests/frontend/staff_booking_management/staff-bookings.test.tsx) |
+| S1.2.4 | Reschedule a pending booking | As clinic staff, I can correct a pending booking's schedule and details before approval, so that the appointment is accurate when confirmed. | [As-is spec](./specs/1_bookings_appointments/1.2_staff_booking_management/1.2.4_reschedule_booking.md) | [Function](../tests/functions/staff_booking_management/booking-actions.test.ts) · [Frontend](../tests/frontend/staff_booking_management/staff-bookings.test.tsx) |
+| S1.2.5 | Create a booking manually | As clinic staff, I can create a booking on a patient's behalf, so that I can record requests made outside the online booking flow. | [As-is spec](./specs/1_bookings_appointments/1.2_staff_booking_management/1.2.5_manual_create_booking.md) | [Function](../tests/functions/staff_booking_management/booking-actions.test.ts) · [Frontend](../tests/frontend/staff_booking_management/staff-bookings.test.tsx) |
+
+Staff editing here applies to **Pending** bookings. Approval happens afterward and can send an updated-booking email when the booking was edited.
+
+### F1.3 · Patient response to an updated booking (TF)
+
+The patient-facing response is not a proposal-approval workflow: staff edits a Pending booking, then approval sends the updated-booking email; the patient can review the appointment and cancel it if the change does not work.
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S1.3.1 | Review an updated appointment | As a patient, I can review the appointment details in the updated-booking link, so that I can check the approved schedule before deciding what to do. | [As-is spec](./specs/1_bookings_appointments/1.3_patient_response_to_updated_booking/1.3.1_review_an_updated_appointment.md) | [Function](../tests/functions/patient_response_to_updated_booking/patient-response-actions.test.ts) · [Frontend](../tests/frontend/patient_response_to_updated_booking/patient-response-client.test.tsx) · [E2E planned](./test_designs/1_bookings_appointments/1.3_patient_response_to_updated_booking/1.3.1_review_an_updated_appointment.md) |
+| S1.3.2 | Cancel an updated appointment | As a patient, I can cancel an approved appointment that was updated by the clinic, so that I am not committed to a schedule that no longer works for me. | [As-is spec](./specs/1_bookings_appointments/1.3_patient_response_to_updated_booking/1.3.2_cancel_an_updated_appointment.md) | [Function](../tests/functions/patient_response_to_updated_booking/patient-response-actions.test.ts) · [Frontend](../tests/frontend/patient_response_to_updated_booking/patient-response-client.test.tsx) |
+
+## E2 · Clinic Configuration
+Clinic administrators configure branches, doctors, and services that are used to offer appointments.
+
+### F2.1 · Branches (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S2.1.1 | Create a branch | As a clinic administrator, I can create a branch with its code, contact details, and hours, so that patients can book at the right location. | — | — |
+| S2.1.2 | List and view branches | As a clinic administrator, I can list and view my clinic's branches, so that I can manage its locations. | — | — |
+| S2.1.3 | Update a branch | As a clinic administrator, I can update a branch's details and hours, so that its booking information stays accurate. | — | — |
+| S2.1.4 | Activate or deactivate a branch | As a clinic administrator, I can change a branch's active status, so that only locations currently offering appointments are available. | — | — |
+| S2.1.5 | Delete a branch | As a clinic administrator, I can remove a branch that is no longer needed, so that the clinic's location list stays current. | — | — |
+| S2.1.6 | View branch plan allowance | As a clinic administrator, I can see branch usage against my plan allowance, so that I can plan locations within my subscription. | — | — |
+
+The branch page displays the count and plan allowance. The current review did not establish equivalent server-side enforcement in the create action; do not treat enforcement as verified by this story statement.
+
+### F2.2 · Doctors (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S2.2.1 | Create a doctor | As a clinic administrator, I can add a doctor to my clinic, so that patients can book appointments with them. | — | — |
+| S2.2.2 | List and view doctors | As a clinic administrator, I can list and view my clinic's doctors, so that I can manage the care team. | — | — |
+| S2.2.3 | Update a doctor | As a clinic administrator, I can update a doctor's profile and contact details, so that patients and staff see current information. | — | — |
+| S2.2.4 | Delete a doctor | As a clinic administrator, I can remove a doctor who no longer works at the clinic, so that the active roster stays accurate. | — | — |
+| S2.2.5 | Assign doctors to branches | As a clinic administrator, I can assign a doctor to one or more branches, so that patients can find them at the locations where they work. | — | — |
+| S2.2.6 | Set doctor working hours | As a clinic administrator, I can set a doctor's working hours, so that booking availability reflects when they can see patients. | — | — |
+| S2.2.7 | Assign services to doctors | As a clinic administrator, I can assign services and doctor-specific price or duration overrides, so that patients see the correct options when booking. | — | — |
+| S2.2.8 | View doctor plan allowance | As a clinic administrator, I can see doctor usage against my plan allowance, so that I can manage the roster within my subscription. | — | — |
+
+The doctor page shows usage and blocks adding a doctor at the plan limit with an upgrade message.
+
+### F2.3 · Services (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S2.3.1 | Create a service | As a clinic administrator, I can create a service with its duration and rate, so that patients can request the care the clinic offers. | — | — |
+| S2.3.2 | List and view services | As a clinic administrator, I can list and view my clinic's services, so that I can manage its booking options. | — | — |
+| S2.3.3 | Update a service | As a clinic administrator, I can update a service's details, so that patients see accurate information and pricing. | — | — |
+| S2.3.4 | Activate or deactivate a service | As a clinic administrator, I can change a service's active status, so that only currently offered services are bookable. | — | — |
+| S2.3.5 | Delete a service | As a clinic administrator, I can remove a service that is no longer offered, so that it does not appear in the clinic's options. | — | — |
+| S2.3.6 | Keep service names distinct | As a clinic administrator, I can prevent duplicate service names, so that staff and patients can distinguish the clinic's offerings. | — | — |
+
+## E3 · Clinic Settings
+Clinic administrators manage staff access, email templates, and clinic-wide details and preferences. Email-template editing is separate from the email delivery pipeline: one changes clinic content, the other selects and sends messages.
+
+### F3.1 · Staff management (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S3.1.1 | List and view staff | As a clinic administrator, I can list and view my clinic's staff, so that I can manage who has access. | — | — |
+| S3.1.2 | Invite or create a staff account | As a clinic administrator, I can invite or create a staff account, so that a team member can access the clinic workspace. | — | — |
+| S3.1.3 | Update staff details | As a clinic administrator, I can update a staff member's name and email, so that their account information stays current. | — | — |
+| S3.1.4 | Activate or deactivate staff | As a clinic administrator, I can activate or deactivate a staff account, so that access reflects the person's current role. | — | — |
+| S3.1.5 | Delete a staff account | As a clinic administrator, I can remove a staff account that is no longer needed, so that former staff cannot access the workspace. | — | — |
+| S3.1.6 | Protect owner and self accounts | As a clinic owner, I can rely on safeguards against removing or deactivating the owner or my own account, so that the clinic retains an administrator and I do not lock myself out. | — | — |
+
+### F3.2 · Clinic email templates (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S3.2.1 | List email templates | As a clinic administrator, I can view the available clinic email templates, so that I know which messages I can customize. | — | — |
+| S3.2.2 | Edit an email template | As a clinic administrator, I can edit a template's subject and body using supported variables, so that messages use wording appropriate to my clinic. | — | — |
+| S3.2.3 | Preview an email template | As a clinic administrator, I can preview a template with clinic branding, so that I can check how it will look before it is sent. | — | — |
+| S3.2.4 | Reset an email template | As a clinic administrator, I can restore a template to its default, so that I can recover from unwanted edits. | — | — |
+
+### F3.3 · Clinic settings (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S3.3.1 | Update clinic branding | As a clinic administrator, I can update the clinic logo and email-header branding, so that the clinic is recognizable in its workspace and messages. | — | — |
+| S3.3.2 | Update notification and reminder preferences | As a clinic administrator, I can configure notification preferences and reminder timing, so that messages match the clinic's workflow. | — | — |
+| S3.3.3 | Update clinic profile and contact details | As a clinic administrator, I can update the clinic's name and contact details, so that patients and staff can rely on current information. | — | — |
+
+## E4 · Platform Administration
+Platform operators manage clinic accounts and subscription plans across the service.
+
+### F4.1 · Clinics (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S4.1.1 | List and view clinics | As a platform administrator, I can view clinics with their plan, status, and counts, so that I can monitor the customer base. | — | — |
+| S4.1.2 | Create a clinic and invite an administrator | As a platform administrator, I can create a clinic and invite its administrator, so that a new customer can begin setup. | — | — |
+| S4.1.3 | Update a clinic | As a platform administrator, I can update a clinic's platform-managed details, so that its account information remains accurate. | — | — |
+| S4.1.4 | Deactivate a clinic | As a platform administrator, I can deactivate a clinic while preserving its records, so that access can be stopped without erasing its history. | — | — |
+
+The existing “delete” operation marks a clinic inactive and preserves history; it is a deactivation, not a data deletion.
+
+### F4.2 · Subscription plans (EM)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S4.2.1 | List and view plans | As a platform administrator, I can list and view subscription plans, so that I can manage the options available to clinics. | — | — |
+| S4.2.2 | Create a plan | As a platform administrator, I can create a plan with pricing, limits, and features, so that clinics can be offered the right subscription options. | — | — |
+| S4.2.3 | Update a plan | As a platform administrator, I can update a plan's pricing, limits, and features, so that its terms stay current. | — | — |
+| S4.2.4 | Delete a plan | As a platform administrator, I can remove a plan that is no longer offered, so that clinics cannot newly select it. | — | — |
+| S4.2.5 | View active plans publicly | As a prospective clinic customer, I can view active subscription plans, so that I can compare the available options. | — | — |
+
+## E5 · Transactional Email
+Personalized message content, queue delivery, and provider setup for transactional email.
+
+### F5.1 · Template selection and rendering (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S5.1.1 | Select an applicable template | As an email recipient, I can receive the clinic's active template when one exists or the global default otherwise, so that the message is relevant and still available when a clinic has no custom template. | — | — |
+| S5.1.2 | Render readable and safe email content | As an email recipient, I can receive a message with its subject and body correctly rendered, so that the information is readable and user-provided values are handled safely. | — | — |
+
+Plain-text body generation is retained as a technical acceptance criterion: the current delivery path sends HTML, so it is not a separate recipient-visible story.
+
+### F5.2 · Personalize transactional messages (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S5.2.1 | Include booking details in messages | As a patient, I can receive messages containing the correct appointment details, so that I know which booking the message concerns. | — | — |
+| S5.2.2 | Include clinic details in messages | As an email recipient, I can see the relevant clinic information in a message, so that I know which clinic it concerns and how to identify it. | — | — |
+| S5.2.3 | Include staff account setup details | As an invited staff member, I can receive the correct account setup or password link, so that I can securely access the clinic workspace. | — | — |
+
+Resolver lookup and explicit-value override are implementation rules covered by these outcomes, not separate stories.
+
+### F5.3 · Queue and deliver messages (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S5.3.1 | Queue transactional email | As the email service, I need triggered messages placed in a queue, so that message delivery can be processed independently of the initiating action. | — | — |
+| S5.3.2 | Deliver queued messages | As an email recipient, I can receive queued messages through the configured provider, so that booking and account updates reach me. | — | — |
+| S5.3.3 | Recover from delivery failures | As a platform operator, I can rely on transient failures being retried and exhausted messages being marked failed, so that delivery problems can be distinguished and investigated. | — | — |
+
+Batch processing and Gmail delivery belong to S5.3.2; retry and terminal failure state belong to S5.3.3.
+
+### F5.4 · Gmail sender setup (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S5.4.1 | Authorize a Gmail sender | As a platform operator, I can authorize a Gmail sender and get the steps for manual refresh-token configuration, so that the provider can send transactional messages. | — | — |
+
+**Current limitation:** the OAuth callback does not persist the refresh token or establish an app login; the operator must configure `GMAIL_REFRESH_TOKEN` separately. This is a manual setup path, not a complete self-service connection.
+
+## E6 · Auth & Access
+People sign in to Medora and access only the clinic or platform resources permitted by their role.
+
+### F6.1 · Credential authentication (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S6.1.1 | Sign in with email and password | As a Medora user, I can sign in with my email and password, so that I can securely access my workspace. | — | — |
+| S6.1.2 | Land in the workspace for my role | As a signed-in user, I can be directed to the workspace for my role, so that I can continue with the tasks available to me. | — | — |
+| S6.1.3 | Sign out | As a signed-in user, I can sign out, so that my session is not left open on a device I no longer use. | — | — |
+
+### F6.3 · Password lifecycle (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S6.3.1 | Request a password reset | As a user who cannot sign in, I can request a password reset link, so that I can regain access to my account. | — | — |
+| S6.3.2 | Set a password from a valid reset link | As a user with a valid reset link, I can set a new password, so that I can sign in again. | — | — |
+
+### F6.4 · Authorization boundaries (AC)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S6.4.1 | Restrict clinic access to the user's clinic | As a clinic user, I can access only my clinic's protected resources, so that another clinic's data remains private. | — | — |
+| S6.4.2 | Restrict platform administration to platform admins | As a platform administrator, I can access platform administration only through an authorized account, so that clinic and plan management remains protected. | — | — |
+
+Role checks and current-staff context resolution are acceptance criteria for these boundaries, not independent user stories.
+
+## E7 · Analytics & Dashboard
+Clinic staff use operational summaries and trends to understand clinic activity.
+
+### F7.1 · Dashboard overview (RA)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S7.1.1 | View today's appointments and monthly summary | As clinic staff, I can see today's appointment list alongside the monthly appointments summary card, so that I can understand and act on the day's and month's workload. | — | — |
+| S7.1.2 | View pending approvals count | As clinic staff, I can see how many bookings await approval across all dates, so that I can prioritize requests. | — | — |
+| S7.1.3 | View active doctor count | As clinic staff, I can see how many doctors are active, so that I can understand current staffing capacity. | — | — |
+| S7.1.4 | View completed appointments this month | As clinic staff, I can see the number of appointments completed this month, so that I can monitor recent clinic activity. | — | — |
+| S7.1.5 | View doctor duty status by branch | As clinic staff, I can see which doctors are on or off duty at each branch, so that I can understand current availability. | — | — |
+
+The summary card tracks appointments for the current month while the Today's Appointments section displays today's schedule and count.
+
+### F7.2 · Analytics charts (RA)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S7.2.1 | View appointment trends | As clinic staff, I can view appointment trends over time, so that I can understand changes in demand. | — | — |
+| S7.2.2 | View booking-status breakdown | As clinic staff, I can view bookings grouped by status, so that I can understand the clinic's appointment pipeline. | — | — |
+| S7.2.3 | View branch performance | As clinic staff, I can compare appointment activity by branch, so that I can understand how each location is performing. | — | — |
+| S7.2.4 | View popular services | As clinic staff, I can see the top 5 most popular services over the selected reporting window, so that I can understand what patients are requesting. | — | — |
+
+## E8 · Help Center
+Users browse in-app help content and find a way to contact support when needed.
+
+### F8.1 · Help browsing (RA)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S8.1.1 | Browse help sections | As a Medora user, I can browse help sections and their topics, so that I can find guidance related to my task. | — | — |
+| S8.1.2 | Filter help navigation | As a Medora user, I can filter help section and topic titles, so that I can find relevant navigation links quickly. | — | — |
+| S8.1.3 | View a help article | As a Medora user, I can open a help article by its link, so that I can read its guidance. | — | — |
+| S8.1.5 | Contact support | As a Medora user, I can open a support email link when self-service help is insufficient, so that I can ask for further assistance. | — | — |
+
+**Search limitation:** the current filter matches section, topic, and child-link titles; it does not search article content. Contact support is a `mailto:` link that opens the user's email client, not an in-app support workflow.
+An unknown article slug returns a not-found result as an acceptance case of S8.1.3.
+
+---
+
+## Cross-cutting capabilities
+
+- **Data layer:** `lib/supabase/` clients, `lib/db/audited-mutations.ts`, and `supabase/migrations/` are documented within the features that use them.
+- **Authorization:** access boundaries are explicitly inventoried in F6.4, while each feature's tests and specs must still verify the relevant protection.
+
+## Retired or moved IDs
+
+These IDs are retained for traceability and must not be reused. Their behavior is either part of a broader user outcome or represented under a more accurate feature.
+
+| Retired ID | Disposition |
+|---|---|
+| S5.1.3 | HTML-to-text generation is an implementation detail of email rendering, not a separate recipient-visible story. |
+| S5.2.4 | The staff password URL is included in S5.2.3 account setup content. |
+| S5.2.5 | Explicit-value override is a resolver rule covered by S5.2.1–S5.2.3. |
+| S5.3.4 | Gmail provider mechanics are included in S5.3.2 delivery; sender authorization is S5.4.1. |
+| S5.3.5 | Terminal failure marking is included in S5.3.3 delivery recovery. |
+| S6.2.1–S6.2.2 | Google OAuth here was not app sign-in; Gmail sender authorization is represented by E5/F5.4/S5.4.1. |
+| S6.4.3 | Current-staff context resolution is an authorization acceptance criterion under S6.4.1–S6.4.2. |
+| S8.1.4 | Unknown-article not-found behavior is an acceptance case of S8.1.3. |
+| F6.2 | Retired as an authentication feature: the OAuth routes authorize Gmail sending and are moved conceptually to E5/F5.4. |
+
+## Summary
+
+| Epic | Archetypes | Features | Active stories | Retired story IDs | Specced | Test evidence |
+|---|---|---:|---:|---:|---:|---|
+| E1 Bookings & Appointments | TF, EM | 3 | 12 | 0 | 12 | 12 stories (function/frontend/E2E) |
+| E2 Clinic Configuration | EM | 3 | 20 | 0 | 0 | 0 |
+| E3 Clinic Settings | EM | 3 | 13 | 0 | 0 | 0 |
+| E4 Platform Administration | EM | 2 | 9 | 0 | 0 | 0 |
+| E5 Transactional Email | TF | 4 | 9 | 5 | 0 | 0 |
+| E6 Auth & Access | TF, AC | 3 | 7 | 3 | 0 | 0 |
+| E7 Analytics & Dashboard | RA | 2 | 9 | 0 | 0 | 0 |
+| E8 Help Center | RA | 1 | 4 | 1 | 0 | 0 |
+| **Total** | — | **21** | **83** | **9** | **12** | **12 E1 stories covered** |
+
+## How to use this inventory
+
+1. Every active story is one candidate spec; keep the inventory's story statement and the spec's scope aligned.
+2. Use the story's `S#` ID in its spec and follow the canonical location `docs/specs/{epic_number}_{epic_name}/{feature_number}_{feature_name}/{story_number}_{story_name}.md`.
+3. Use acceptance criteria for implementation details, guards, edge cases, and side effects that do not represent independent user outcomes.
+4. Update a story's spec/test evidence only when the corresponding artifact exists; do not mark a whole feature covered by a partial test.
+5. Review this inventory when product behavior changes. Retire or merge IDs with a tombstone; never reuse an ID.
