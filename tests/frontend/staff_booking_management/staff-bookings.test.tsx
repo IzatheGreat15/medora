@@ -43,6 +43,7 @@ const booking: DashboardBooking = {
   date: "2030-01-03",
   status: "Pending",
   notes: "Follow up",
+  clinicEditReason: "",
   services: [
     {
       id: "bs-1",
@@ -79,7 +80,13 @@ const second: DashboardBooking = {
   ],
 };
 
-const options = {
+const allWeekdayHours = [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+  dayOfWeek,
+  startTime: "09:00",
+  endTime: "17:00",
+}));
+
+const options: actions.BookingEditOptions = {
   branches: [
     { id: "b1", name: "Central" },
     { id: "b2", name: "North" },
@@ -96,6 +103,10 @@ const options = {
         { branchId: "b1", serviceId: "s1", price: null, durationMinutes: null },
         { branchId: "b1", serviceId: "s2", price: null, durationMinutes: null },
       ],
+      workingHoursByBranch: {
+        b1: allWeekdayHours,
+      },
+      unavailableTimes: [],
     },
     {
       id: "d2",
@@ -104,9 +115,58 @@ const options = {
         { branchId: "b2", serviceId: "s1", price: null, durationMinutes: null },
         { branchId: "b2", serviceId: "s2", price: null, durationMinutes: null },
       ],
+      workingHoursByBranch: {
+        b2: allWeekdayHours,
+      },
+      unavailableTimes: [],
+    },
+    {
+      id: "d3",
+      name: "Dr Gray",
+      branchServices: [
+        { branchId: "b1", serviceId: "s1", price: null, durationMinutes: null },
+        { branchId: "b1", serviceId: "s2", price: null, durationMinutes: null },
+      ],
+      workingHoursByBranch: {
+        b1: allWeekdayHours,
+      },
+      unavailableTimes: [],
     },
   ],
 };
+
+function getCustomSelect(label: string) {
+  const labeled = screen.queryByRole("combobox", { name: label });
+  if (labeled) return labeled;
+  const labelElement = screen.getByText(label).closest("label");
+  if (!labelElement) {
+    throw new Error(`Unable to find label container for "${label}".`);
+  }
+  return within(labelElement).getByRole("combobox");
+}
+
+function queryCustomSelect(label: string) {
+  const labeled = screen.queryByRole("combobox", { name: label });
+  if (labeled) return labeled;
+  const textNode = screen.queryByText(label);
+  const labelElement = textNode?.closest("label");
+  return labelElement ? within(labelElement).queryByRole("combobox") : null;
+}
+
+function getCustomSelectOptions(label: string) {
+  const combobox = getCustomSelect(label);
+  const listboxId = combobox.getAttribute("aria-controls")!;
+  const listbox = document.getElementById(listboxId)!;
+  return within(listbox).getAllByRole("option", { hidden: true });
+}
+
+function selectCustomOption(label: string, optionName: string) {
+  const combobox = getCustomSelect(label);
+  fireEvent.click(combobox);
+  const listboxId = combobox.getAttribute("aria-controls")!;
+  const listbox = document.getElementById(listboxId)!;
+  fireEvent.click(within(listbox).getByRole("option", { name: optionName }));
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -180,9 +240,12 @@ describe("staff booking interactions", () => {
     expect(callback).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.change(screen.getByLabelText(/Reason for rejection/i), {
+      target: { value: "Doctor unavailable" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Yes, reject booking" }));
     expect(callback).toHaveBeenCalledOnce();
-    expect(callback).toHaveBeenCalledWith(booking, "Rejected");
+    expect(callback).toHaveBeenCalledWith(booking, "Rejected", "Doctor unavailable");
 
     view.unmount();
     drawer(second);
@@ -250,8 +313,7 @@ describe("staff booking interactions", () => {
     const view = render(<BookingsPage />);
     await screen.findByText("Person 0");
 
-    const size = screen.getByLabelText("Rows:");
-    expect(within(size).getAllByRole("option").map((o) => o.textContent)).toEqual([
+    expect(getCustomSelectOptions("Rows:").map((o) => o.textContent)).toEqual([
       "10",
       "25",
       "50",
@@ -259,15 +321,11 @@ describe("staff booking interactions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Person 10")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Filter by status"), {
-      target: { value: "Pending" },
-    });
+    selectCustomOption("Filter by status", "Pending");
     expect(screen.getByText("Person 0")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    fireEvent.change(screen.getByLabelText("Filter by branch"), {
-      target: { value: "Central" },
-    });
+    selectCustomOption("Filter by branch", "Central");
     expect(screen.getByText("Person 0")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
@@ -281,7 +339,7 @@ describe("staff booking interactions", () => {
       target: { value: "" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    fireEvent.change(size, { target: { value: "25" } });
+    selectCustomOption("Rows:", "25");
     expect(screen.getByText("Person 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
     view.unmount();
@@ -389,6 +447,7 @@ describe("staff booking interactions", () => {
     expect(actions.updateBookingStatus).toHaveBeenLastCalledWith(
       booking.id,
       "Approved",
+      "",
     );
     for (const name of ["Approve", "Reject", "Edit"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
@@ -433,11 +492,15 @@ describe("staff booking interactions", () => {
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.change(screen.getByLabelText(/Reason for rejection/i), {
+      target: { value: "Doctor unavailable" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Yes, reject booking" }));
 
     expect(actions.updateBookingStatus).toHaveBeenLastCalledWith(
       booking.id,
       "Rejected",
+      "Doctor unavailable",
     );
     for (const name of ["Approve", "Reject", "Edit"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
@@ -463,6 +526,9 @@ describe("staff booking interactions", () => {
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.change(screen.getByLabelText(/Reason for rejection/i), {
+      target: { value: "Doctor unavailable" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Yes, reject booking" }));
 
     await act(async () => pending.reject(new Error("status failed")));
@@ -485,13 +551,13 @@ describe("staff booking interactions", () => {
     expect(screen.getByLabelText("Email")).toHaveValue("alice@example.com");
     expect(screen.getByLabelText("Phone")).toHaveValue("0912345");
     expect(screen.getByLabelText("Patient notes")).toHaveValue("Follow up");
-    expect(screen.getByLabelText("Branch")).toHaveValue("b1");
-    expect(screen.getByLabelText("Service")).toHaveValue("s1");
-    expect(screen.getByLabelText("Doctor")).toHaveValue("d1");
+    expect(getCustomSelect("Branch")).toHaveTextContent("Central");
+    expect(getCustomSelect("Service")).toHaveTextContent("Consultation");
+    expect(getCustomSelect("Doctor")).toHaveTextContent("Dr Green");
     await waitFor(() =>
       expect(screen.getByLabelText("Appointment time")).toBeEnabled(),
     );
-    expect(screen.getByLabelText("Appointment time")).toHaveValue("");
+    expect(screen.getByLabelText("Appointment time")).toHaveValue("9:00 AM");
 
     view.unmount();
     drawer(second);
@@ -512,9 +578,10 @@ describe("staff booking interactions", () => {
 
     expect(screen.getByRole("heading", { name: "Add booking" })).toBeInTheDocument();
     expect(screen.getByText("New booking")).toBeInTheDocument();
-    for (const label of ["Full name", "Email", "Phone", "Patient notes", "Branch"]) {
+    for (const label of ["Full name", "Email", "Phone", "Patient notes"]) {
       expect(screen.getByLabelText(label)).toHaveValue("");
     }
+    expect(getCustomSelect("Branch")).toHaveTextContent("Select branch");
     expect(screen.getByLabelText("Appointment date")).toHaveValue("2030-01-02");
   });
 
@@ -544,9 +611,12 @@ describe("staff booking interactions", () => {
     fireEvent.change(screen.getByLabelText("Appointment date"), {
       target: { value: "2030-01-04" },
     });
+    expect(getCustomSelect("Doctor")).toHaveTextContent("Select doctor");
     expect(
       screen.queryByRole("option", { name: "9:00 AM" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Appointment time")).not.toBeInTheDocument();
+    selectCustomOption("Doctor", "Dr Green");
     expect(actions.getPendingBookingEditSlots).toHaveBeenLastCalledWith(
       booking.id,
       { branchId: "b1", serviceId: "s1", doctorId: "d1", date: "2030-01-04" },
@@ -555,11 +625,11 @@ describe("staff booking interactions", () => {
     await act(async () => later.resolve(["10:00 AM"]));
     expect(screen.getByRole("option", { name: "10:00 AM" })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Doctor"), { target: { value: "" } });
-    expect(screen.getByLabelText("Appointment time")).toBeDisabled();
+    selectCustomOption("Doctor", "Select doctor");
+    expect(screen.queryByLabelText("Appointment time")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "b2" } });
-    expect(screen.queryByLabelText("Service")).not.toBeInTheDocument();
+    selectCustomOption("Branch", "North");
+    expect(queryCustomSelect("Service")).not.toBeInTheDocument();
   });
 
   it("S1.2.5:T3 [OK] selects dependent create options and refreshes available slots", async () => {
@@ -579,12 +649,12 @@ describe("staff booking interactions", () => {
     fireEvent.change(screen.getByLabelText("Appointment date"), {
       target: { value: "2030-01-03" },
     });
-    fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "b1" } });
+    selectCustomOption("Branch", "Central");
     fireEvent.click(screen.getByRole("button", { name: "Add another service" }));
 
-    expect(screen.getByLabelText("Appointment time")).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "s1" } });
-    fireEvent.change(screen.getByLabelText("Doctor"), { target: { value: "d1" } });
+    expect(screen.queryByLabelText("Appointment time")).not.toBeInTheDocument();
+    selectCustomOption("Service", "Consultation");
+    selectCustomOption("Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
     expect(actions.getPendingBookingEditSlots).toHaveBeenLastCalledWith(null, {
       branchId: "b1",
@@ -593,8 +663,8 @@ describe("staff booking interactions", () => {
       date: "2030-01-03",
     });
 
-    fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "b2" } });
-    expect(screen.queryByLabelText("Service")).not.toBeInTheDocument();
+    selectCustomOption("Branch", "North");
+    expect(queryCustomSelect("Service")).not.toBeInTheDocument();
   });
 
   it("S1.2.4:T8 [OK] saves edited booking with selected time and reports success", async () => {
@@ -615,6 +685,9 @@ describe("staff booking interactions", () => {
     await screen.findByRole("option", { name: "9:00 AM" });
     fireEvent.change(screen.getByLabelText("Appointment time"), {
       target: { value: "9:00 AM" },
+    });
+    fireEvent.change(screen.getByLabelText(/Clinic Edit Reason/i), {
+      target: { value: "Rescheduled by clinic" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
@@ -643,13 +716,16 @@ describe("staff booking interactions", () => {
     );
     await screen.findByRole("option", { name: "9:00 AM" });
     const button = screen.getByRole("button", { name: "Save changes" });
-    fireEvent.change(screen.getByLabelText("Doctor"), { target: { value: "" } });
+    selectCustomOption("Doctor", "Select doctor");
     expect(button).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Doctor"), { target: { value: "d1" } });
+    selectCustomOption("Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
     fireEvent.change(screen.getByLabelText("Appointment time"), {
       target: { value: "9:00 AM" },
+    });
+    fireEvent.change(screen.getByLabelText(/Clinic Edit Reason/i), {
+      target: { value: "Rescheduled by clinic" },
     });
     fireEvent.click(button);
 
@@ -688,10 +764,10 @@ describe("staff booking interactions", () => {
     fireEvent.change(screen.getByLabelText("Appointment date"), {
       target: { value: "2030-01-03" },
     });
-    fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "b1" } });
+    selectCustomOption("Branch", "Central");
     fireEvent.click(screen.getByRole("button", { name: "Add another service" }));
-    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "s1" } });
-    fireEvent.change(screen.getByLabelText("Doctor"), { target: { value: "d1" } });
+    selectCustomOption("Service", "Consultation");
+    selectCustomOption("Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
     fireEvent.change(screen.getByLabelText("Appointment time"), {
       target: { value: "9:00 AM" },
@@ -734,10 +810,10 @@ describe("staff booking interactions", () => {
     fireEvent.change(screen.getByLabelText("Appointment date"), {
       target: { value: "2030-01-03" },
     });
-    fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "b1" } });
+    selectCustomOption("Branch", "Central");
     fireEvent.click(screen.getByRole("button", { name: "Add another service" }));
-    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "s1" } });
-    fireEvent.change(screen.getByLabelText("Doctor"), { target: { value: "d1" } });
+    selectCustomOption("Service", "Consultation");
+    selectCustomOption("Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
 
     const button = screen.getByRole("button", { name: "Create booking" });

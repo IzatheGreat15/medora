@@ -354,8 +354,8 @@ export default function DashboardPageContent({
                 <option value="Pending">Pending</option>
                 <option value="Confirmed">Confirmed</option>
                 <option value="Completed">Completed</option>
-                <option value="Rejected">Rejected</option>
-                <option value="Cancelled">Cancelled</option>
+                <option value="Rejected (by the clinic)">Rejected (by the clinic)</option>
+                <option value="Cancelled (by the patient)">Cancelled (by the patient)</option>
               </CustomSelect>
             </div>
           </div>
@@ -547,6 +547,7 @@ export default function DashboardPageContent({
             </div>
           )}
       </section>
+      </div>
 
       {/* Analytics heading */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -213,19 +213,30 @@ describe("DashboardPageContent", () => {
       within(todaySection).getAllByText("Cancelled (by the patient)").length,
     ).toBeGreaterThanOrEqual(1);
 
-    // Status filter works with updated labels
-    const statusSelect = screen.getByLabelText("Filter appointments by status");
-    fireEvent.change(statusSelect, {
-      target: { value: "Rejected (by the clinic)" },
+    // Status filter works with updated labels (CustomSelect combobox)
+    const statusSelect = screen.getByRole("combobox", {
+      name: "Filter appointments by status",
     });
+    const statusListbox = document.getElementById(
+      statusSelect.getAttribute("aria-controls")!,
+    )!;
+    fireEvent.click(statusSelect);
+    fireEvent.click(
+      within(statusListbox).getByRole("option", {
+        name: "Rejected (by the clinic)",
+      }),
+    );
     expect(within(todaySection).getByText("Juan Dela Cruz")).toBeInTheDocument();
     expect(
       within(todaySection).queryByText("Maria Clara"),
     ).not.toBeInTheDocument();
 
-    fireEvent.change(statusSelect, {
-      target: { value: "Cancelled (by the patient)" },
-    });
+    fireEvent.click(statusSelect);
+    fireEvent.click(
+      within(statusListbox).getByRole("option", {
+        name: "Cancelled (by the patient)",
+      }),
+    );
     expect(within(todaySection).getByText("Maria Clara")).toBeInTheDocument();
     expect(
       within(todaySection).queryByText("Juan Dela Cruz"),

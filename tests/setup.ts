@@ -8,3 +8,7 @@ if (typeof window !== "undefined") {
     configurable: true,
   });
 }
+
+if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = vi.fn();
+}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/app/book-an-appointment/actions", () => ({
@@ -31,6 +31,12 @@ const secondServiceId = "123e4567-e89b-12d3-a456-426614174004";
 const unassignedServiceId = "123e4567-e89b-12d3-a456-426614174005";
 const doctorId = "123e4567-e89b-12d3-a456-426614174006";
 const secondDoctorId = "123e4567-e89b-12d3-a456-426614174007";
+
+const allWeekdayHours = [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+  dayOfWeek,
+  startTime: "09:00:00",
+  endTime: "17:00:00",
+}));
 
 const options: BookingOptions = {
   clinicId,
@@ -89,6 +95,10 @@ const options: BookingOptions = {
         { branchId, serviceId, price: 1000, durationMinutes: 45 },
         { branchId, serviceId: secondServiceId, price: null, durationMinutes: null },
       ],
+      workingHoursByBranch: {
+        [branchId]: allWeekdayHours,
+      },
+      unavailableTimes: [],
       availability: "Availability depends on the selected schedule.",
       initials: "MS",
     },
@@ -102,6 +112,10 @@ const options: BookingOptions = {
         { branchId: secondBranchId, serviceId, price: null, durationMinutes: null },
         { branchId: secondBranchId, serviceId: secondServiceId, price: 1400, durationMinutes: 50 },
       ],
+      workingHoursByBranch: {
+        [secondBranchId]: allWeekdayHours,
+      },
+      unavailableTimes: [],
       availability: "Availability depends on the selected schedule.",
       initials: "KL",
     },
@@ -148,7 +162,14 @@ async function chooseSchedule(
   const dateInput = screen.getByLabelText(/Appointment date/i);
   await user.clear(dateInput);
   await user.type(dateInput, date);
-  await user.click(screen.getByRole("button", { name: new RegExp(doctor) }));
+  const doctorCombobox = screen.getByRole("combobox", { name: "Select a doctor" });
+  if (!doctorCombobox.textContent?.includes(doctor)) {
+    await user.click(doctorCombobox);
+    const listbox = document.getElementById(
+      doctorCombobox.getAttribute("aria-controls")!,
+    )!;
+    await user.click(within(listbox).getByRole("option", { name: doctor }));
+  }
   const slot = await screen.findByRole("button", { name: "10:00 AM" });
   await user.click(slot);
 }
@@ -248,11 +269,16 @@ describe("public booking components", () => {
     await user.click(screen.getByRole("button", { name: /Consultation/ }));
     await clickContinue(user);
 
-    expect(screen.getByRole("button", { name: /Kai Lee/ })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    expect(screen.queryByRole("button", { name: /Mira Santos/ })).not.toBeInTheDocument();
+    const doctorCombobox = screen.getByRole("combobox", { name: "Select a doctor" });
+    const doctorListbox = document.getElementById(
+      doctorCombobox.getAttribute("aria-controls")!,
+    )!;
+    expect(
+      within(doctorListbox).getByRole("option", { name: "Kai Lee", hidden: true }),
+    ).toBeInTheDocument();
+    expect(
+      within(doctorListbox).queryByRole("option", { name: "Mira Santos", hidden: true }),
+    ).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Appointment date/i)).toHaveValue("");
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   }, 15000);
@@ -385,6 +411,19 @@ describe("public booking components", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
     await user.type(dateInput, "2026-02-04");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    const serviceCardToggle = screen.getByRole("button", { name: /Consultation/i });
+    if (serviceCardToggle.getAttribute("aria-expanded") === "false") {
+      await user.click(serviceCardToggle);
+    }
+    const doctorCombobox = screen.getByRole("combobox", { name: "Select a doctor" });
+    if (!doctorCombobox.textContent?.includes("Mira Santos")) {
+      await user.click(doctorCombobox);
+      const listbox = document.getElementById(
+        doctorCombobox.getAttribute("aria-controls")!,
+      )!;
+      await user.click(within(listbox).getByRole("option", { name: "Mira Santos" }));
+    }
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
     await user.click(await screen.findByRole("button", { name: "10:00 AM" }));
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();

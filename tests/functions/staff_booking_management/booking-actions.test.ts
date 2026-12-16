@@ -45,6 +45,13 @@ const validInput = (
   ...(overrides.date !== undefined ? { date: overrides.date } : {}),
 });
 
+const validEditInput = (
+  overrides: Partial<CreateBookingInput> & { clinicEditReason?: string } = {},
+) => ({
+  ...validInput(overrides),
+  clinicEditReason: overrides.clinicEditReason ?? "Rescheduled by clinic",
+});
+
 const bookingRow = (extra: Record<string, unknown> = {}) => ({
   id,
   clinic_id: clinic,
@@ -94,6 +101,7 @@ function fixtures() {
     doctor_working_hours: [
       { doctor_branch_id: "assignment", day_of_week: 4, start_time: "09:00:00", end_time: "17:00:00" },
     ],
+    doctor_unavailable_times: [],
   };
 }
 
@@ -263,10 +271,15 @@ describe("staff booking actions", () => {
   it("S1.2.3:T3 [OK] declines a matching pending row scoped to clinic", async () => {
     const db = installInMemorySupabase(fixtures());
 
-    await expect(updateBookingStatus(id, "Rejected")).resolves.toEqual({
+    await expect(
+      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+    ).resolves.toEqual({
       success: true,
     });
-    expect(db.calls[0].update).toEqual({ status: "Rejected" });
+    expect(db.calls[0].update).toEqual({
+      status: "Rejected",
+      clinic_reject_reason: "Doctor unavailable",
+    });
     expect(db.calls[0].filters).toEqual([
       ["eq", "id", id],
       ["eq", "clinic_id", clinic],
@@ -286,7 +299,9 @@ describe("staff booking actions", () => {
       data.bookings[0].status = status;
       const db = installInMemorySupabase(data);
 
-      await expect(updateBookingStatus(id, "Rejected")).rejects.toThrow(
+      await expect(
+        updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      ).rejects.toThrow(
         "This booking is no longer pending or is unavailable.",
       );
       expect(db.tables.bookings[0].status).toBe(status);
@@ -374,7 +389,9 @@ describe("staff booking actions", () => {
       data.bookings[0].is_updated = updated;
       installInMemorySupabase(data);
 
-      await expect(updateBookingStatus(id, "Rejected")).resolves.toEqual({
+      await expect(
+        updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      ).resolves.toEqual({
         success: true,
       });
       expect(getEmailTemplate).toHaveBeenCalledWith("booking_declined", clinic);
@@ -397,7 +414,9 @@ describe("staff booking actions", () => {
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error("delivery failed"));
     installInMemorySupabase(fixtures());
 
-    await expect(updateBookingStatus(id, "Rejected")).rejects.toThrow(
+    await expect(
+      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+    ).rejects.toThrow(
       "delivery failed",
     );
   });
@@ -405,7 +424,9 @@ describe("staff booking actions", () => {
   it("S1.2.3:T5 [OK] persists Rejected status and returns success", async () => {
     vi.mocked(getEmailTemplate).mockResolvedValue(null);
     const db = installInMemorySupabase(fixtures());
-    await expect(updateBookingStatus(id, "Rejected")).resolves.toEqual({
+    await expect(
+      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+    ).resolves.toEqual({
       success: true,
     });
     expect(db.tables.bookings[0].status).toBe("Rejected");
@@ -415,7 +436,9 @@ describe("staff booking actions", () => {
     installInMemorySupabase(fixtures(), {
       errors: { "bookings:update": "oops" },
     });
-    await expect(updateBookingStatus(id, "Rejected")).rejects.toThrow(
+    await expect(
+      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+    ).rejects.toThrow(
       "Unable to update booking status.",
     );
     expect(getEmailTemplate).not.toHaveBeenCalled();
@@ -425,7 +448,7 @@ describe("staff booking actions", () => {
   it("S1.2.4:T2 [OK] updates a same-clinic pending booking and returns success", async () => {
     const db = installInMemorySupabase(fixtures());
     await expect(
-      updatePendingBooking({ bookingId: id, ...validInput() }),
+      updatePendingBooking({ bookingId: id, ...validEditInput() }),
     ).resolves.toEqual({ success: true });
     expect(db.tables.bookings[0].is_updated).toBe(true);
   });
@@ -442,7 +465,7 @@ describe("staff booking actions", () => {
       const db = installInMemorySupabase(data);
 
       await expect(
-        updatePendingBooking({ bookingId: id, ...validInput() }),
+        updatePendingBooking({ bookingId: id, ...validEditInput() }),
       ).rejects.toThrow(error);
       expect(db.calls.some((c) => c.operation === "update")).toBe(false);
     },
@@ -469,6 +492,10 @@ describe("staff booking actions", () => {
             { branchId: branch, serviceId: service, price: 120, durationMinutes: 30 },
             { branchId: branch, serviceId: "secondary", price: null, durationMinutes: null },
           ],
+          workingHoursByBranch: {
+            [branch]: [{ dayOfWeek: 4, startTime: "09:00", endTime: "17:00" }],
+          },
+          unavailableTimes: [],
         },
       ],
     });
@@ -497,7 +524,7 @@ describe("staff booking actions", () => {
   it("S1.2.4:T5 [OK] trims and normalizes valid patient data on edit", async () => {
     const db = installInMemorySupabase(fixtures());
     await expect(
-      updatePendingBooking({ bookingId: id, ...validInput() }),
+      updatePendingBooking({ bookingId: id, ...validEditInput() }),
     ).resolves.toEqual({ success: true });
     expect(db.tables.bookings[0]).toMatchObject({
       patient_full_name: "Alice",
@@ -526,7 +553,7 @@ describe("staff booking actions", () => {
     async (changes, error) => {
       const db = installInMemorySupabase(fixtures());
       await expect(
-        updatePendingBooking({ bookingId: id, ...validInput(), ...changes }),
+        updatePendingBooking({ bookingId: id, ...validEditInput(changes) }),
       ).rejects.toThrow(error);
       expect(db.calls.some((c) => c.operation === "update")).toBe(false);
     },
@@ -548,7 +575,7 @@ describe("staff booking actions", () => {
       await expect(
         updatePendingBooking({
           bookingId: id,
-          ...validInput({ services: [{ serviceId: service, doctorId: doctor, time }] }),
+          ...validEditInput({ services: [{ serviceId: service, doctorId: doctor, time }] }),
         }),
       ).resolves.toEqual({ success: true });
     }
@@ -577,7 +604,7 @@ describe("staff booking actions", () => {
     await expect(
       updatePendingBooking({
         bookingId: id,
-        ...validInput({ services: [{ serviceId: service, doctorId: doctor, time: "10:00 AM" }] }),
+        ...validEditInput({ services: [{ serviceId: service, doctorId: doctor, time: "10:00 AM" }] }),
       }),
     ).rejects.toThrow("This appointment time is no longer available.");
     expect(db.calls.some((c) => c.operation === "update")).toBe(false);
@@ -595,7 +622,7 @@ describe("staff booking actions", () => {
     const db = installInMemorySupabase(data);
 
     await expect(
-      updatePendingBooking({ bookingId: id, ...validInput() }),
+      updatePendingBooking({ bookingId: id, ...validEditInput() }),
     ).resolves.toEqual({ success: true });
     expect(db.tables.bookings[0]).toMatchObject({
       patient_full_name: "Alice",
@@ -622,7 +649,7 @@ describe("staff booking actions", () => {
       errors: { "bookings:update": "oops" },
     });
     await expect(
-      updatePendingBooking({ bookingId: id, ...validInput() }),
+      updatePendingBooking({ bookingId: id, ...validEditInput() }),
     ).rejects.toThrow("Unable to save booking changes.");
   });
 
