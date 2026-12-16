@@ -352,7 +352,8 @@ export default function BookingWizard({
           <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-500 sm:text-base">
             Thank you for booking with {options.clinicName}. Your
             appointment request has been submitted and is awaiting
-            confirmation from the clinic.
+            confirmation from the clinic. Please check your email for
+            more details.
           </p>
 
           <div className="mt-7 space-y-4 rounded-2xl border border-slate-100 bg-[#F7F9F6] p-5 text-left">

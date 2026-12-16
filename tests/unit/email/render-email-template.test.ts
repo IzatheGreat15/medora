@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderEmailTemplate } from "@/lib/email/render-email-template";
 import type { EmailTemplate } from "@/lib/email/types";
@@ -82,6 +84,66 @@ describe("renderEmailTemplate unit tests", () => {
     expect(() =>
       renderEmailTemplate(baseTemplate, { patient_name: "Ana" }),
     ).toThrow("Unresolved email variables: clinic_name, clinic_logo_url");
+  });
+
+  it("[OK] renders seeded booking_received migration template without unresolved variables", () => {
+    const migrationSql = readFileSync(
+      resolve(
+        process.cwd(),
+        "supabase/migrations/20261216190500_seed_booking_received_email_template.sql",
+      ),
+      "utf8",
+    );
+
+    expect(migrationSql).toContain("'booking_received'");
+    expect(migrationSql).toContain("'Booking Request Received'");
+
+    const subjectMatch = migrationSql.match(
+      /'Booking Request Received',\s*'[^']*',\s*'([^']+)'/,
+    );
+    const bodyMatch = migrationSql.match(/\$email\$([\s\S]*?)\$email\$/);
+
+    expect(subjectMatch?.[1]).toBeTruthy();
+    expect(bodyMatch?.[1]).toBeTruthy();
+
+    const template: EmailTemplate = {
+      id: "tpl-booking-received",
+      clinic_id: null,
+      code: "booking_received",
+      name: "Booking Request Received",
+      subject: subjectMatch![1],
+      body: bodyMatch![1],
+      is_active: true,
+    };
+
+    const rendered = renderEmailTemplate(template, {
+      clinic_name: "Harbor Clinic",
+      clinic_logo_url: "https://medora.test/logo.png",
+      clinic_header_image_url: "https://medora.test/header.png",
+      clinic_contact_url: "https://medora.test/contact",
+      patient_name: "Alex Patient",
+      appointment_date: "February 3, 2026",
+      branch_name: "Central Branch",
+      branch_address: "10 Main Street",
+      services: [
+        {
+          service_name: "Consultation",
+          doctor_name: "Dr Mira Santos",
+          duration: "30 minutes",
+          appointment_time: "9:00 AM",
+          price: "₱850.00",
+        },
+      ],
+    });
+
+    expect(rendered.subject).toContain("Booking Request Received");
+    expect(rendered.subject).toContain("Harbor Clinic");
+    expect(rendered.bodyHtml).toContain("PENDING APPROVAL");
+    expect(rendered.bodyHtml).toContain("Alex Patient");
+    expect(rendered.bodyHtml).toContain("Central Branch");
+    expect(rendered.bodyHtml).toContain("Consultation");
+    expect(rendered.bodyHtml).toContain("Dr Mira Santos");
+    expect(rendered.bodyHtml).toContain("9:00 AM");
   });
 });
 

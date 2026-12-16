@@ -162,7 +162,14 @@ export type E2eDatabase = {
         }
       >;
       emails: Table<
-        { id: string; clinic_id: string },
+        {
+          id: string;
+          clinic_id: string;
+          recipient_email: string;
+          email_type: string | null;
+          subject: string;
+          status: string;
+        },
         { id?: string; clinic_id: string }
       >;
     };

@@ -601,6 +601,9 @@ describe("public booking components", () => {
     expect(
       screen.getByText(/awaiting confirmation from the clinic/),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Please check your email for more details/i),
+    ).toBeInTheDocument();
     expect(screen.getByText("Pending approval")).toBeInTheDocument();
     expect(screen.getByText("Reference: test-reference")).toBeInTheDocument();
     expect(screen.getByText("Consultation")).toBeInTheDocument();
@@ -639,6 +642,9 @@ describe("public booking components", () => {
       "Unable to submit booking",
     );
     expect(screen.queryByText("Booking request received")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Please check your email for more details/i),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Pending approval")).not.toBeInTheDocument();
     expect(screen.queryByText(/Reference:/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm booking" })).toBeEnabled();
