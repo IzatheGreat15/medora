@@ -1,10 +1,13 @@
 
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { cookies } from "next/headers";
 
 import PlatformAdminLayout from "@/components/admin/PlatformAdminLayout";
 import { requirePlatformAdmin } from "@/lib/auth/require-platform-admin";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { CLINIC_ACCESS_COOKIE } from "@/lib/auth/clinic-access";
 
 async function AuthenticatedAdminLayout({
   children,
@@ -15,6 +18,11 @@ async function AuthenticatedAdminLayout({
   await connection();
 
   const { staff } = await requirePlatformAdmin();
+  const admin = createSupabaseAdmin();
+  const [{ data: clinics }, cookieStore] = await Promise.all([
+    admin.from("clinics").select("id, name").order("name"),
+    cookies(),
+  ]);
 
   return (
     <PlatformAdminLayout
@@ -24,6 +32,13 @@ async function AuthenticatedAdminLayout({
         role: staff.role,
         clinic_role: null,
       }}
+      clinics={(clinics ?? []).map((clinic) => ({
+        id: clinic.id,
+        name: clinic.name,
+      }))}
+      selectedClinicId={
+        cookieStore.get(CLINIC_ACCESS_COOKIE)?.value ?? null
+      }
     >
       {children}
     </PlatformAdminLayout>

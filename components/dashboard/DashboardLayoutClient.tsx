@@ -4,6 +4,7 @@
 import { Suspense, useState } from "react";
 import { usePathname } from "next/navigation";
 import DashboardSidebar from "@/components/dashboard/Sidebar";
+import PlatformAdminSidebar from "@/components/admin/PlatformAdminSidebar";
 import DashboardNavbar from "@/components/dashboard/Navbar";
 import AuthProvider from "@/components/providers/AuthProvider";
 import type { DashboardStaff } from "@/lib/auth/types";
@@ -12,10 +13,16 @@ export type { DashboardStaff } from "@/lib/auth/types";
 
 export default function DashboardLayoutClient({
   children,
-  staff
+  staff,
+  isPlatformAdmin,
+  clinics,
+  selectedClinicId,
 }: Readonly<{
   children: React.ReactNode;
   staff: DashboardStaff;
+  isPlatformAdmin: boolean;
+  clinics: { id: string; name: string }[];
+  selectedClinicId: string | null;
 }>) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -33,11 +40,20 @@ export default function DashboardLayoutClient({
           <Suspense
             fallback={<div className="h-screen w-64 bg-[#173F35]" />}
           >
-            <DashboardSidebar
-              staff={staff}
-              collapsed={collapsed}
-              onToggle={() => setCollapsed((value) => !value)}
-            />
+            {isPlatformAdmin ? (
+              <PlatformAdminSidebar
+                collapsed={collapsed}
+                onToggle={() => setCollapsed((value) => !value)}
+                clinics={clinics}
+                selectedClinicId={selectedClinicId}
+              />
+            ) : (
+              <DashboardSidebar
+                staff={staff}
+                collapsed={collapsed}
+                onToggle={() => setCollapsed((value) => !value)}
+              />
+            )}
           </Suspense>
         </div>
 
@@ -57,12 +73,22 @@ export default function DashboardLayoutClient({
                   <div className="h-screen w-64 bg-[#173F35]" />
                 }
               >
-                <DashboardSidebar
-                  staff={staff}
-                  collapsed={false}
-                  onToggle={closeMobileMenu}
-                  onNavigate={closeMobileMenu}
-                />
+                {isPlatformAdmin ? (
+                  <PlatformAdminSidebar
+                    collapsed={false}
+                    onToggle={closeMobileMenu}
+                    onNavigate={closeMobileMenu}
+                    clinics={clinics}
+                    selectedClinicId={selectedClinicId}
+                  />
+                ) : (
+                  <DashboardSidebar
+                    staff={staff}
+                    collapsed={false}
+                    onToggle={closeMobileMenu}
+                    onNavigate={closeMobileMenu}
+                  />
+                )}
               </Suspense>
             </div>
           </div>

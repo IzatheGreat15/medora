@@ -1,16 +1,24 @@
 
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Building2,
   Layers3,
   ChevronLeft,
+  ChevronDown,
   LogOut,
+  CalendarDays,
+  Stethoscope,
+  ClipboardList,
+  Settings,
+  HelpCircle,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
+import { selectClinicAsAdmin } from "@/app/(admin)/admin/clinics/actions";
 
 const navigation = [
   {
@@ -34,14 +42,31 @@ type Props = {
   collapsed: boolean;
   onToggle: () => void;
   onNavigate?: () => void;
+  clinics: { id: string; name: string }[];
+  selectedClinicId: string | null;
 };
 
 export default function PlatformAdminSidebar({
   collapsed,
   onToggle,
   onNavigate,
+  clinics,
+  selectedClinicId,
 }: Props) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [clinicMenuOpen, setClinicMenuOpen] = useState(false);
+  const selectedClinic = clinics.find(
+    (clinic) => clinic.id === selectedClinicId,
+  );
+
+  async function selectClinic(clinicId: string) {
+    if (!clinicId) return;
+    await selectClinicAsAdmin(clinicId);
+    setClinicMenuOpen(false);
+    router.push("/dashboard");
+    router.refresh();
+  }
 
   function isActive(href: string) {
     if (href === "/admin") {
@@ -144,6 +169,84 @@ export default function PlatformAdminSidebar({
             );
           })}
         </nav>
+
+        {!collapsed && (
+          <div className="mt-5">
+            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">
+              Clinic
+            </p>
+            <button
+              type="button"
+              onClick={() => setClinicMenuOpen((open) => !open)}
+              aria-expanded={clinicMenuOpen}
+              className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-left text-sm text-white/80 transition hover:bg-white/10"
+            >
+              <Building2 size={19} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">
+                {selectedClinic?.name ?? "Select clinic"}
+              </span>
+              <ChevronDown
+                size={16}
+                className={`shrink-0 transition-transform ${
+                  clinicMenuOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {clinicMenuOpen && (
+              <div className="mt-1 max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-[#173F35] p-1 shadow-xl">
+                {clinics.map((clinic) => (
+                  <button
+                    key={clinic.id}
+                    type="button"
+                    onClick={() => void selectClinic(clinic.id)}
+                    className={`w-full rounded-lg px-3 py-2 text-left text-sm transition ${
+                      selectedClinicId === clinic.id
+                        ? "bg-white/15 text-white"
+                        : "text-white/65 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    {clinic.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {selectedClinicId && (
+              <nav className="mt-4 space-y-1.5">
+                {[
+                  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+                  { label: "Bookings", href: "/bookings", icon: CalendarDays },
+                  { label: "Branches", href: "/branches", icon: Building2 },
+                  { label: "Doctors", href: "/doctors", icon: Stethoscope },
+                  { label: "Services", href: "/services", icon: ClipboardList },
+                  { label: "Settings", href: "/settings", icon: Settings },
+                  { label: "Help & support", href: "/help", icon: HelpCircle },
+                ].map(({ label, href, icon: Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={onNavigate}
+                    title={collapsed ? label : undefined}
+                    aria-current={
+                      pathname === href || pathname.startsWith(`${href}/`)
+                        ? "page"
+                        : undefined
+                    }
+                    className={`group flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
+                      pathname === href || pathname.startsWith(`${href}/`)
+                        ? "bg-white/15 text-white"
+                        : "text-white/65 hover:bg-white/8 hover:text-white"
+                    }`}
+                  >
+                    <Icon size={19} className="shrink-0 text-white/60 group-hover:text-white" />
+                    <span>{label}</span>
+                  </Link>
+                ))}
+              </nav>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Platform account card */}

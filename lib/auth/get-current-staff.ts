@@ -2,12 +2,15 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import type { User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { DashboardStaff } from "@/components/dashboard/DashboardLayoutClient";
 import { cache } from "react";
+import { CLINIC_ACCESS_COOKIE } from "@/lib/auth/clinic-access";
 
-export const getCurrentStaff = cache(async (): Promise<{ user: any; staff: DashboardStaff }> => {
+export const getCurrentStaff = cache(async (): Promise<{ user: User; staff: DashboardStaff }> => {
   const supabase = await createSupabaseServerClient();
 
   const {
@@ -53,14 +56,21 @@ export const getCurrentStaff = cache(async (): Promise<{ user: any; staff: Dashb
     redirect("/login?error=unauthorized");
   }
 
-  // Platform admins do not belong to a clinic.
+  let selectedClinicId: string | null = null;
   let clinic: { id: string; name: string } | null = null;
 
-  if (validClinicUser) {
+  if (validPlatformAdmin) {
+    const cookieStore = await cookies();
+    selectedClinicId = cookieStore.get(CLINIC_ACCESS_COOKIE)?.value ?? null;
+  }
+
+  if (validClinicUser || selectedClinicId) {
+    const clinicId = validClinicUser ? staff.clinic_id : selectedClinicId;
+
     const { data, error: clinicError } = await admin
       .from("clinics")
       .select("id, name")
-      .eq("id", staff.clinic_id)
+      .eq("id", clinicId)
       .maybeSingle();
 
     if (clinicError || !data) {
@@ -81,8 +91,11 @@ export const getCurrentStaff = cache(async (): Promise<{ user: any; staff: Dashb
     first_name: staff.first_name,
     last_name: staff.last_name,
     role: "clinic_user",
-    clinic_role: staff.clinic_role as "owner" | "manager" | "staff",
-    clinic_id: staff.clinic_id,
+    clinic_role:
+      validPlatformAdmin && clinic
+        ? "owner"
+        : (staff.clinic_role as "owner" | "manager" | "staff"),
+    clinic_id: clinic?.id ?? staff.clinic_id,
     clinic_name: clinic?.name ?? '',
   };
 
