@@ -25,7 +25,7 @@ Patient-facing appointment requests and clinic staff management of booking statu
 | S1.1.4 | Review and submit a booking request | As a patient, I can review my selections and submit a booking request, so that the clinic can consider my appointment. | [As-is spec](./specs/1_bookings_appointments/1.1_public_online_booking/1.1.4_review_and_submit_a_booking_request.md) | [Function](../tests/functions/public_online_booking/public-booking-actions.test.ts) · [Frontend](../tests/frontend/public_online_booking/public-booking-components.test.tsx) · [E2E](../tests/e2e/public_online_booking/public-booking.spec.ts) |
 | S1.1.5 | See that a request is pending | As a patient, I can see that my submitted request is pending rather than confirmed, so that I do not mistake it for an approved appointment. | [As-is spec](./specs/1_bookings_appointments/1.1_public_online_booking/1.1.5_see_that_a_request_is_pending.md) | [Function](../tests/functions/public_online_booking/public-booking-actions.test.ts) · [Frontend](../tests/frontend/public_online_booking/public-booking-components.test.tsx) |
 
-`S1.1.5` captures the current no-confirmation-email-on-submit behavior as a pending-status outcome; it is not a separate implementation task. Public booking submission writes a Pending booking, and the success screen says it is awaiting clinic confirmation.
+`S1.1.5` captures the pending-status outcome on submit: public booking submission writes a `Pending` booking, dispatches the best-effort `booking_received` acknowledgment email, and displays a confirmation screen stating the request is awaiting clinic approval (not yet confirmed).
 
 ### F1.2 · Staff booking management (EM)
 
@@ -77,7 +77,7 @@ The branch page displays the count and plan allowance. The current review did no
 | S2.2.7 | Assign services to doctors | As a clinic administrator, I can assign services and doctor-specific price or duration overrides, so that patients see the correct options when booking. | [As-is spec](./specs/2_clinic_configuration/2.2_doctors/2.2.7_assign_services_to_doctors.md) | [Function](../tests/functions/doctors/doctor-actions.test.ts) · [Frontend](../tests/frontend/doctors/doctors-ui.test.tsx) · [Integration](../tests/integration/doctors/doctors.integration.test.ts) |
 | S2.2.8 | View doctor plan allowance | As a clinic administrator, I can see doctor usage against my plan allowance, so that I can manage the roster within my subscription. | [As-is spec](./specs/2_clinic_configuration/2.2_doctors/2.2.8_view_doctor_plan_allowance.md) | [Function](../tests/functions/doctors/doctor-actions.test.ts) · [Frontend](../tests/frontend/doctors/doctors-ui.test.tsx) · [Integration](../tests/integration/doctors/doctors.integration.test.ts) |
 
-The doctor page shows usage and blocks adding a doctor at the plan limit with an upgrade message.
+The doctor page shows active doctor usage against the plan allowance and hides the Add Doctor button when the plan limit is reached (no inline upgrade banner is rendered).
 
 ### F2.3 · Services (EM)
 
@@ -256,7 +256,7 @@ An unknown article slug returns a not-found result as an acceptance case of S8.1
 
 ## E9 · Role-Based Access Control (RBAC)
 
-Clinic administrators create custom clinic-scoped roles from an extensible, hardcoded object-based CRUD permission registry (`<object>.<action>` strictly scoped to their own `clinic_id`), assign multiple roles to staff members, and enforce union permission checks on protected clinic actions (enforcing `branch.*` in F9.1 while registering all other CRUD-able clinic objects for subsequent phases).
+Clinic administrators create custom clinic-scoped roles from an extensible, hardcoded object-based CRUD permission registry (`<object>.<action>` strictly scoped to their own `clinic_id`), assign multiple roles to staff members, and enforce union permission checks across all 8 active clinic objects (`branch`, `doctor`, `service`, `booking`, `staff`, `role`, `email_template`, `clinic_settings`).
 
 ### F9.1 · Roles, permissions & staff assignment (EM, AC)
 
@@ -313,10 +313,10 @@ These IDs are retained for traceability and must not be reused. Their behavior i
 | E4 Platform Administration | EM | 2 | 9 | 0 | 0 | 0 |
 | E5 Transactional Email | TF | 4 | 9 | 5 | 0 | 0 |
 | E6 Auth & Access | TF, AC | 3 | 7 | 3 | 0 | 0 |
-| E7 Analytics & Dashboard | RA | 2 | 9 | 0 | 0 | 0 |
+| E7 Analytics & Dashboard | RA | 2 | 10 | 0 | 1 | 1 story (`S7.1.6` frontend/function) |
 | E8 Help Center | RA | 1 | 4 | 1 | 0 | 0 |
 | E9 Role-Based Access Control (RBAC) | EM, AC | 2 | 6 | 0 | 6 | 6 stories (unit/function/frontend/integration/E2E) |
-| **Total** | — | **23** | **89** | **9** | **38** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 6 E9 stories covered** |
+| **Total** | — | **23** | **90** | **9** | **39** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 stories covered** |
 
 ## How to use this inventory
 

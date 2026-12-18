@@ -138,7 +138,7 @@ describe("Booking RBAC integration enforcement (S9.2.2)", () => {
     }
   });
 
-  it("[NG] — booking.view only rejects updateBookingStatus and leaves booking status unchanged in Postgres", async (ctx) => {
+  it("S9.2.2:T10 [NG] — booking.view only rejects updateBookingStatus and leaves booking status unchanged in Postgres", async (ctx) => {
     if (!hasIntegrationDb) {
       ctx.skip();
       return;

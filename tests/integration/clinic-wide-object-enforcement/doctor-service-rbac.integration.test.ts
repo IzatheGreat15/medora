@@ -382,7 +382,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
     }
   });
 
-  it("[NG] — service.view only rejects createService and inserts no service row", async (ctx) => {
+  it("S9.2.1:T21 [NG] — service.view only rejects createService and inserts no service row", async (ctx) => {
     if (!hasIntegrationDb) {
       ctx.skip();
       return;

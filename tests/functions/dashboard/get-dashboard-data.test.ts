@@ -115,7 +115,7 @@ describe("getDashboardData", () => {
     vi.useRealTimers();
   });
 
-  it("S7.1.6:T3 [OK] — counts all pending bookings with clinic scope and permission-gated dashboard queries", async () => {
+  it("S7.1.6:T3 [OK] — queries only permitted booking tables with clinic scope and omits unpermitted doctors/branches", async () => {
     const db = createDashboardSupabaseDouble({
       bookings: [
         {
@@ -264,7 +264,11 @@ describe("getDashboardData", () => {
       ],
     });
 
-    const data = await getDashboardData(clinicId);
+    const data = await getDashboardData(clinicId, {
+      canViewBookings: true,
+      canViewDoctors: false,
+      canViewBranches: false,
+    });
 
     // 3 pending parent bookings for this clinic: Dec 10, Dec 18, Jan 5
     expect(data.stats.awaitingApproval).toBe(3);
@@ -274,13 +278,32 @@ describe("getDashboardData", () => {
 
     // 1 completed booking in Dec 2026 up to today (Dec 3)
     expect(data.stats.completedThisMonth).toBe(1);
-    expect(data.stats.doctors).toBe(1);
+    expect(data.stats.doctors).toBe(0);
+    expect(data.branches).toEqual([]);
+    expect(data.doctorsOnDuty).toEqual([]);
 
     // Today's appointments still lists only Dec 10 services sorted by time
     expect(data.todayAppointments.map((a) => `${a.time} ${a.service}`)).toEqual([
       "09:30 X-Ray",
       "11:00 Dental Cleaning",
     ]);
+
+    // Unpermitted tables must not be queried at all
+    const queriedTables = new Set(db.calls.map((call) => call.table));
+    expect(queriedTables.has("doctors")).toBe(false);
+    expect(queriedTables.has("doctor_branches")).toBe(false);
+    expect(queriedTables.has("doctor_working_hours")).toBe(false);
+    expect(queriedTables.has("branches")).toBe(false);
+
+    // Every executed query must include .eq("clinic_id", clinicId)
+    expect(db.calls.length).toBeGreaterThan(0);
+    for (const call of db.calls) {
+      expect(
+        call.filters.some(
+          ([op, key, val]) => op === "eq" && key === "clinic_id" && val === clinicId,
+        ),
+      ).toBe(true);
+    }
 
     // Verify the pending bookings query has no date filter
     const pendingQuery = db.calls.find(
@@ -311,7 +334,62 @@ describe("getDashboardData", () => {
     expect(monthlyQuery).toBeDefined();
   });
 
-  it("throws a descriptive error when pending bookings query fails", async () => {
+  it("S7.1.6:T4 [NG] — fails closed with empty/omitted access flags and executes no cross-clinic reads", async () => {
+    const db = createDashboardSupabaseDouble({
+      bookings: [
+        {
+          id: "booking-other-clinic",
+          clinic_id: otherClinicId,
+          patient_full_name: "Other Clinic Patient",
+          branch_id: branchId,
+          appointment_date: "2026-12-10",
+          status: "Pending",
+          booking_services: [],
+        },
+        {
+          id: "booking-own-clinic",
+          clinic_id: clinicId,
+          patient_full_name: "Own Clinic Patient",
+          branch_id: branchId,
+          appointment_date: "2026-12-10",
+          status: "Pending",
+          booking_services: [],
+        },
+      ],
+      doctors: [
+        {
+          id: doctorId,
+          clinic_id: clinicId,
+          name: "Dr. Maria Santos",
+          specialty: "General Medicine",
+          status: "Active",
+        },
+      ],
+      branches: [
+        {
+          id: branchId,
+          clinic_id: clinicId,
+          name: "Main Branch",
+        },
+      ],
+    });
+
+    const data = await getDashboardData(clinicId);
+
+    expect(db.calls).toHaveLength(0);
+    expect(data.stats).toEqual({
+      appointmentsForMonth: 0,
+      awaitingApproval: 0,
+      doctors: 0,
+      completedThisMonth: 0,
+    });
+    expect(data.branches).toEqual([]);
+    expect(data.todayAppointments).toEqual([]);
+    expect(data.doctorsOnDuty).toEqual([]);
+    expect(data.analyticsBookings).toEqual([]);
+  });
+
+  it("[NG] throws a descriptive error when pending bookings query fails", async () => {
     createDashboardSupabaseDouble(
       { bookings: [], doctors: [], branches: [], doctor_branches: [] },
       {
@@ -325,12 +403,12 @@ describe("getDashboardData", () => {
       },
     );
 
-    await expect(getDashboardData(clinicId)).rejects.toThrow(
-      "Dashboard pending bookings failed: pending query boom",
-    );
+    await expect(
+      getDashboardData(clinicId, { canViewBookings: true }),
+    ).rejects.toThrow("Dashboard pending bookings failed: pending query boom");
   });
 
-  it("throws a descriptive error when monthly appointments query fails", async () => {
+  it("[NG] throws a descriptive error when monthly appointments query fails", async () => {
     createDashboardSupabaseDouble(
       { bookings: [], doctors: [], branches: [], doctor_branches: [] },
       {
@@ -345,8 +423,8 @@ describe("getDashboardData", () => {
       },
     );
 
-    await expect(getDashboardData(clinicId)).rejects.toThrow(
-      "Dashboard monthly appointments failed: monthly query boom",
-    );
+    await expect(
+      getDashboardData(clinicId, { canViewBookings: true }),
+    ).rejects.toThrow("Dashboard monthly appointments failed: monthly query boom");
   });
 });

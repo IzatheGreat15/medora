@@ -234,4 +234,71 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
     await expect(deleteClinicRole(ROLE_A1)).rejects.toThrow(/not found|authorized/i);
     expect(db.tables.roles[0].name).toBe("Clinic A Role");
   });
+
+  it("S9.1.1:T19 [NG] — non-owner cannot grant unheld permissions or edit/delete a role assigned to themselves", async () => {
+    const STAFF_A1 = "12121212-1212-1212-1212-121212121212";
+    const ROLE_SELF = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+    const ROLE_OTHER = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+
+    const db = installInMemorySupabase({
+      roles: [
+        { id: ROLE_SELF, clinic_id: CLINIC_A, name: "Self Role" },
+        { id: ROLE_OTHER, clinic_id: CLINIC_A, name: "Other Role" },
+      ],
+      role_permissions: [
+        { role_id: ROLE_SELF, permission_key: "role.view" },
+        { role_id: ROLE_SELF, permission_key: "role.create" },
+        { role_id: ROLE_SELF, permission_key: "role.update" },
+        { role_id: ROLE_SELF, permission_key: "role.delete" },
+        { role_id: ROLE_OTHER, permission_key: "branch.view" },
+      ],
+      staff_roles: [{ staff_id: STAFF_A1, role_id: ROLE_SELF }],
+    });
+
+    vi.mocked(getCurrentStaff).mockResolvedValue({
+      user: { id: STAFF_A1 } as never,
+      staff: {
+        id: STAFF_A1,
+        clinic_id: CLINIC_A,
+        clinic_name: "Clinic A",
+        first_name: "Elena",
+        last_name: "Santos",
+        role: "clinic_user",
+        clinic_role: "staff",
+      },
+    });
+
+    await expect(
+      createClinicRole({
+        name: "Escalated Role",
+        permissions: ["branch.view", "clinic_settings.update"],
+      }),
+    ).rejects.toThrow(/cannot grant permissions you do not hold/i);
+
+    await expect(
+      updateClinicRole({
+        id: ROLE_OTHER,
+        name: "Other Role Escalated",
+        permissions: ["doctor.delete"],
+      }),
+    ).rejects.toThrow(/cannot grant permissions you do not hold/i);
+
+    await expect(
+      updateClinicRole({
+        id: ROLE_SELF,
+        name: "Self Edited",
+        permissions: ["role.view"],
+      }),
+    ).rejects.toThrow(/currently assigned to your own account/i);
+
+    await expect(deleteClinicRole(ROLE_SELF)).rejects.toThrow(
+      /currently assigned to your own account/i,
+    );
+
+    expect(db.tables.roles).toHaveLength(2);
+    expect(db.tables.roles.find((r) => r.id === ROLE_OTHER)?.name).toBe("Other Role");
+    expect(db.tables.role_permissions.filter((p) => p.role_id === ROLE_OTHER)).toEqual([
+      { role_id: ROLE_OTHER, permission_key: "branch.view" },
+    ]);
+  });
 });

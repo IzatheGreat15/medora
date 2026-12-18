@@ -10,6 +10,9 @@ import { processEmailQueue } from "@/lib/email";
 import { GET } from "@/app/api/cron/process-emails/route";
 
 describe("GET /api/cron/process-emails", () => {
+  // Note: Unauthenticated GET access (with CRON_SECRET disabled) is an intentional
+  // temporary workaround matching app/api/cron/process-emails/route.ts and must be
+  // re-enabled before production hardening.
   beforeEach(() => {
     vi.clearAllMocks();
   });
