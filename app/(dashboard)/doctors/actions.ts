@@ -3,9 +3,8 @@
 
 import "server-only";
 
-import { requireClinicUser } from "@/lib/auth/require-clinic-user";
+import { requirePermission } from "@/lib/auth/require-permission";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { getClinicContext } from "../bookings/actions";
 
 export type DoctorStatus = "Active" | "Inactive";
 
@@ -61,7 +60,7 @@ type DoctorWithBranches = {
 };
 
 export async function getDoctors(): Promise<DoctorTableItem[]> {
-  const { clinicId } = await requireClinicUser();
+  const { clinicId } = await requirePermission("doctor.view");
   const supabase = createSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -104,7 +103,7 @@ export async function getDoctors(): Promise<DoctorTableItem[]> {
 }
 
 export async function getDoctorBranchOptions(): Promise<DoctorBranchOption[]> {
-  const { clinicId } = await requireClinicUser();
+  const { clinicId } = await requirePermission("doctor.view");
   const supabase = createSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -123,7 +122,7 @@ export async function getDoctorBranchOptions(): Promise<DoctorBranchOption[]> {
 }
 
 export async function createDoctor(input: CreateDoctorInput) {
-  const { clinicId, staff } = await requireClinicUser();
+  const { clinicId, staff } = await requirePermission("doctor.create");
   const supabase = createSupabaseAdmin();
 
   const name = input.name.trim();
@@ -208,7 +207,7 @@ export async function createDoctor(input: CreateDoctorInput) {
 }
 
 export async function deleteDoctor(doctorId: string) {
-  const { clinicId } = await requireClinicUser();
+  const { clinicId } = await requirePermission("doctor.delete");
   const supabase = createSupabaseAdmin();
 
   // Verify ownership before removing any records.
@@ -289,7 +288,7 @@ export async function deleteDoctor(doctorId: string) {
 }
 
 export async function getDoctorLimit(): Promise<number> {
-  const { supabase, clinicId } = await getClinicContext();
+  const { admin: supabase, clinicId } = await requirePermission("doctor.view");
 
   const { data: clinic, error: clinicError } = await supabase
     .from("clinics")
@@ -313,7 +312,7 @@ export async function getDoctorLimit(): Promise<number> {
 }
 
 export async function getDoctorSchedules(): Promise<DoctorScheduleItem[]> {
-  const { clinicId } = await requireClinicUser();
+  const { clinicId } = await requirePermission("doctor.view");
   const supabase = createSupabaseAdmin();
 
   const { data: assignments, error: assignmentsError } = await supabase

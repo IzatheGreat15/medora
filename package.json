@@ -15,7 +15,6 @@
     "test:api": "playwright test --project=api",
     "test:e2e": "playwright test --project=e2e",
     "test:evidence:vitest": "vitest run tests/functions/public_online_booking/public-booking-actions.test.ts tests/frontend/public_online_booking/public-booking-components.test.tsx -t \"S1[.]1[.]1:T(2|7)\" --reporter=default --reporter=json --outputFile.json=test-evidence-pilot/vitest/results.json",
-    "test:evidence:e2e": "playwright test --config=playwright.evidence.config.ts --project=e2e --grep \"S1[.]1[.]1:T12\"",
     "test:design": "node --test scripts/check-test-designs.test.mjs && node scripts/check-test-designs.mjs",
     "test:design:stamp": "node scripts/check-test-designs.mjs --stamp",
     "postinstall": "node ./postinstall.js"

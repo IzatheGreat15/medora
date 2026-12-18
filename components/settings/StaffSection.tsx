@@ -24,9 +24,14 @@ import {
   deleteClinicStaff,
   type ClinicStaffMember,
 } from "./actions";
+import {
+  getClinicRoles,
+  type ClinicRole,
+} from "@/app/(dashboard)/settings/roles/actions";
 import Toast, { ToastType } from "../shared/Toast";
 import LoadingSpinner from "../shared/LoadingSpinner";
 import CustomSelect from "../shared/CustomSelect";
+import { usePermissions } from "@/components/providers/PermissionsProvider";
 
 type StaffStatus = "Active" | "Inactive";
 type StaffMember = ClinicStaffMember;
@@ -40,11 +45,21 @@ type ConfirmationState = {
 };
 
 export default function StaffSection() {
+  const { hasPermission } = usePermissions();
+  const canCreateStaff = hasPermission("staff.create");
+  const canUpdateStaff = hasPermission("staff.update");
+  const canDeleteStaff = hasPermission("staff.delete");
+  const canViewRoles = hasPermission("role.view");
+  const showActionsColumn = canUpdateStaff || canDeleteStaff;
+
   const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<ClinicRole[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All statuses");
 
   const [isLoading, setIsLoading] = useState(true);
+  const [accessError, setAccessError] = useState<string | null>(null);
+  const [rolesAccessDenied, setRolesAccessDenied] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<ConfirmationState | null>(null);
@@ -55,6 +70,7 @@ export default function StaffSection() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const [toast, setToast] = useState<{
     message: string;
     type: ToastType;
@@ -73,23 +89,35 @@ export default function StaffSection() {
 
   const loadStaff = useCallback(async () => {
     setIsLoading(true);
+    setAccessError(null);
 
     try {
       const result = await getClinicStaff();
+      let rolesResult: ClinicRole[] = [];
+      if (canViewRoles) {
+        try {
+          rolesResult = await getClinicRoles();
+          setRolesAccessDenied(false);
+        } catch {
+          setRolesAccessDenied(true);
+        }
+      } else {
+        setRolesAccessDenied(true);
+      }
       setStaff(result);
+      setAvailableRoles(rolesResult);
     } catch (error) {
       console.error("Failed to load clinic staff:", error);
-
-      showToast(
+      const message =
         error instanceof Error
           ? error.message
-          : "Something went wrong while loading staff.",
-        "error",
-      );
+          : "Something went wrong while loading staff.";
+      setAccessError(message);
+      showToast(message, "error");
     } finally {
       setIsLoading(false);
     }
-  }, [showToast]);
+  }, [canViewRoles, showToast]);
 
   useEffect(() => {
     void loadStaff();
@@ -116,6 +144,7 @@ export default function StaffSection() {
     setEditingStaff(null);
     setName("");
     setEmail("");
+    setSelectedRoleIds([]);
     setIsModalOpen(true);
   }
 
@@ -123,6 +152,7 @@ export default function StaffSection() {
     setEditingStaff(member);
     setName(member.name);
     setEmail(member.email);
+    setSelectedRoleIds((member.roles ?? []).map((r) => r.id));
     setIsModalOpen(true);
   }
 
@@ -133,6 +163,15 @@ export default function StaffSection() {
     setEditingStaff(null);
     setName("");
     setEmail("");
+    setSelectedRoleIds([]);
+  }
+
+  function toggleRoleSelection(roleId: string) {
+    setSelectedRoleIds((prev) =>
+      prev.includes(roleId)
+        ? prev.filter((id) => id !== roleId)
+        : [...prev, roleId],
+    );
   }
 
   async function handleSaveStaff(
@@ -167,6 +206,7 @@ export default function StaffSection() {
           id: editingStaff.id,
           name: cleanName,
           email: cleanEmail,
+          roleIds: rolesAccessDenied ? undefined : selectedRoleIds,
         });
 
         if (!result.success) {
@@ -177,6 +217,7 @@ export default function StaffSection() {
         setEditingStaff(null);
         setName("");
         setEmail("");
+        setSelectedRoleIds([]);
 
         showToast(result.message || `${cleanName}'s details were updated.`);
 
@@ -185,6 +226,7 @@ export default function StaffSection() {
         const result = await createClinicStaff({
           name: cleanName,
           email: cleanEmail,
+          roleIds: selectedRoleIds,
         });
 
         if (!result.success) {
@@ -195,6 +237,7 @@ export default function StaffSection() {
         setEditingStaff(null);
         setName("");
         setEmail("");
+        setSelectedRoleIds([]);
 
         showToast(
           result.warning ||
@@ -344,14 +387,16 @@ export default function StaffSection() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#176B55] px-4 text-sm font-semibold text-white transition hover:bg-[#173F35] focus:outline-none focus:ring-2 focus:ring-[#82A995] focus:ring-offset-2"
-          >
-            <Plus size={17} />
-            Add staff
-          </button>
+          {!accessError && canCreateStaff && (
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#176B55] px-4 text-sm font-semibold text-white transition hover:bg-[#173F35] focus:outline-none focus:ring-2 focus:ring-[#82A995] focus:ring-offset-2"
+            >
+              <Plus size={17} />
+              Add staff
+            </button>
+          )}
         </div>
 
         <div className="p-4 sm:p-6">
@@ -406,6 +451,13 @@ export default function StaffSection() {
                 size={28}
               />
             </div>
+          ) : accessError ? (
+            <div role="alert" className="py-12 text-center">
+              <p className="text-base font-semibold text-[#173F35]">
+                Access Restricted
+              </p>
+              <p className="mt-1 text-sm text-slate-500">{accessError}</p>
+            </div>
           ) : filteredStaff.length > 0 ? (
             /* Staff table */
             <div className="mt-2 overflow-x-auto">
@@ -421,9 +473,11 @@ export default function StaffSection() {
                     <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
                       Status
                     </th>
-                    <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      Actions
-                    </th>
+                    {showActionsColumn && (
+                      <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">
+                        Actions
+                      </th>
+                    )}
                   </tr>
                 </thead>
 
@@ -462,15 +516,29 @@ export default function StaffSection() {
                           </div>
                         </td>
 
-                        {/* Phase 1 access */}
+                        {/* Assigned roles */}
                         <td className="px-3 py-4">
-                          <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-                            <ShieldCheck
-                              size={15}
-                              className="text-[#82A995]"
-                            />
-                            Full access
-                          </span>
+                          {member.clinic_role === "owner" ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DDF3E7] px-2.5 py-1 text-xs font-semibold text-[#176B55]">
+                              <ShieldCheck size={14} />
+                              Clinic Owner
+                            </span>
+                          ) : (member.roles ?? []).length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {member.roles.map((role) => (
+                                <span
+                                  key={role.id}
+                                  className="inline-flex items-center rounded-md border border-slate-200 bg-[#F7F9F6] px-2 py-0.5 text-xs font-medium text-[#173F35]"
+                                >
+                                  {role.name}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">
+                              No roles assigned
+                            </span>
+                          )}
                         </td>
 
                         {/* Status */}
@@ -494,65 +562,73 @@ export default function StaffSection() {
                         </td>
 
                         {/* Actions */}
-                        <td className="px-3 py-4">
-                          <div className="flex items-center justify-end gap-1">
-                            {/* Edit */}
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(member)}
-                              disabled={isProcessing}
-                              aria-label={`Edit ${member.name}`}
-                              title="Edit staff"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#DDF3E7] hover:text-[#176B55] focus:outline-none focus:ring-2 focus:ring-[#82A995] disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Pencil size={16} />
-                            </button>
-
-                            {/* Activate / Deactivate */}
-                            <button
-                              type="button"
-                              onClick={() => toggleStatus(member)}
-                              disabled={isProcessing}
-                              aria-label={
-                                member.status === "Active"
-                                  ? `Deactivate ${member.name}`
-                                  : `Activate ${member.name}`
-                              }
-                              title={
-                                member.status === "Active"
-                                  ? "Deactivate staff"
-                                  : "Activate staff"
-                              }
-                              className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition focus:outline-none focus:ring-2 focus:ring-[#82A995] disabled:cursor-not-allowed disabled:opacity-40 ${
-                                member.status === "Active"
-                                  ? "text-amber-600 hover:bg-amber-50"
-                                  : "text-[#176B55] hover:bg-[#DDF3E7]"
-                              }`}
-                            >
-                              {isProcessing ? (
-                                <LoadingSpinner
-                                  label={`${member.status === "Active" ? "Deactivating" : "Activating"} ${member.name}`}
-                                  showLabel={false}
-                                  size={16}
-                                />
-                              ) : (
-                                <UserRoundX size={17} />
+                        {showActionsColumn && (
+                          <td className="px-3 py-4">
+                            <div className="flex items-center justify-end gap-1">
+                              {/* Edit */}
+                              {canUpdateStaff && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(member)}
+                                  disabled={isProcessing}
+                                  aria-label={`Edit ${member.name}`}
+                                  title="Edit staff"
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#DDF3E7] hover:text-[#176B55] focus:outline-none focus:ring-2 focus:ring-[#82A995] disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <Pencil size={16} />
+                                </button>
                               )}
-                            </button>
 
-                            {/* Delete */}
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteStaff(member)}
-                              disabled={isProcessing}
-                              aria-label={`Delete ${member.name}`}
-                              title="Delete staff"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-200 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        </td>
+                              {/* Activate / Deactivate */}
+                              {canUpdateStaff && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleStatus(member)}
+                                  disabled={isProcessing}
+                                  aria-label={
+                                    member.status === "Active"
+                                      ? `Deactivate ${member.name}`
+                                      : `Activate ${member.name}`
+                                  }
+                                  title={
+                                    member.status === "Active"
+                                      ? "Deactivate staff"
+                                      : "Activate staff"
+                                  }
+                                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition focus:outline-none focus:ring-2 focus:ring-[#82A995] disabled:cursor-not-allowed disabled:opacity-40 ${
+                                    member.status === "Active"
+                                      ? "text-amber-600 hover:bg-amber-50"
+                                      : "text-[#176B55] hover:bg-[#DDF3E7]"
+                                  }`}
+                                >
+                                  {isProcessing ? (
+                                    <LoadingSpinner
+                                      label={`${member.status === "Active" ? "Deactivating" : "Activating"} ${member.name}`}
+                                      showLabel={false}
+                                      size={16}
+                                    />
+                                  ) : (
+                                    <UserRoundX size={17} />
+                                  )}
+                                </button>
+                              )}
+
+                              {/* Delete */}
+                              {canDeleteStaff && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteStaff(member)}
+                                  disabled={isProcessing}
+                                  aria-label={`Delete ${member.name}`}
+                                  title="Delete staff"
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-200 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -573,7 +649,9 @@ export default function StaffSection() {
               <p className="mt-1 text-sm text-slate-500">
                 {search || statusFilter !== "All statuses"
                   ? "Try another search or change the status filter."
-                  : "Add your first staff member to get started."}
+                  : canCreateStaff
+                    ? "Add your first staff member to get started."
+                    : "No staff members have been added yet."}
               </p>
             </div>
           )}
@@ -582,9 +660,8 @@ export default function StaffSection() {
           <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">
             <ShieldCheck size={16} className="mt-0.5 shrink-0" />
             <p>
-              All active staff members currently have full access to
-              clinic features. Role-based permissions will be available
-              in a future phase.
+              Staff permissions are aggregated from their assigned clinic roles.
+              Clinic owners retain full clinic access.
             </p>
           </div>
         </div>
@@ -680,6 +757,42 @@ export default function StaffSection() {
                     disabled={isSaving}
                     className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7] disabled:bg-slate-50"
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <span className="block text-sm font-medium text-[#173F35]">
+                    Roles
+                  </span>
+                  {rolesAccessDenied ? (
+                    <p
+                      role="status"
+                      className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800"
+                    >
+                      You don&apos;t have permission to view or change role assignments.
+                    </p>
+                  ) : availableRoles.length === 0 ? (
+                    <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+                      No custom roles created yet. Create roles in Settings &gt; Roles.
+                    </p>
+                  ) : (
+                    <div className="max-h-40 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3">
+                      {availableRoles.map((role) => (
+                        <label
+                          key={role.id}
+                          className="flex cursor-pointer items-center gap-2.5 text-sm text-[#173F35]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedRoleIds.includes(role.id)}
+                            onChange={() => toggleRoleSelection(role.id)}
+                            disabled={isSaving}
+                            className="h-4 w-4 accent-[#176B55]"
+                          />
+                          <span>{role.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-start gap-2 rounded-xl bg-[#F7F9F6] p-3 text-sm text-slate-600">

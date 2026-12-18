@@ -661,7 +661,12 @@ export default function EditBookingModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="booking-modal-title"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4"
+    >
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
@@ -670,7 +675,10 @@ export default function EditBookingModal({
               {booking ? "Pending booking" : "New booking"}
             </p>
 
-            <h2 className="mt-1 text-xl font-bold text-[#173F35]">
+            <h2
+              id="booking-modal-title"
+              className="mt-1 text-xl font-bold text-[#173F35]"
+            >
               {booking ? "Edit booking" : "Add booking"}
             </h2>
 
@@ -777,6 +785,7 @@ export default function EditBookingModal({
 
                   <CustomSelect
                     required
+                    aria-label="Branch"
                     value={branchId}
                     onValueChange={handleBranchChange}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#176B55]"
@@ -876,7 +885,7 @@ export default function EditBookingModal({
                           </h5>
 
                           {/* Only available when adding */}
-                          {/* {!isEditing && ( */}
+                          {!isEditing && (
                             <button
                               type="button"
                               onClick={() => handleRemoveService(index)}
@@ -885,7 +894,7 @@ export default function EditBookingModal({
                               <Trash2 size={14} />
                               Remove
                             </button>
-                          {/* )} */}
+                          )}
                         </div>
 
                         <div className="space-y-3">
@@ -897,6 +906,7 @@ export default function EditBookingModal({
 
                             <CustomSelect
                               required
+                              aria-label="Service"
                               value={selection.serviceId}
                               onValueChange={(value) =>
                                 handleServiceChange(index, value)
@@ -929,6 +939,7 @@ export default function EditBookingModal({
 
                             <CustomSelect
                               required
+                              aria-label="Doctor"
                               value={selection.doctorId}
                               onValueChange={(value) =>
                                 handleDoctorChange(index, value)

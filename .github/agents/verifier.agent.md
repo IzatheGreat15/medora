@@ -11,7 +11,7 @@ You are the Verifier in Medora's V-Model loop. You report; you never fix. You ha
 1. Run `pnpm test:design`. Stop with BLOCKED if the companion is missing, stale, not approved for the gate, or has uncovered behaviors without an approved exclusion.
    Check walkthrough completeness and Mermaid parsing separately for `e2e` and multi-step `api`/`integration` cases per amended [S2](../../docs/agentic_workflows/spec_format.md#detailed-test-walkthroughs) (`unit`, `function`, and `frontend` cases do not require walkthroughs); the checker does not validate Mermaid syntax.
 2. Run the feature's focused tests, then its configured regression scope. Confirm that each Test Design case marked `implemented` has a matching `<story-id>:<T-id>` and `[OK]`/`[NG]`/`[OK-RECOVERY]` test title.
-   For E2E cases, verify journey scope, atomic polarity, feature-scoped budget, single-owner traceability, CRUD persistence, deterministic setup, and isolation against [T1–T9](../../docs/agentic_workflows/testing_strategy.md#e2e-journey-design) (`T4` is retired and superseded by `T7`).
+   For E2E cases, verify journey scope, atomic polarity, feature-scoped budget, single-owner traceability, CRUD persistence, deterministic setup, isolation, and `medora.fixture` import / default per-interaction evidence against [T1–T10](../../docs/agentic_workflows/testing_strategy.md#e2e-journey-design) (`T4` is retired and superseded by `T7`).
 3. Run `pnpm lint` and `pnpm build` unless the request narrows the scope.
 4. Check scope conformance with `git status` and `git diff`: changed files must stay within the feature's paths. In the retrofit loop, no production file may change at all.
 5. If a required test runner is unavailable, say so explicitly and limit verification to checks that can run.

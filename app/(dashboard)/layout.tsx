@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 
 import { requireClinicUser } from "@/lib/auth/require-clinic-user";
+import { getEffectivePermissions } from "@/lib/auth/require-permission";
 import DashboardLayoutClient from "@/components/dashboard/DashboardLayoutClient";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 
@@ -13,10 +14,16 @@ async function AuthenticatedDashboard({
 }) {
   await connection();
 
-  const { staff } = await requireClinicUser();
+  const { staff, clinicId } = await requireClinicUser();
+  const effectivePermissions = await getEffectivePermissions(
+    staff.id,
+    clinicId,
+    staff.clinic_role,
+  );
 
   return (
     <DashboardLayoutClient
+      key={staff.id}
       staff={{
         id: staff.id,
         first_name: staff.first_name,
@@ -26,6 +33,7 @@ async function AuthenticatedDashboard({
         clinic_id: staff.clinic_id!,
         clinic_name: staff.clinic_name,
       }}
+      permissions={Array.from(effectivePermissions)}
     >
       {children}
     </DashboardLayoutClient>

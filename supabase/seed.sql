@@ -1,6 +1,6 @@
 -- Local development only. This creates 500 synthetic records in each table
 -- that was empty when the seed was designed. Existing data is never replaced.
--- Seeded staff accounts are banned and have no password; emails are not queued.
+-- Seeded staff accounts use the password "password" for local sign-in; emails are not queued.
 DO $seed$
 DECLARE
   table_name text;
@@ -12,6 +12,9 @@ DECLARE
   service_id uuid;
   assignment_id uuid;
   staff_id uuid;
+  staff_email text;
+  identity_id uuid;
+  password_hash text;
   booking_id uuid;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
@@ -37,6 +40,13 @@ BEGIN
     RAISE EXCEPTION 'Cannot seed: synthetic auth users already exist';
   END IF;
 
+  PERFORM set_config(
+    'search_path',
+    current_setting('search_path') || ', extensions',
+    true
+  );
+  password_hash := crypt('password', gen_salt('bf', 10));
+
   FOR i IN 1..500 LOOP
     clinic_id := md5('medora-local-seed:clinic:' || i)::uuid;
     branch_id := md5('medora-local-seed:branch:' || i)::uuid;
@@ -44,17 +54,88 @@ BEGIN
     service_id := md5('medora-local-seed:service:' || i)::uuid;
     assignment_id := md5('medora-local-seed:assignment:' || i)::uuid;
     staff_id := md5('medora-local-seed:staff:' || i)::uuid;
+    staff_email := 'medora.seed.' || i || '@example.invalid';
+    identity_id := md5('medora-local-seed:identity:' || i)::uuid;
 
     INSERT INTO public.clinics (id, name, contact_email, status)
     VALUES (clinic_id, 'Demo Clinic ' || i, 'clinic.' || i || '@example.invalid', 'active');
 
     INSERT INTO auth.users (
-      id, aud, role, email, encrypted_password, banned_until,
-      raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+      instance_id,
+      id,
+      aud,
+      role,
+      email,
+      encrypted_password,
+      email_confirmed_at,
+      banned_until,
+      raw_app_meta_data,
+      raw_user_meta_data,
+      confirmation_token,
+      recovery_token,
+      email_change,
+      email_change_token_new,
+      email_change_token_current,
+      phone_change,
+      phone_change_token,
+      reauthentication_token,
+      is_sso_user,
+      is_anonymous,
+      created_at,
+      updated_at
     ) VALUES (
-      staff_id, 'authenticated', 'authenticated',
-      'medora.seed.' || i || '@example.invalid', NULL, '9999-12-31 00:00:00+00',
-      '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()
+      '00000000-0000-0000-0000-000000000000',
+      staff_id,
+      'authenticated',
+      'authenticated',
+      staff_email,
+      password_hash,
+      now(),
+      NULL,
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      jsonb_build_object(
+        'sub', staff_id::text,
+        'email', staff_email,
+        'email_verified', true,
+        'phone_verified', false
+      ),
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      false,
+      false,
+      now(),
+      now()
+    );
+
+    INSERT INTO auth.identities (
+      id,
+      user_id,
+      provider_id,
+      identity_data,
+      provider,
+      last_sign_in_at,
+      created_at,
+      updated_at
+    ) VALUES (
+      identity_id,
+      staff_id,
+      staff_id::text,
+      jsonb_build_object(
+        'sub', staff_id::text,
+        'email', staff_email,
+        'email_verified', true,
+        'phone_verified', false
+      ),
+      'email',
+      now(),
+      now(),
+      now()
     );
 
     INSERT INTO public.staff (id, clinic_id, first_name, last_name, role, clinic_role)

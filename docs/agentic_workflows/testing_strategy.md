@@ -44,8 +44,7 @@ Do not force every layer onto each story:
 - **T7 — Single-Owner E2E Traceability.** Every E2E `test()` block carries **exactly one** owner `<story-id>:<T-id>` marker plus its polarity tag (`[OK]` / `[NG]` / `[OK-RECOVERY]`) in its test title (e.g., `S1.1.1:T9 [OK] — patient submits a multi-service booking`). When a single E2E journey traverses multiple stories, assign one owner story/case ID; sibling story Test Designs reference that owner case in their `Scope and isolation` section rather than stuffing multiple `S#:T#` markers into one test title.
 - **T8 — CRUD Persistence & Mandatory `NG-Auth` / `NG-Tenant` Guardrails.** Every mutating `E2E [OK]` CRUD test must verify persisted state (via page reload, subsequent UI read, or isolated DB query) rather than asserting toasts alone. Because `createSupabaseAdmin()` (`lib/supabase/admin.ts`) and `lib/db/audited-mutations.ts` bypass Postgres RLS via the service-role key, every authenticated Server Action and Route Handler MUST have explicit `[NG]` tests covering unauthorized/wrong-role access (`NG-Auth`) and cross-`clinic_id` access (`NG-Tenant`) asserting denial and unchanged DB state.
 - **T9 — Parallel-Safe Ephemeral Fixtures & Zero-Leak Env Isolation.** Never share one mutating clinic across parallel Playwright workers (`fullyParallel: true`). Provision per-test synthetic fixtures via Playwright `test.extend` with guaranteed `try/finally` cleanup deleting `emails → bookings → clinics → auth.users` even on failure. In `playwright.config.ts`, verify `NEXT_PUBLIC_SUPABASE_ANON_KEY` aligns with `E2E_SUPABASE_URL` when `E2E_TEST_DATABASE=1`, and enforce `EMAIL_TRANSPORT=sink` while stripping `GMAIL_REFRESH_TOKEN` unless live Gmail is explicitly opted in.
-
-Screenshot and report collection remains a pilot (`playwright.evidence.config.ts`), not a general requirement.
+- **T10 — Default Per-Interaction E2E Evidence Collection.** Every E2E spec under `tests/e2e/**/*.spec.ts` MUST import `test` from `tests/e2e/fixtures/medora.fixture.ts` (never directly from `@playwright/test`), enforced statically by `pnpm test:design`. Running `pnpm test:e2e` (`playwright.config.ts`) unconditionally instruments `Page` navigations/interactions and `Locator` UI interactions via `tests/e2e/fixtures/evidence.ts` (`instrumentPageForEvidence`) to save numbered full-page PNGs (`<NN>-<slug>.png`) after each interaction, alongside `test-finished-1.png`, `trace.zip`, JSON results (`test-evidence-pilot/playwright-results/results.json`), and an HTML report (`test-evidence-pilot/playwright-report/index.html`, git-ignored under `/test-evidence-pilot/`). Evidence runs MUST uphold `T9` zero-leak isolation (`E2E_TEST_DATABASE=1`, `EMAIL_TRANSPORT=sink`, `GMAIL_REFRESH_TOKEN` cleared/stripped); never point Playwright at an unisolated dev server carrying live Gmail credentials.
 
 ## Commands
 
@@ -56,8 +55,8 @@ Screenshot and report collection remains a pilot (`playwright.evidence.config.ts
 | `pnpm test:frontend` | Vitest `frontend` tests (`jsdom` + RTL) |
 | `pnpm test:integration` | Vitest `integration` tests against local Supabase Postgres |
 | `pnpm test:api` | Playwright API project (`tests/api/`) |
-| `pnpm test:e2e` | Playwright E2E project (`tests/e2e/`) |
-| `pnpm test:design` | Static AST Test Design checker (links, 7-column schema, polarity, single-owner E2E, non-empty test bodies, `paths` existence, freshness; Forward Gate 3 compatible) |
+| `pnpm test:e2e` | Playwright E2E project (`tests/e2e/`) with default per-interaction screenshots, traces, JSON, and HTML report (`T10`) |
+| `pnpm test:design` | Static AST Test Design checker (links, 7-column schema, polarity, single-owner E2E, `medora.fixture` E2E import (`T10`), non-empty test bodies, `paths` existence, freshness; Forward Gate 3 compatible) |
 | `pnpm test:design:stamp` | Refreshes contract fingerprints; changed approved designs return to draft |
 | `pnpm lint` | ESLint |
 | `pnpm build` | Next.js production build |
@@ -86,6 +85,13 @@ The checker verifies links, IDs, declared coverage, and freshness; it cannot jud
 ## Environment decision still open
 
 Before requiring API/E2E in CI, decide how to provide an isolated Supabase test environment, how email is captured or disabled, and whether E2E is required or informational. Until then, report API/E2E as not run when their prerequisites are unavailable; do not silently substitute production services.
+
+## Amendment record — 2026-12-16 (Per-interaction E2E evidence collection, T10)
+
+- **Rules affected:** New `T10` in [testing_strategy.md](./testing_strategy.md); coordinated across [spec_format.md](./spec_format.md), [workable_implementation.md](./workable_implementation.md), [retrofit_existing_features.md](./retrofit_existing_features.md), `AGENTS.md`, `.github/copilot-instructions.md`, `.github/agents/*.agent.md`, `package.json`, `README.md`, and `scripts/check-test-designs.mjs` under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
+- **Reason:** Institutionalize per-interaction E2E evidence collection as the default behavior of `pnpm test:e2e` (`playwright.config.ts`), capturing numbered full-page screenshots per UI interaction alongside `test-finished-1.png`, `trace.zip`, JSON results, and HTML report rather than gating it behind a separate command or env flag.
+- **Impact:** All `tests/e2e/**/*.spec.ts` files must import `test` from `tests/e2e/fixtures/medora.fixture.ts` (statically enforced by `pnpm test:design`); `playwright.config.ts` and `tests/e2e/fixtures/evidence.ts` capture per-interaction evidence by default on every `pnpm test:e2e` run (separate `playwright.evidence.config.ts` and `test:evidence:e2e` removed); `AGENTS.md`, `.github/copilot-instructions.md`, agent profiles, and workflow statutes cite `T1–T10`.
+- **Consistency check:** PASS: checked 14 governed files and 105 prose relative links/heading fragments (zero broken links, zero stale `T1–T9`/`T1–T4` references outside amendment records, `T10` defined once, zero active `playwright.evidence.config.ts`/`test:evidence:e2e`/`E2E_EVIDENCE_PILOT` references, canonical status and 6-layer vocabularies intact); `pnpm test:design` passed (`15/15` unit tests + static AST validation) and default `pnpm test:e2e` passed (`10/10` tests with per-interaction screenshots, traces, JSON, and HTML report).
 
 ## Amendment record — 2026-12-15 (6-layer architecture & atomic polarity)
 

@@ -18,11 +18,13 @@ export type Filter = [FilterOp, string, unknown, unknown?];
 
 export type QueryCall = {
   table: string;
-  operation: "select" | "insert" | "update" | "delete";
+  operation: "select" | "insert" | "upsert" | "update" | "delete";
   selected?: string;
   selectOptions?: { count?: "exact"; head?: boolean };
   filters: Filter[];
   insert?: Row | Row[];
+  upsert?: Row | Row[];
+  upsertOptions?: { onConflict?: string };
   update?: Row;
   order?: { column: string; ascending: boolean };
   limit?: number;
@@ -138,6 +140,30 @@ function attachJoins(
     const branch = (tables.branches ?? []).find((b) => b.id === row.branch_id);
     copy.branches = branch ?? null;
   }
+  if (table === "branches" && /\bdoctor_branches\s*\(/.test(selection)) {
+    copy.doctor_branches = (tables.doctor_branches ?? []).filter(
+      (assignment) => assignment.branch_id === row.id,
+    );
+  }
+  if (table === "doctor_branches" && /\bdoctors\s*\(/.test(selection)) {
+    const doctor = (tables.doctors ?? []).find((d) => d.id === row.doctor_id);
+    copy.doctors = doctor ?? null;
+  }
+  if (table === "doctors" && /\bdoctor_branches\s*\(/.test(selection)) {
+    copy.doctor_branches = (tables.doctor_branches ?? [])
+      .filter((assignment) => assignment.doctor_id === row.id)
+      .map((assignment) => ({
+        ...assignment,
+        ...( /\bbranches\s*\(/.test(selection)
+          ? {
+              branches:
+                (tables.branches ?? []).find(
+                  (b) => b.id === assignment.branch_id,
+                ) ?? null,
+            }
+          : {}),
+      }));
+  }
   return copy;
 }
 
@@ -181,6 +207,48 @@ export function createInMemorySupabase(
           const resultRows = call.selected
             ? inserted.map((r) => attachJoins(r, table, call.selected!, tables))
             : inserted;
+          return {
+            data: single ? (resultRows[0] ?? null) : resultRows,
+            count: resultRows.length,
+            error: null,
+          };
+        }
+
+        if (call.operation === "upsert") {
+          const toUpsert = Array.isArray(call.upsert)
+            ? call.upsert
+            : call.upsert
+              ? [call.upsert]
+              : [];
+          const conflictCols = (call.upsertOptions?.onConflict ?? "id")
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean);
+          const upserted: Row[] = [];
+          for (const item of toUpsert) {
+            const existing = tableRows.find((row) =>
+              conflictCols.every((col) => row[col] === item[col]),
+            );
+            if (existing) {
+              Object.assign(existing, {
+                updated_at: new Date().toISOString(),
+                ...item,
+              });
+              upserted.push(existing);
+            } else {
+              const row = {
+                id: randomUUID(),
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+                ...item,
+              };
+              tableRows.push(row);
+              upserted.push(row);
+            }
+          }
+          const resultRows = call.selected
+            ? upserted.map((r) => attachJoins(r, table, call.selected!, tables))
+            : upserted;
           return {
             data: single ? (resultRows[0] ?? null) : resultRows,
             count: resultRows.length,
@@ -250,6 +318,12 @@ export function createInMemorySupabase(
         insert(value: Row | Row[]) {
           call.operation = "insert";
           call.insert = value;
+          return builder;
+        },
+        upsert(value: Row | Row[], upsertOptions?: { onConflict?: string }) {
+          call.operation = "upsert";
+          call.upsert = value;
+          call.upsertOptions = upsertOptions;
           return builder;
         },
         update(value: Row) {

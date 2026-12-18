@@ -2,8 +2,8 @@
 "use server";
 
 import "server-only";
-import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { getCurrentStaff } from "@/lib/auth/get-current-staff";
+import { requirePermission } from "@/lib/auth/require-permission";
+import type { PermissionKey } from "@/lib/auth/permissions";
 
 const BUCKET_NAME = "clinic-logos";
 const MAX_LOGO_SIZE = 2 * 1024 * 1024;
@@ -71,16 +71,13 @@ export type ClinicEmailTemplateEditorData = {
 // AUTHORIZATION
 // --------------------------------------------------
 
-async function getAuthorizedClinic() {
-  const { staff } = await getCurrentStaff();
-
-  if (!staff || staff.role !== "clinic_user" || !staff.clinic_id) {
-    throw new Error("You are not authorized to manage clinic settings.");
-  }
+async function getAuthorizedClinic(permission: PermissionKey) {
+  const { admin, clinicId, staff } = await requirePermission(permission);
 
   return {
-    admin: createSupabaseAdmin(),
-    clinicId: staff.clinic_id,
+    admin,
+    clinicId,
+    staff,
   };
 }
 
@@ -89,7 +86,7 @@ async function getAuthorizedClinic() {
 // --------------------------------------------------
 
 export async function getClinicSettings() {
-  const { admin, clinicId } = await getAuthorizedClinic();
+  const { admin, clinicId } = await getAuthorizedClinic("clinic_settings.view");
 
   const { data: clinic, error: clinicError } = await admin
     .from("clinics")
@@ -134,7 +131,7 @@ export async function getClinicSettings() {
 }
 
 export async function saveClinicSettings(input: ClinicSettingsInput) {
-  const { admin, clinicId } = await getAuthorizedClinic();
+  const { admin, clinicId } = await getAuthorizedClinic("clinic_settings.update");
 
   const clinicName = input.clinicName.trim();
 
@@ -305,25 +302,30 @@ export async function saveClinicSettings(input: ClinicSettingsInput) {
 export async function getClinicEmailTemplates(): Promise<
   ClinicEmailTemplate[]
 > {
-  const { admin, clinicId } = await getAuthorizedClinic();
+  const { admin, clinicId } = await getAuthorizedClinic("email_template.view");
 
-  const { data, error } = await admin
-    .from("email_templates")
-    .select("id, clinic_id, code, name, description, is_active")
-    .or(`clinic_id.is.null,clinic_id.eq.${clinicId}`)
-    .order("name");
+  const [globalResult, clinicResult] = await Promise.all([
+    admin
+      .from("email_templates")
+      .select("id, clinic_id, code, name, description, is_active")
+      .is("clinic_id", null)
+      .order("name"),
+    admin
+      .from("email_templates")
+      .select("id, clinic_id, code, name, description, is_active")
+      .eq("clinic_id", clinicId)
+      .order("name"),
+  ]);
 
-  if (error) {
-    throw new Error(error.message);
+  if (globalResult.error) {
+    throw new Error(globalResult.error.message);
+  }
+  if (clinicResult.error) {
+    throw new Error(clinicResult.error.message);
   }
 
-  const globalTemplates = (data ?? []).filter(
-    (template) => template.clinic_id === null
-  );
-
-  const clinicTemplates = (data ?? []).filter(
-    (template) => template.clinic_id === clinicId
-  );
+  const globalTemplates = globalResult.data ?? [];
+  const clinicTemplates = clinicResult.data ?? [];
 
   const clinicTemplateMap = new Map(
     clinicTemplates.map((template) => [template.code, template])
@@ -350,7 +352,7 @@ export async function getClinicEmailTemplates(): Promise<
 // --------------------------------------------------
 
 export async function resetClinicEmailTemplate(code: string) {
-  const { admin, clinicId } = await getAuthorizedClinic();
+  const { admin, clinicId } = await getAuthorizedClinic("email_template.update");
 
   if (!code || code.length > 100) {
     throw new Error("Invalid email template.");
@@ -397,7 +399,7 @@ export async function getClinicEmailTemplateByCode(
     throw new Error("Invalid email template code.");
   }
 
-  const { admin, clinicId } = await getAuthorizedClinic();
+  const { admin, clinicId } = await getAuthorizedClinic("email_template.view");
 
   // 1. Fetch clinic information and branding.
   const { data: clinic, error: clinicError } = await admin
@@ -487,13 +489,7 @@ export async function saveClinicEmailTemplate(input: {
   subject: string;
   body: string;
 }): Promise<ClinicEmailTemplateDetails> {
-  const { admin, clinicId } = await getAuthorizedClinic();
-
-  const { staff } = await getCurrentStaff();
-
-  if (!staff) {
-    throw new Error("You are not authorized to manage email templates.");
-  }
+  const { admin, clinicId, staff } = await getAuthorizedClinic("email_template.update");
 
   const code = input.code?.trim();
   const subject = input.subject?.trim();

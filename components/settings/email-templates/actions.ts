@@ -1,11 +1,11 @@
 
 "use server";
 
-import { getClinicContext } from "@/app/(dashboard)/bookings/actions";
+import { requirePermission } from "@/lib/auth/require-permission";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 export async function resetEmailTemplate(code: string) {
   try {
-    const context = await getClinicContext();
+    const context = await requirePermission("email_template.update");
 
     if (!context?.clinicId) {
       return {

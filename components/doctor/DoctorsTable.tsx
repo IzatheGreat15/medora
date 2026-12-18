@@ -68,6 +68,7 @@ export default function DoctorsTable({
   description,
 }: DoctorsTableProps) {
   const [search, setSearch] = useState("");
+  const showActions = Boolean(onDoctorEdit || onDoctorDelete);
 
   const filteredDoctors = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -153,7 +154,9 @@ export default function DoctorsTable({
                 )}
 
                 <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
+                {showActions && (
+                  <th className="px-5 py-3.5 text-right">Actions</th>
+                )}
               </tr>
             </thead>
 
@@ -221,33 +224,35 @@ export default function DoctorsTable({
                   </td>
 
                   {/* Actions */}
-                  <td className="px-5 py-4">
-                    <div className="flex items-center justify-end gap-2">
-                      {onDoctorEdit && (
-                        <button
-                          type="button"
-                          onClick={() => onDoctorEdit(doctor)}
-                          aria-label={`Edit ${doctor.name}`}
-                          title="Edit doctor"
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-[#82A995] hover:bg-[#DDF3E7] hover:text-[#176B55] focus:outline-none focus:ring-4 focus:ring-[#DDF3E7]"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      )}
+                  {showActions && (
+                    <td className="px-5 py-4">
+                      <div className="flex items-center justify-end gap-2">
+                        {onDoctorEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onDoctorEdit(doctor)}
+                            aria-label={`Edit ${doctor.name}`}
+                            title="Edit doctor"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-[#82A995] hover:bg-[#DDF3E7] hover:text-[#176B55] focus:outline-none focus:ring-4 focus:ring-[#DDF3E7]"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        )}
 
-                      {onDoctorDelete && (
-                        <button
-                          type="button"
-                          onClick={() => onDoctorDelete(doctor)}
-                          aria-label={`Delete ${doctor.name}`}
-                          title="Delete doctor"
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-4 focus:ring-red-100"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
+                        {onDoctorDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onDoctorDelete(doctor)}
+                            aria-label={`Delete ${doctor.name}`}
+                            title="Delete doctor"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-4 focus:ring-red-100"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

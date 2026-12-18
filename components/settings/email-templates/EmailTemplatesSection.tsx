@@ -26,6 +26,7 @@ import {
 import Toast, { ToastType } from "@/components/shared/Toast";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import CustomSelect from "@/components/shared/CustomSelect";
+import { usePermissions } from "@/components/providers/PermissionsProvider";
 
 type ToastState = {
     message: string;
@@ -34,6 +35,8 @@ type ToastState = {
 
 export default function EmailTemplatesSection() {
     const router = useRouter();
+    const { hasPermission } = usePermissions();
+    const canUpdateTemplates = hasPermission("email_template.update");
 
     const [templates, setTemplates] = useState<ClinicEmailTemplate[]>([]);
     const [search, setSearch] = useState("");
@@ -213,10 +216,11 @@ export default function EmailTemplatesSection() {
                             />
 
                             <input
-                                type="text"
+                                type="search"
                                 value={search}
                                 onChange={(event) => setSearch(event.target.value)}
                                 placeholder="Search templates..."
+                                aria-label="Search email templates"
                                 className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7] sm:w-[300px]"
                             />
                         </div>
@@ -225,6 +229,7 @@ export default function EmailTemplatesSection() {
                         <CustomSelect
                             value={statusFilter}
                             onValueChange={setStatusFilter}
+                            aria-label="Filter email templates by status"
                             containerClassName="w-full sm:w-[160px]"
                             className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 pr-10 text-sm text-slate-600 outline-none focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
                         >
@@ -248,16 +253,21 @@ export default function EmailTemplatesSection() {
                                     Status
                                 </th>
 
-                                <th className="px-4 py-5 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                    Actions
-                                </th>
+                                {canUpdateTemplates && (
+                                    <th className="px-4 py-5 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                        Actions
+                                    </th>
+                                )}
                             </tr>
                         </thead>
 
                         <tbody>
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={3} className="py-12 text-center">
+                                    <td
+                                        colSpan={canUpdateTemplates ? 3 : 2}
+                                        className="py-12 text-center"
+                                    >
                                         <LoadingSpinner
                                             label="Loading email templates..."
                                             className="flex-col text-sm text-slate-500"
@@ -268,7 +278,7 @@ export default function EmailTemplatesSection() {
                             ) : filteredTemplates.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={3}
+                                        colSpan={canUpdateTemplates ? 3 : 2}
                                         className="py-12 text-center text-sm text-slate-500"
                                     >
                                         No email templates found.
@@ -331,48 +341,50 @@ export default function EmailTemplatesSection() {
                                         </td>
 
                                         {/* Actions */}
-                                        <td className="px-4 py-5">
-                                            <div className="flex items-center justify-end gap-5">
-                                                {/* Edit */}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleEdit(template.code)}
-                                                    title="Edit template"
-                                                    aria-label={`Edit ${template.name}`}
-                                                    className="text-slate-500 transition hover:text-[#176B55]"
-                                                >
-                                                    <Pencil
-                                                        size={20}
-                                                        strokeWidth={1.8}
-                                                    />
-                                                </button>
-
-                                                {/* Reset to default */}
-                                                {template.is_customized && (
+                                        {canUpdateTemplates && (
+                                            <td className="px-4 py-5">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    {/* Edit */}
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleReset(template)}
-                                                        disabled={isPending}
-                                                        title="Reset to default"
-                                                        aria-label={`Reset ${template.name} to default`}
-                                                        className="text-slate-500 transition hover:text-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        onClick={() => handleEdit(template.code)}
+                                                        title="Edit template"
+                                                        aria-label={`Edit ${template.name}`}
+                                                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#DDF3E7] hover:text-[#176B55]"
                                                     >
-                                                        {resettingCode === template.code ? (
-                                                            <LoadingSpinner
-                                                                label={`Resetting ${template.name}`}
-                                                                showLabel={false}
-                                                                size={20}
-                                                            />
-                                                        ) : (
-                                                            <RotateCcw
-                                                                size={20}
-                                                                strokeWidth={1.8}
-                                                            />
-                                                        )}
+                                                        <Pencil
+                                                            size={18}
+                                                            strokeWidth={1.8}
+                                                        />
                                                     </button>
-                                                )}
-                                            </div>
-                                        </td>
+
+                                                    {/* Reset to default */}
+                                                    {template.is_customized && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleReset(template)}
+                                                            disabled={isPending}
+                                                            title="Reset to default"
+                                                            aria-label={`Reset ${template.name} to default`}
+                                                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-orange-50 hover:text-orange-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        >
+                                                            {resettingCode === template.code ? (
+                                                                <LoadingSpinner
+                                                                    label={`Resetting ${template.name}`}
+                                                                    showLabel={false}
+                                                                    size={18}
+                                                                />
+                                                            ) : (
+                                                                <RotateCcw
+                                                                    size={18}
+                                                                    strokeWidth={1.8}
+                                                                />
+                                                            )}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))
                             )}

@@ -1,0 +1,2 @@
+ALTER TABLE public.doctor_branches
+DROP CONSTRAINT IF EXISTS doctor_branches_branch_clinic_unique;

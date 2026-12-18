@@ -1,6 +1,7 @@
 "use server";
 import "server-only";
-import { getCurrentStaff } from "@/lib/auth/get-current-staff";
+import { requirePermission } from "@/lib/auth/require-permission";
+import type { PermissionKey } from "@/lib/auth/permissions";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
 import { sendEmail } from "@/lib/email";
@@ -67,17 +68,16 @@ export type BookingEditOptions = {
   }[];
 };
 
-export async function getClinicContext() {
-  const { staff } = await getCurrentStaff();
-  if (
-    staff.role !== "clinic_user" ||
-    !staff.clinic_id
-  ) {
-    throw new Error("You are not authorized to access clinic bookings.");
-  }
+async function getClinicContext(
+  permission: PermissionKey = "booking.view",
+) {
+  const { clinicId, admin } = await requirePermission(
+    permission,
+    "You are not authorized to access clinic bookings.",
+  );
   return {
-    clinicId: staff.clinic_id,
-    supabase: createSupabaseAdmin(),
+    clinicId,
+    supabase: admin,
   };
 }
 
@@ -248,7 +248,7 @@ export async function updateBookingStatus(
   if (rejectionReason.length > 1000) {
     throw new Error("The rejection reason must be 1000 characters or fewer.");
   }
-  const { clinicId, supabase } = await getClinicContext();
+  const { clinicId, supabase } = await getClinicContext("booking.update");
   // 1. Update booking status.
   const { data, error } = await supabase
     .from("bookings")
@@ -403,11 +403,14 @@ function minutesToLabel(total: number) {
   const hour12 = hour24 % 12 || 12;
   return `${hour12}:${String(minute).padStart(2, "0")} ${meridiem}`;
 }
-async function getEditBookingContext(bookingId: string) {
+async function getEditBookingContext(
+  bookingId: string,
+  permission: PermissionKey = "booking.update",
+) {
   if (!isUuid(bookingId)) {
     fail("Invalid booking.");
   }
-  const context = await getClinicContext();
+  const context = await getClinicContext(permission);
   const { data: booking, error } = await context.supabase
     .from("bookings")
     .select("id, status")
@@ -432,8 +435,10 @@ async function getEditBookingContext(bookingId: string) {
  * belonging to the authenticated clinic.
  */
 
-export async function getBookingEditOptions(): Promise<BookingEditOptions> {
-  const { clinicId, supabase } = await getClinicContext();
+async function fetchBookingEditOptions(
+  supabase: ReturnType<typeof createSupabaseAdmin>,
+  clinicId: string,
+): Promise<BookingEditOptions> {
   const [
     branchResult,
     serviceResult,
@@ -589,6 +594,11 @@ export async function getBookingEditOptions(): Promise<BookingEditOptions> {
   };
 }
 
+export async function getBookingEditOptions(): Promise<BookingEditOptions> {
+  const { clinicId, supabase } = await getClinicContext("booking.view");
+  return fetchBookingEditOptions(supabase, clinicId);
+}
+
 /**
  * Retrieves available appointment times.
  * The current booking is excluded from the conflict check.
@@ -610,8 +620,8 @@ export async function getPendingBookingEditSlots(
   },
 ): Promise<string[]> {
   const { clinicId, supabase } = bookingId
-    ? await getEditBookingContext(bookingId)
-    : await getClinicContext();
+    ? await getEditBookingContext(bookingId, "booking.view")
+    : await getClinicContext("booking.view");
 
   if (
     !isUuid(input.branchId) ||
@@ -622,7 +632,7 @@ export async function getPendingBookingEditSlots(
   }
 
   const weekday = parseBookingDate(input.date);
-  const options = await getBookingEditOptions();
+  const options = await fetchBookingEditOptions(supabase, clinicId);
 
   const branch = options.branches.find(
     (item) => item.id === input.branchId,
@@ -874,7 +884,7 @@ async function getBookingServiceDetails(
     doctorId: string;
   },
 ) {
-  const options = await getBookingEditOptions();
+  const options = await fetchBookingEditOptions(supabase, clinicId);
 
   const branch = options.branches.find(
     (item) => item.id === input.branchId,
@@ -1096,8 +1106,8 @@ async function prepareBooking(
   }
 
   const { clinicId, supabase } = bookingId
-    ? await getEditBookingContext(bookingId)
-    : await getClinicContext();
+    ? await getEditBookingContext(bookingId, "booking.update")
+    : await getClinicContext("booking.create");
 
   const serviceIds = input.services.map((item) => item.serviceId);
 

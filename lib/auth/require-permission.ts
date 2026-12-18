@@ -1,0 +1,169 @@
+import "server-only";
+import type { User } from "@supabase/supabase-js";
+import { getCurrentStaff } from "./get-current-staff";
+import { requireClinicUser } from "./require-clinic-user";
+import type { DashboardStaff } from "./types";
+import {
+  ALL_PERMISSION_KEYS,
+  aggregateRolePermissions,
+  isValidPermissionKey,
+  type PermissionKey,
+} from "./permissions";
+import { createSupabaseAdmin } from "../supabase/admin";
+
+/**
+ * Evaluates a staff member's effective clinic permissions as the unique union
+ * across all roles assigned to them within their clinic_id.
+ */
+export async function getEffectivePermissions(
+  staffId: string,
+  clinicId: string,
+  clinicRole?: "owner" | "manager" | "staff",
+): Promise<Set<PermissionKey>> {
+  if (clinicRole === "owner") {
+    return new Set(ALL_PERMISSION_KEYS);
+  }
+
+  const admin = createSupabaseAdmin();
+
+  const { data: staffRoleRows, error: staffRolesError } = await admin
+    .from("staff_roles")
+    .select("role_id")
+    .eq("staff_id", staffId);
+
+  if (staffRolesError) {
+    throw new Error(staffRolesError.message);
+  }
+
+  const assignedRoleIds = Array.from(
+    new Set(
+      (staffRoleRows ?? [])
+        .map((row) => row.role_id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  );
+
+  if (assignedRoleIds.length === 0) {
+    return new Set<PermissionKey>();
+  }
+
+  const { data: clinicRoleRows, error: rolesError } = await admin
+    .from("roles")
+    .select("id")
+    .eq("clinic_id", clinicId)
+    .in("id", assignedRoleIds);
+
+  if (rolesError) {
+    throw new Error(rolesError.message);
+  }
+
+  const clinicRoleIds = (clinicRoleRows ?? [])
+    .map((row) => row.id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+  if (clinicRoleIds.length === 0) {
+    return new Set<PermissionKey>();
+  }
+
+  const { data: permissionRows, error: permissionsError } = await admin
+    .from("role_permissions")
+    .select("permission_key")
+    .in("role_id", clinicRoleIds);
+
+  if (permissionsError) {
+    throw new Error(permissionsError.message);
+  }
+
+  const validKeys = (permissionRows ?? [])
+    .map((row) => row.permission_key)
+    .filter((key): key is PermissionKey =>
+      typeof key === "string" && isValidPermissionKey(key),
+    );
+
+  return aggregateRolePermissions([validKeys]);
+}
+
+/**
+ * Authorizes a clinic user for a specific clinic-scoped permission key,
+ * returning the narrowed staff context and Supabase admin client.
+ */
+export async function requirePermission(
+  permission: PermissionKey,
+  unauthorizedMessage = "You are not authorized to perform this action.",
+) {
+  const { user, staff } = await getCurrentStaff();
+
+  if (!user || !staff || staff.role !== "clinic_user" || !staff.clinic_id) {
+    throw new Error(unauthorizedMessage);
+  }
+
+  const effectivePermissions = await getEffectivePermissions(
+    staff.id,
+    staff.clinic_id,
+    staff.clinic_role,
+  );
+
+  if (!effectivePermissions.has(permission)) {
+    throw new Error(
+      `You do not have permission ("${permission}") to perform this action.`,
+    );
+  }
+
+  return {
+    user,
+    staff,
+    clinicId: staff.clinic_id,
+    admin: createSupabaseAdmin(),
+  };
+}
+
+export type PagePermissionResult =
+  | {
+      allowed: true;
+      user: User;
+      staff: DashboardStaff;
+      clinicId: string;
+      permissions: Set<PermissionKey>;
+    }
+  | {
+      allowed: false;
+      user: User;
+      staff: DashboardStaff;
+      clinicId: string;
+      permissions: Set<PermissionKey>;
+      requiredPermission: PermissionKey;
+    };
+
+/**
+ * Verifies clinic user authentication, active/trial clinic access, and
+ * whether the caller holds the required page-level permission.
+ */
+export async function checkPagePermission(
+  permission: PermissionKey,
+): Promise<PagePermissionResult> {
+  const { user, staff, clinicId } = await requireClinicUser();
+  const permissions = await getEffectivePermissions(
+    staff.id,
+    clinicId,
+    staff.clinic_role,
+  );
+
+  if (!permissions.has(permission)) {
+    return {
+      allowed: false,
+      user,
+      staff,
+      clinicId,
+      permissions,
+      requiredPermission: permission,
+    };
+  }
+
+  return {
+    allowed: true,
+    user,
+    staff,
+    clinicId,
+    permissions,
+  };
+}

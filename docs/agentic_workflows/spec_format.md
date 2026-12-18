@@ -163,7 +163,7 @@ Canonical column values: `Layer` is `unit | function | frontend | integration | 
 | Gate | Reviewer reads | Approves when |
 |------|----------------|---------------|
 | 1 — story contract | Story spec Sections 1–3, 5–6, and applicable Section 8 | Behaviors are accurate (retrofit) or desired (forward); claims are sourced; diagrams reflect the story flow |
-| 2 — test design | Story spec Section 4 and linked companion | Every behavior is covered or explicitly excluded; cases are atomic (`OK`/`NG` never mixed), walkthroughs satisfy amended [S2](#detailed-test-walkthroughs), pillars match [S3](#archetype-driven-test-pillars), and applicable E2E/CRUD cases satisfy [T1–T9](./testing_strategy.md#e2e-journey-design) (`T4` retired) |
+| 2 — test design | Story spec Section 4 and linked companion | Every behavior is covered or explicitly excluded; cases are atomic (`OK`/`NG` never mixed), walkthroughs satisfy amended [S2](#detailed-test-walkthroughs), pillars match [S3](#archetype-driven-test-pillars), and applicable E2E/CRUD cases satisfy [T1–T10](./testing_strategy.md#e2e-journey-design) (`T4` retired) |
 | 3 — tests | Companion and test files | IDs match, assertions prove behavior, and tests are green (retrofit) or fail for the right reason (forward) |
 | 4 — implementation (forward only) | Production diff vs story spec and tests | Smallest change; tests untouched |
 | 5 — verification | Story spec Section 7, companion, test results | Commands, outcomes, coverage, and scope are reported |

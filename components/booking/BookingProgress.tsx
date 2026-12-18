@@ -1,9 +1,8 @@
 
 const steps = [
   'Branch',
-  'Service',
-  'Doctor',
-  'Date & time',
+  'Services',
+  'Schedule',
   'Your details',
   'Review',
 ];

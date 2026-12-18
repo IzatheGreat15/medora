@@ -391,7 +391,12 @@ export default function CustomSelect({
               if (!option.disabled) setActiveIndex(index);
             }}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => selectOption(index)}
+            onClick={(event) => {
+              // Prevent an enclosing <label> from re-activating the combobox trigger after option selection.
+              event.preventDefault();
+              event.stopPropagation();
+              selectOption(index);
+            }}
             className={`flex min-h-10 items-center justify-between gap-3 px-3 py-2 text-sm ${
               option.disabled
                 ? "cursor-not-allowed text-slate-300"

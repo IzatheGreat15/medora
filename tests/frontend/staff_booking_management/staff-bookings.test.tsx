@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithPermissions as render } from "@/tests/helpers/render-with-permissions";
 import type { DashboardBooking } from "@/app/(dashboard)/bookings/actions";
 import type { CalendarEvent } from "@/lib/calendar/types";
 
@@ -30,7 +31,7 @@ vi.mock("@/components/calendar/Calendar", () => ({
 }));
 
 import * as actions from "@/app/(dashboard)/bookings/actions";
-import BookingsPage from "@/app/(dashboard)/bookings/page";
+import BookingsPage from "@/app/(dashboard)/bookings/BookingsPageClient";
 import Drawer from "@/components/bookings/SelectedBookingDrawer";
 import Modal from "@/components/bookings/EditBookingModal";
 

@@ -264,8 +264,7 @@ function findCallbackArg(args) {
 
 function inspectCallbackBody(callback) {
   let hasAssertionOrCall = false;
-  let pageGotoCount = 0;
-  let pageGotoInLoop = false;
+  const gotoByReceiver = new Map();
 
   const visit = (node, inLoop) => {
     const nextInLoop =
@@ -283,13 +282,14 @@ function inspectCallbackBody(callback) {
       if (
         ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === "goto" &&
-        ts.isIdentifier(node.expression.expression) &&
-        node.expression.expression.text === "page"
+        ts.isIdentifier(node.expression.expression)
       ) {
-        pageGotoCount += 1;
-        if (nextInLoop) {
-          pageGotoInLoop = true;
-        }
+        const receiver = node.expression.expression.text;
+        const prev = gotoByReceiver.get(receiver) ?? { count: 0, inLoop: false };
+        gotoByReceiver.set(receiver, {
+          count: prev.count + 1,
+          inLoop: prev.inLoop || nextInLoop,
+        });
       }
     }
 
@@ -297,7 +297,60 @@ function inspectCallbackBody(callback) {
   };
 
   visit(callback.body, false);
-  return { hasAssertionOrCall, pageGotoCount, pageGotoInLoop };
+  let maxGotoCount = 0;
+  let anyGotoInLoop = false;
+  for (const entry of gotoByReceiver.values()) {
+    if (entry.count > maxGotoCount) maxGotoCount = entry.count;
+    if (entry.inLoop) anyGotoInLoop = true;
+  }
+  return {
+    hasAssertionOrCall,
+    pageGotoCount: maxGotoCount,
+    pageGotoInLoop: anyGotoInLoop,
+  };
+}
+
+export function hasRawPlaywrightTestImport(filePath) {
+  const sourceText = readFileSync(filePath, "utf8");
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKindFor(filePath),
+  );
+
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    if (
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== "@playwright/test"
+    ) {
+      continue;
+    }
+
+    const clause = statement.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+
+    if (clause.name) return true;
+    const bindings = clause.namedBindings;
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings)) return true;
+    if (
+      ts.isNamedImports(bindings) &&
+      bindings.elements.some((element) => {
+        if (element.isTypeOnly) return false;
+        const importedName = element.propertyName
+          ? element.propertyName.text
+          : element.name.text;
+        return importedName === "test";
+      })
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 export function scanTestFileAst(filePath) {
@@ -569,9 +622,17 @@ function validateTestFilesAst(root, caseRegistry, errors) {
   const testFiles = listTestFiles(root);
   const e2eRoot = path.join(root, "tests", "e2e");
   const claimedMarkers = new Map();
+  const speccedFeatures = new Set(
+    [...caseRegistry.values()].map((designCase) => designCase.feature).filter(Boolean),
+  );
 
   for (const filePath of testFiles) {
     const isE2eFile = isFileInsideDirectory(filePath, e2eRoot);
+    if (isE2eFile && hasRawPlaywrightTestImport(filePath)) {
+      errors.push(
+        `${filePath}: E2E spec must import \`test\` from \`tests/e2e/fixtures/medora.fixture\` (not \`@playwright/test\`) so per-interaction evidence capture (T10) applies.`,
+      );
+    }
     const blocks = scanTestFileAst(filePath);
 
     for (const block of blocks) {
@@ -583,6 +644,13 @@ function validateTestFilesAst(root, caseRegistry, errors) {
 
       if (block.markers.length === 0) {
         if (isE2eFile && !block.isSkipped) {
+          const relFromE2e = path.relative(e2eRoot, filePath);
+          const featureDir = relFromE2e.split(path.sep)[0];
+          if (speccedFeatures.has(featureDir)) {
+            errors.push(
+              `${filePath}: E2E test "${block.title}" in specced feature "${featureDir}" must claim exactly one S#:T# marker (T7).`,
+            );
+          }
           const polarityMatch = block.title.match(POLARITY_TAG_PATTERN);
           const polarity = polarityMatch ? polarityMatch[1] : "";
           if (
