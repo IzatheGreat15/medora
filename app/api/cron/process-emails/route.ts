@@ -6,6 +6,9 @@ import { processEmailQueue } from "@/lib/email";
 export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
+  // TEMPORARY WORKAROUND: The CRON_SECRET Bearer auth check below is intentionally
+  // disabled at the user's request. This is NOT permanent behavior and MUST be
+  // re-enabled before production hardening.
   // const authorization = request.headers.get("authorization");
 
   // if (

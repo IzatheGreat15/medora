@@ -118,9 +118,9 @@ export async function getDashboardData(
   access: DashboardAccess = {},
 ): Promise<DashboardData> {
   const {
-    canViewBookings = true,
-    canViewDoctors = true,
-    canViewBranches = true,
+    canViewBookings = false,
+    canViewDoctors = false,
+    canViewBranches = false,
   } = access;
   const supabase = createSupabaseAdmin();
 
@@ -218,7 +218,7 @@ export async function getDashboardData(
           .lte("appointment_date", today)
       : Promise.resolve(emptyListResult),
 
-    canViewBookings || canViewDoctors
+    canViewDoctors
       ? supabase
           .from("doctors")
           .select("id, name, specialty, status")
@@ -226,7 +226,7 @@ export async function getDashboardData(
           .eq("status", "Active")
       : Promise.resolve(emptyListResult),
 
-    canViewBookings || canViewDoctors || canViewBranches
+    canViewBranches
       ? supabase
           .from("branches")
           .select("id, name")
@@ -327,7 +327,7 @@ export async function getDashboardData(
     end_time: string;
   }[] = [];
 
-  if (doctorBranchIds.length > 0) {
+  if (canViewDoctors && doctorBranchIds.length > 0) {
     const workingHoursResult = await supabase
       .from("doctor_working_hours")
       .select("doctor_branch_id, day_of_week, start_time, end_time")
@@ -349,7 +349,9 @@ export async function getDashboardData(
     const doctor = doctorMap.get(assignment.doctor_id);
     const branch = branchMap.get(assignment.branch_id);
 
-    if (!doctor || !branch) return [];
+    if (!doctor || (canViewBranches && !branch)) return [];
+
+    const branchName = branch ?? "Unknown branch";
 
     const schedules = workingHours.filter(
       (schedule) =>
@@ -361,7 +363,7 @@ export async function getDashboardData(
       id: `${assignment.id}-${schedule.start_time}`,
       name: doctor.name,
       specialty: doctor.specialty ?? "",
-      branch,
+      branch: branchName,
       start: normalizeTime(schedule.start_time),
       end: normalizeTime(schedule.end_time),
       status: isWithinWorkingHours(
@@ -408,10 +410,10 @@ export async function getDashboardData(
       // These counts represent parent bookings, not individual service rows.
       appointmentsForMonth: monthAppointmentsResult.count ?? 0,
       awaitingApproval: pendingBookingsResult.count ?? 0,
-      doctors: doctors.length,
+      doctors: canViewDoctors ? doctors.length : 0,
       completedThisMonth: monthCompletedResult.count ?? 0,
     },
-    branches: canViewBookings || canViewBranches ? branches.map((branch) => branch.name) : [],
+    branches: canViewBranches ? branches.map((branch) => branch.name) : [],
     todayAppointments: canViewBookings ? todayAppointments : [],
     doctorsOnDuty: canViewDoctors ? doctorsOnDuty : [],
     analyticsBookings: canViewBookings ? analytics : [],

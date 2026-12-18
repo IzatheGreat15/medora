@@ -2,10 +2,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isValidPermissionKey } from "@/lib/auth/permissions";
 import {
     getEffectivePermissions,
     requirePermission,
 } from "@/lib/auth/require-permission";
+import type { DashboardStaff } from "@/lib/auth/types";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
@@ -91,6 +93,64 @@ async function validateClinicRoleIds(
     }
 
     return uniqueRoleIds;
+}
+
+/**
+ * Ensures non-owner staff assigning roles hold `role.view` and every
+ * permission granted by the requested clinic roles.
+ */
+async function assertCallerCanAssignRoles(
+    admin: ReturnType<typeof createSupabaseAdmin>,
+    clinicId: string,
+    staff: DashboardStaff,
+    roleIds: string[],
+) {
+    if (staff.clinic_role === "owner") {
+        return;
+    }
+
+    const effectivePermissions = await getEffectivePermissions(
+        staff.id,
+        clinicId,
+        staff.clinic_role,
+    );
+
+    if (!effectivePermissions.has("role.view")) {
+        throw new Error(
+            'You do not have permission ("role.view") to assign roles.',
+        );
+    }
+
+    if (roleIds.length === 0) {
+        return;
+    }
+
+    const { data: requestedRolePermissions, error: rolePermsError } = await admin
+        .from("role_permissions")
+        .select("permission_key")
+        .in("role_id", roleIds);
+
+    if (rolePermsError) {
+        throw new Error(rolePermsError.message);
+    }
+
+    const disallowedPermissions = Array.from(
+        new Set(
+            (requestedRolePermissions ?? [])
+                .map((row) => row.permission_key)
+                .filter(
+                    (key): key is string =>
+                        typeof key === "string" &&
+                        (!isValidPermissionKey(key) || !effectivePermissions.has(key)),
+                ),
+        ),
+    );
+
+    if (disallowedPermissions.length > 0) {
+        throw new Error(
+            `You cannot assign roles that grant permissions you do not hold (${disallowedPermissions.join(", ")}).`,
+        );
+    }
 }
 
 /**
@@ -197,17 +257,8 @@ export async function createClinicStaff(input: {
         input.roleIds ?? [],
     );
 
-    if (validRoleIds.length > 0 && staff.clinic_role !== "owner") {
-        const effectivePermissions = await getEffectivePermissions(
-            staff.id,
-            clinicId,
-            staff.clinic_role,
-        );
-        if (!effectivePermissions.has("role.view")) {
-            throw new Error(
-                'You do not have permission ("role.view") to assign roles.',
-            );
-        }
+    if (validRoleIds.length > 0) {
+        await assertCallerCanAssignRoles(admin, clinicId, staff, validRoleIds);
     }
 
     const temporaryPassword = `${crypto.randomUUID()}-Aa1!`;
@@ -351,17 +402,8 @@ export async function updateClinicStaff(input: {
             ? await validateClinicRoleIds(admin, clinicId, input.roleIds)
             : null;
 
-    if (validRoleIds !== null && staff.clinic_role !== "owner") {
-        const effectivePermissions = await getEffectivePermissions(
-            staff.id,
-            clinicId,
-            staff.clinic_role,
-        );
-        if (!effectivePermissions.has("role.view")) {
-            throw new Error(
-                'You do not have permission ("role.view") to assign roles.',
-            );
-        }
+    if (validRoleIds !== null) {
+        await assertCallerCanAssignRoles(admin, clinicId, staff, validRoleIds);
     }
 
     const { data: existingAuth, error: existingAuthError } =

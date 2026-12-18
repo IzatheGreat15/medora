@@ -3,7 +3,11 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { isValidPermissionKey, type PermissionKey } from "@/lib/auth/permissions";
-import { requirePermission } from "@/lib/auth/require-permission";
+import {
+  getEffectivePermissions,
+  requirePermission,
+} from "@/lib/auth/require-permission";
+import type { DashboardStaff } from "@/lib/auth/types";
 
 export type ClinicRole = {
   id: string;
@@ -56,6 +60,34 @@ function validateAndNormalizeRoleInput(
     name,
     permissions: uniqueKeys as PermissionKey[],
   };
+}
+
+/**
+ * Ensures non-owner callers only grant permissions they already hold.
+ */
+async function assertCallerHoldsRequestedPermissions(
+  staff: DashboardStaff,
+  clinicId: string,
+  requestedPermissions: PermissionKey[],
+) {
+  if (staff.clinic_role === "owner" || requestedPermissions.length === 0) {
+    return;
+  }
+
+  const callerPermissions = await getEffectivePermissions(
+    staff.id,
+    clinicId,
+    staff.clinic_role,
+  );
+  const disallowed = requestedPermissions.filter(
+    (permission) => !callerPermissions.has(permission),
+  );
+
+  if (disallowed.length > 0) {
+    throw new Error(
+      `You cannot grant permissions you do not hold (${disallowed.join(", ")}).`,
+    );
+  }
 }
 
 /**
@@ -166,6 +198,8 @@ export async function createClinicRole(input: CreateRoleInput) {
     input.permissions,
   );
 
+  await assertCallerHoldsRequestedPermissions(staff, clinicId, permissions);
+
   const { data: existingRoles, error: dupError } = await admin
     .from("roles")
     .select("id, name")
@@ -265,6 +299,8 @@ export async function updateClinicRole(input: UpdateRoleInput) {
     }
   }
 
+  await assertCallerHoldsRequestedPermissions(staff, clinicId, permissions);
+
   const { data: clinicRoles, error: listError } = await admin
     .from("roles")
     .select("id, name")
@@ -332,7 +368,7 @@ export async function updateClinicRole(input: UpdateRoleInput) {
  * Deletes a clinic-scoped role (cascading role_permissions and staff_roles).
  */
 export async function deleteClinicRole(roleId: string) {
-  const { admin, clinicId } = await requirePermission("role.delete");
+  const { admin, clinicId, staff } = await requirePermission("role.delete");
 
   const { data: existing, error: existingError } = await admin
     .from("roles")
@@ -343,6 +379,25 @@ export async function deleteClinicRole(roleId: string) {
 
   if (existingError || !existing) {
     throw new Error("Role not found.");
+  }
+
+  if (staff.clinic_role !== "owner") {
+    const { data: selfAssigned, error: selfAssignError } = await admin
+      .from("staff_roles")
+      .select("role_id")
+      .eq("staff_id", staff.id)
+      .eq("role_id", roleId)
+      .maybeSingle();
+
+    if (selfAssignError) {
+      throw new Error(selfAssignError.message);
+    }
+
+    if (selfAssigned) {
+      throw new Error(
+        "You cannot delete a role currently assigned to your own account.",
+      );
+    }
   }
 
   const { error: deleteError } = await admin

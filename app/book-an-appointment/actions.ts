@@ -675,7 +675,7 @@ export async function getAvailableBookingSlots(
     const start = timeToMinutes(range.start_time);
     const end = timeToMinutes(range.end_time);
 
-    // Generate slots every 30 minutes.
+    // Generate slots every 15 minutes.
     // The entire service duration must fit within working hours.
     for (
       let slotStart = start;
