@@ -516,7 +516,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
     }
   });
 
-  it("[NG] — clinic_settings.view only rejects saveClinicSettings and leaves clinics row unchanged in Postgres", async (ctx) => {
+  it("S9.2.3:T31 [NG] — clinic_settings.view only rejects saveClinicSettings and leaves clinics row unchanged in Postgres", async (ctx) => {
     if (!hasIntegrationDb) {
       ctx.skip();
       return;

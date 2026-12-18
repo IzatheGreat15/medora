@@ -49,10 +49,14 @@ describe("S7.1.6 dashboard RBAC", () => {
       />,
     );
 
+    expect(screen.getByRole("link", { name: /^Dashboard$/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Help & support$/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Bookings$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Branches$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Doctors$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Services$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Settings$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Settings/i })).not.toBeInTheDocument();
   });
 
   it("S7.1.6:T2 [OK] — shows only the permitted branch module", () => {
@@ -67,5 +71,9 @@ describe("S7.1.6 dashboard RBAC", () => {
 
     expect(screen.getByRole("link", { name: /^Branches$/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Bookings$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Doctors$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Services$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Settings$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Settings/i })).not.toBeInTheDocument();
   });
 });

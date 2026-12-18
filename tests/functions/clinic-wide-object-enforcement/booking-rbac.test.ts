@@ -13,8 +13,10 @@ vi.mock("@/lib/email", () => ({
 
 import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import {
+  createBooking,
   getClinicBookings,
   updateBookingStatus,
+  updatePendingBooking,
 } from "@/app/(dashboard)/bookings/actions";
 import { getPublicBookingOptions } from "@/app/book-an-appointment/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
@@ -24,6 +26,83 @@ const STAFF_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const ROLE_BOOKINGS = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 const BOOKING_1 = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 const BRANCH_1 = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+const SERVICE_1 = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+const DOCTOR_1 = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+const DOCTOR_BRANCH_1 = "99999999-9999-9999-9999-999999999999";
+
+function createBookingSeedTables() {
+  return {
+    branches: [
+      {
+        id: BRANCH_1,
+        clinic_id: CLINIC_A,
+        name: "Makati Main",
+        status: "Active",
+      },
+    ],
+    services: [
+      {
+        id: SERVICE_1,
+        clinic_id: CLINIC_A,
+        name: "Consultation",
+        duration: 30,
+        rate: 800,
+        status: "Active",
+      },
+    ],
+    doctors: [
+      {
+        id: DOCTOR_1,
+        clinic_id: CLINIC_A,
+        name: "Dr. Ana Lim",
+        status: "Active",
+      },
+    ],
+    doctor_branches: [
+      {
+        id: DOCTOR_BRANCH_1,
+        clinic_id: CLINIC_A,
+        doctor_id: DOCTOR_1,
+        branch_id: BRANCH_1,
+      },
+    ],
+    doctor_branch_services: [
+      {
+        doctor_branch_id: DOCTOR_BRANCH_1,
+        service_id: SERVICE_1,
+        price_override: null,
+        duration_override: null,
+      },
+    ],
+    doctor_working_hours: [
+      {
+        doctor_branch_id: DOCTOR_BRANCH_1,
+        day_of_week: 4, // 2030-01-03 is Thursday
+        start_time: "08:00:00",
+        end_time: "17:00:00",
+      },
+    ],
+    doctor_unavailable_times: [],
+    bookings: [
+      {
+        id: BOOKING_1,
+        clinic_id: CLINIC_A,
+        branch_id: BRANCH_1,
+        patient_full_name: "Maria Santos",
+        patient_email: "maria@example.invalid",
+        patient_phone: "09171234567",
+        appointment_date: "2030-01-03",
+        status: "Pending",
+        patient_notes: "",
+        clinic_edit_reason: "",
+        branches: { name: "Makati Main" },
+        booking_services: [],
+      },
+    ],
+    booking_services: [],
+    emails: [],
+  };
+}
 
 describe("Booking RBAC enforcement (S9.2.2)", () => {
   beforeEach(() => {
@@ -43,38 +122,52 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
     });
   });
 
-  it("S9.2.2:T1 [OK] — staff holding booking.view and booking.update can list and approve clinic bookings", async () => {
+  it("S9.2.2:T1 [OK] — staff holding booking.* permissions can list, create, edit pending, and approve clinic bookings", async () => {
     const db = installInMemorySupabase({
       roles: [{ id: ROLE_BOOKINGS, clinic_id: CLINIC_A, name: "Receptionist" }],
       role_permissions: [
         { role_id: ROLE_BOOKINGS, permission_key: "booking.view" },
+        { role_id: ROLE_BOOKINGS, permission_key: "booking.create" },
         { role_id: ROLE_BOOKINGS, permission_key: "booking.update" },
       ],
       staff_roles: [{ staff_id: STAFF_A, role_id: ROLE_BOOKINGS }],
-      bookings: [
-        {
-          id: BOOKING_1,
-          clinic_id: CLINIC_A,
-          branch_id: BRANCH_1,
-          patient_name: "Maria Santos",
-          patient_email: "maria@example.invalid",
-          patient_phone: "09171234567",
-          booking_date: "2030-01-03",
-          status: "Pending",
-          notes: "",
-          clinic_edit_reason: "",
-          branches: { name: "Makati Main" },
-          booking_services: [],
-        },
-      ],
-      emails: [],
+      ...createBookingSeedTables(),
     });
 
     const list = await getClinicBookings();
     expect(list).toHaveLength(1);
 
+    const created = await createBooking({
+      branchId: BRANCH_1,
+      date: "2030-01-03",
+      services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "10:00 AM" }],
+      patient: {
+        fullName: "Juan Dela Cruz",
+        email: "juan@example.invalid",
+        phone: "09170001111",
+        notes: "",
+      },
+    });
+    expect(created.success).toBe(true);
+    expect(db.tables.bookings).toHaveLength(2);
+
+    const updated = await updatePendingBooking({
+      bookingId: BOOKING_1,
+      branchId: BRANCH_1,
+      date: "2030-01-03",
+      clinicEditReason: "Patient requested later slot",
+      services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "02:00 PM" }],
+      patient: {
+        fullName: "Maria Santos",
+        email: "maria@example.invalid",
+        phone: "09171234567",
+        notes: "",
+      },
+    });
+    expect(updated.success).toBe(true);
+
     await updateBookingStatus(BOOKING_1, "Approved");
-    expect(db.tables.bookings[0].status).toBe("Approved");
+    expect(db.tables.bookings.find((b) => b.id === BOOKING_1)?.status).toBe("Approved");
   });
 
   it("S9.2.2:T2 [NG] — staff with 0 roles is denied across clinic booking actions with bookings and emails unchanged", async () => {
@@ -82,27 +175,90 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
       roles: [],
       role_permissions: [],
       staff_roles: [],
-      bookings: [
-        {
-          id: BOOKING_1,
-          clinic_id: CLINIC_A,
-          branch_id: BRANCH_1,
-          patient_name: "Maria Santos",
-          patient_email: "maria@example.invalid",
-          patient_phone: "09171234567",
-          booking_date: "2030-01-03",
-          status: "Pending",
-          notes: "",
-          clinic_edit_reason: "",
-        },
-      ],
-      emails: [],
+      ...createBookingSeedTables(),
     });
 
     await expect(getClinicBookings()).rejects.toThrow(/authorized|permission/i);
+    await expect(
+      createBooking({
+        branchId: BRANCH_1,
+        date: "2030-01-03",
+        services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "10:00 AM" }],
+        patient: {
+          fullName: "Blocked Patient",
+          email: "blocked@example.invalid",
+          phone: "09170001111",
+          notes: "",
+        },
+      }),
+    ).rejects.toThrow(/authorized|permission/i);
+    await expect(
+      updatePendingBooking({
+        bookingId: BOOKING_1,
+        branchId: BRANCH_1,
+        date: "2030-01-03",
+        clinicEditReason: "Blocked edit",
+        services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "02:00 PM" }],
+        patient: {
+          fullName: "Maria Santos",
+          email: "maria@example.invalid",
+          phone: "09171234567",
+          notes: "",
+        },
+      }),
+    ).rejects.toThrow(/authorized|permission/i);
     await expect(updateBookingStatus(BOOKING_1, "Approved")).rejects.toThrow(
       /authorized|permission/i,
     );
+    expect(db.tables.bookings).toHaveLength(1);
+    expect(db.tables.bookings[0].status).toBe("Pending");
+    expect(db.tables.emails).toHaveLength(0);
+  });
+
+  it("S9.2.2:T11 [NG] — booking.view only staff is denied createBooking, updatePendingBooking, and updateBookingStatus", async () => {
+    const db = installInMemorySupabase({
+      roles: [{ id: ROLE_BOOKINGS, clinic_id: CLINIC_A, name: "Booking Viewer" }],
+      role_permissions: [
+        { role_id: ROLE_BOOKINGS, permission_key: "booking.view" },
+      ],
+      staff_roles: [{ staff_id: STAFF_A, role_id: ROLE_BOOKINGS }],
+      ...createBookingSeedTables(),
+    });
+
+    await expect(
+      createBooking({
+        branchId: BRANCH_1,
+        date: "2030-01-03",
+        services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "10:00 AM" }],
+        patient: {
+          fullName: "Blocked Patient",
+          email: "blocked@example.invalid",
+          phone: "09170001111",
+          notes: "",
+        },
+      }),
+    ).rejects.toThrow(/booking\.create/);
+
+    await expect(
+      updatePendingBooking({
+        bookingId: BOOKING_1,
+        branchId: BRANCH_1,
+        date: "2030-01-03",
+        clinicEditReason: "Blocked edit",
+        services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "02:00 PM" }],
+        patient: {
+          fullName: "Maria Santos",
+          email: "maria@example.invalid",
+          phone: "09171234567",
+          notes: "",
+        },
+      }),
+    ).rejects.toThrow(/booking\.update/);
+
+    await expect(updateBookingStatus(BOOKING_1, "Approved")).rejects.toThrow(
+      /booking\.update/,
+    );
+    expect(db.tables.bookings).toHaveLength(1);
     expect(db.tables.bookings[0].status).toBe("Pending");
     expect(db.tables.emails).toHaveLength(0);
   });

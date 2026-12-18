@@ -191,6 +191,7 @@ Canonical column values: `Layer` is `unit | function | frontend | integration | 
 - **Rules affected:** Amended `S2`, added `S3`, updated companion `## Test cases` schema and Gate 2 mapping; coordinated with `T1`, retired `T4`, and new `T5–T9` in [testing_strategy.md](./testing_strategy.md) under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
 - **Reason:** Remove per-case Mermaid/walkthrough bloat on `unit`/`function`/`frontend` cases that incentivized OK+NG bundling, enforce explicit `Layer`/`Polarity`/`Status` (including `retired` tombstones), require `review_status: approved` for `implemented` cases, and align test pillars with `SB2` archetypes.
 - **Impact:** All Test Design companions use the 7-column schema; `scripts/check-test-designs.mjs` validates the new schema and AST markers; Test Author and Verifier agents reference amended `S2`, `S3`, and `T1–T9`.
+- **Consistency check:** PASS: amended `S2`, `S3`, 7-column `## Test cases` schema, and Gate 2 mapping align with `T1`, retired `T4`, and `T5–T9` in [testing_strategy.md](./testing_strategy.md), `G1/G4/G8/G11` in [GOVERNANCE.md](./GOVERNANCE.md), `O11` in [orchestration.md](./orchestration.md), `scripts/check-test-designs.mjs`, and `AGENTS.md`; relative links, heading fragments, and canonical status/layer vocabularies resolve cleanly.
 
 ## Amendment record — 2026-12-03 (test walkthroughs)
 

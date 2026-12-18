@@ -13,8 +13,10 @@ import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   createClinicStaff,
+  deleteClinicStaff,
   getClinicStaff,
   updateClinicStaff,
+  updateClinicStaffStatus,
 } from "@/components/settings/actions";
 import { createInMemorySupabase } from "@/tests/helpers/supabase-double";
 
@@ -312,5 +314,127 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
       }),
     ).rejects.toThrow(/not found|authorized/i);
     expect(db.tables.staff[0].first_name).toBe("Elena");
+  });
+
+  it("S9.1.2:T10 [NG] — non-owner lacks role.view/escalation subset check and cannot edit, deactivate, or delete self", async () => {
+    const CALLER_STAFF = "99999999-9999-9999-9999-999999999999";
+    const ROLE_CALLER = "88888888-8888-8888-8888-888888888888";
+
+    const db = installStaffSupabase(
+      {
+        staff: [
+          {
+            id: CALLER_STAFF,
+            clinic_id: CLINIC_A,
+            first_name: "Marco",
+            last_name: "Diaz",
+            role: "clinic_user",
+            clinic_role: "staff",
+          },
+          {
+            id: STAFF_A1,
+            clinic_id: CLINIC_A,
+            first_name: "Elena",
+            last_name: "Santos",
+            role: "clinic_user",
+            clinic_role: "staff",
+          },
+        ],
+        roles: [
+          { id: ROLE_CALLER, clinic_id: CLINIC_A, name: "Staff Admin" },
+          { id: ROLE_A1, clinic_id: CLINIC_A, name: "Branch Manager" },
+          { id: ROLE_A2, clinic_id: CLINIC_A, name: "Doctor Deleter" },
+        ],
+        role_permissions: [
+          { role_id: ROLE_CALLER, permission_key: "staff.create" },
+          { role_id: ROLE_CALLER, permission_key: "staff.update" },
+          { role_id: ROLE_CALLER, permission_key: "staff.delete" },
+          { role_id: ROLE_CALLER, permission_key: "branch.view" },
+          { role_id: ROLE_A1, permission_key: "branch.view" },
+          { role_id: ROLE_A2, permission_key: "doctor.delete" },
+        ],
+        staff_roles: [{ staff_id: CALLER_STAFF, role_id: ROLE_CALLER }],
+      },
+      {
+        [CALLER_STAFF]: { email: "marco@clinic.test" },
+        [STAFF_A1]: { email: "elena@clinic.test" },
+      },
+    );
+
+    vi.mocked(getCurrentStaff).mockResolvedValue({
+      user: { id: CALLER_STAFF } as never,
+      staff: {
+        id: CALLER_STAFF,
+        clinic_id: CLINIC_A,
+        clinic_name: "Clinic A",
+        first_name: "Marco",
+        last_name: "Diaz",
+        role: "clinic_user",
+        clinic_role: "staff",
+      },
+    });
+
+    // Missing role.view blocks assigning roles during create/update
+    await expect(
+      createClinicStaff({
+        name: "No Role View",
+        email: "nrv@clinic.test",
+        roleIds: [ROLE_A1],
+      }),
+    ).rejects.toThrow(/role\.view/i);
+
+    await expect(
+      updateClinicStaff({
+        id: STAFF_A1,
+        name: "Elena Santos",
+        email: "elena@clinic.test",
+        roleIds: [ROLE_A1],
+      }),
+    ).rejects.toThrow(/role\.view/i);
+
+    // Grant role.view, but still lack doctor.delete -> escalation rejected
+    db.tables.role_permissions.push({
+      role_id: ROLE_CALLER,
+      permission_key: "role.view",
+    });
+
+    await expect(
+      createClinicStaff({
+        name: "Escalated Staff",
+        email: "esc@clinic.test",
+        roleIds: [ROLE_A2],
+      }),
+    ).rejects.toThrow(/cannot assign roles that grant permissions you do not hold/i);
+
+    await expect(
+      updateClinicStaff({
+        id: STAFF_A1,
+        name: "Elena Santos",
+        email: "elena@clinic.test",
+        roleIds: [ROLE_A2],
+      }),
+    ).rejects.toThrow(/cannot assign roles that grant permissions you do not hold/i);
+
+    // Self-account guards
+    await expect(
+      updateClinicStaff({
+        id: CALLER_STAFF,
+        name: "Marco Self",
+        email: "marco@clinic.test",
+      }),
+    ).rejects.toThrow(/cannot edit your own staff account/i);
+
+    await expect(
+      updateClinicStaffStatus({ id: CALLER_STAFF, status: "Inactive" }),
+    ).rejects.toThrow(/cannot deactivate your own account/i);
+
+    await expect(deleteClinicStaff(CALLER_STAFF)).rejects.toThrow(
+      /cannot delete your own account/i,
+    );
+
+    expect(db.tables.staff).toHaveLength(2);
+    expect(db.tables.staff_roles).toEqual([
+      { staff_id: CALLER_STAFF, role_id: ROLE_CALLER },
+    ]);
   });
 });

@@ -160,7 +160,7 @@ describe("Branch RBAC integration enforcement (S9.1.3)", () => {
     }
   });
 
-  it("[NG] — branch.view only rejects createBranch and inserts no branch row", async (ctx) => {
+  it("S9.1.3:T13 [NG] — branch.view only rejects createBranch and inserts no branch row", async (ctx) => {
     if (!hasIntegrationDb) {
       ctx.skip();
       return;

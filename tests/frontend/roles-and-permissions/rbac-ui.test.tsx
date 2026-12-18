@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderWithPermissions as render } from "@/tests/helpers/render-with-permissions";
 
 vi.mock("@/app/(dashboard)/settings/roles/actions", () => ({
@@ -31,7 +32,8 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
     cleanup();
   });
 
-  it("S9.1.1:T11 [OK] — RolesSection renders role list, Branches matrix with Select All, own-clinic indicator, and dispatches CRUD actions", async () => {
+  it("S9.1.1:T11 [OK] — RolesSection renders role list, Branches matrix with Select All, own-clinic indicator, and dispatches create, edit, and delete actions", async () => {
+    const user = userEvent.setup();
     vi.mocked(roleActions.getClinicRoles).mockResolvedValue([
       {
         id: "r1",
@@ -46,6 +48,8 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
       name: "Branch Admin",
       clinic_id: "c1",
     });
+    vi.mocked(roleActions.updateClinicRole).mockResolvedValue({ success: true });
+    vi.mocked(roleActions.deleteClinicRole).mockResolvedValue({ success: true });
 
     render(<RolesSection />);
 
@@ -54,13 +58,11 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
     });
     expect(screen.getByText(/own clinic/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /create role|new role/i }));
-
-    fireEvent.change(screen.getByLabelText(/role name/i), {
-      target: { value: "Branch Admin" },
-    });
-    fireEvent.click(screen.getByRole("checkbox", { name: /select all branches/i }));
-    fireEvent.click(screen.getByRole("button", { name: /save role/i }));
+    // Create flow
+    await user.click(screen.getByRole("button", { name: /create role|new role/i }));
+    await user.type(screen.getByLabelText(/role name/i), "Branch Admin");
+    await user.click(screen.getByRole("checkbox", { name: /select all branches/i }));
+    await user.click(screen.getByRole("button", { name: /save role/i }));
 
     await waitFor(() => {
       expect(roleActions.createClinicRole).toHaveBeenCalledWith(
@@ -75,9 +77,42 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
         }),
       );
     });
+
+    // Edit flow
+    await user.click(screen.getByRole("button", { name: /edit branch manager/i }));
+    const editDialog = screen.getByRole("dialog");
+    const roleNameInput = within(editDialog).getByLabelText(/role name/i);
+    await user.clear(roleNameInput);
+    await user.type(roleNameInput, "Branch Lead");
+    await user.click(within(editDialog).getByRole("checkbox", { name: /add branch/i }));
+    await user.click(within(editDialog).getByRole("button", { name: /save role/i }));
+
+    await waitFor(() => {
+      expect(roleActions.updateClinicRole).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "r1",
+          name: "Branch Lead",
+          permissions: expect.arrayContaining([
+            "branch.view",
+            "branch.update",
+            "branch.create",
+          ]),
+        }),
+      );
+    });
+
+    // Delete flow
+    await user.click(screen.getByRole("button", { name: /delete branch manager/i }));
+    const deleteDialog = screen.getByRole("alertdialog");
+    await user.click(within(deleteDialog).getByRole("button", { name: /delete role/i }));
+
+    await waitFor(() => {
+      expect(roleActions.deleteClinicRole).toHaveBeenCalledWith("r1");
+    });
   });
 
-  it("S9.1.1:T12 [NG] — RolesSection shows inline validation error for empty or duplicate role name", async () => {
+  it("S9.1.1:T12 [NG] — RolesSection shows inline validation error for empty role name and server duplicate-name rejection", async () => {
+    const user = userEvent.setup();
     vi.mocked(roleActions.getClinicRoles).mockResolvedValue([
       {
         id: "r1",
@@ -87,6 +122,9 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
         permissionCount: 1,
       },
     ]);
+    vi.mocked(roleActions.createClinicRole).mockRejectedValue(
+      new Error('A role named "Server Dup" already exists in this clinic.'),
+    );
 
     render(<RolesSection />);
 
@@ -94,14 +132,24 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
       expect(screen.getByText("Branch Manager")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /create role|new role/i }));
-    fireEvent.click(screen.getByRole("button", { name: /save role/i }));
+    await user.click(screen.getByRole("button", { name: /create role|new role/i }));
+    await user.click(screen.getByRole("button", { name: /save role/i }));
 
-    expect(await screen.findByText(/role name is required/i)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/role name is required/i);
     expect(roleActions.createClinicRole).not.toHaveBeenCalled();
+
+    // Server duplicate-name error keeps dialog open and surfaces error in alert
+    await user.type(screen.getByLabelText(/role name/i), "Server Dup");
+    await user.click(screen.getByRole("button", { name: /save role/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /already exists in this clinic/i,
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("S9.1.2:T7 [OK] — StaffSection displays assigned role badges and multi-role checkboxes in Add/Edit modal", async () => {
+    const user = userEvent.setup();
     vi.mocked(roleActions.getClinicRoles).mockResolvedValue([
       {
         id: "r1",
@@ -139,7 +187,7 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
     expect(screen.getByText("Branch Manager")).toBeInTheDocument();
     expect(screen.queryByText("Full access")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /edit elena santos/i }));
+    await user.click(screen.getByRole("button", { name: /edit elena santos/i }));
     expect(
       await screen.findByRole("checkbox", { name: /branch creator/i }),
     ).toBeInTheDocument();

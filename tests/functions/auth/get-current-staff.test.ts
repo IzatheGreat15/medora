@@ -129,7 +129,7 @@ describe("getCurrentStaff", () => {
     expect(signOutMock).toHaveBeenCalledOnce();
   });
 
-  it("[NG] signs out and redirects unauthorized when clinic status is inactive or trial expired", async () => {
+  it("[NG] signs out and redirects unauthorized when clinic status is inactive", async () => {
     vi.mocked(createSupabaseServerClient).mockResolvedValue({
       auth: {
         getUser: vi.fn().mockResolvedValue({
@@ -165,8 +165,9 @@ describe("getCurrentStaff", () => {
       "NEXT_REDIRECT:/login?error=unauthorized",
     );
     expect(signOutMock).toHaveBeenCalledOnce();
+  });
 
-    vi.clearAllMocks();
+  it("[NG] signs out and redirects unauthorized when clinic trial has expired", async () => {
     vi.mocked(createSupabaseServerClient).mockResolvedValue({
       auth: {
         getUser: vi.fn().mockResolvedValue({

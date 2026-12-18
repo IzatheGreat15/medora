@@ -9,7 +9,7 @@ import {
 } from "@/lib/auth/permissions";
 
 describe("RBAC permissions registry & union aggregation", () => {
-  it("S9.1.1:T1 [OK] — permission registry defines all 8 clinic objects with unique keys and active branch.*", () => {
+  it("S9.1.1:T1 [OK] — permission registry defines all 8 clinic objects with unique keys and all 27 keys active", () => {
     const expectedObjects = [
       "branch",
       "doctor",
@@ -35,16 +35,10 @@ describe("RBAC permissions registry & union aggregation", () => {
       expect(isValidPermissionKey(entry.key)).toBe(true);
     }
 
-    for (const branchKey of [
-      "branch.view",
-      "branch.create",
-      "branch.update",
-      "branch.delete",
-    ] as const) {
-      const entry = PERMISSION_REGISTRY.find((p) => p.key === branchKey);
-      expect(entry).toBeDefined();
-      expect(entry?.active).toBe(true);
-      expect(ALL_PERMISSION_KEYS.has(branchKey)).toBe(true);
+    expect(PERMISSION_REGISTRY).toHaveLength(27);
+    for (const entry of PERMISSION_REGISTRY) {
+      expect(entry.active).toBe(true);
+      expect(ALL_PERMISSION_KEYS.has(entry.key)).toBe(true);
     }
 
     expect(isValidPermissionKey("branch.hack")).toBe(false);
