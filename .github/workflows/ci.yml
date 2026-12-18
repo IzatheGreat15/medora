@@ -33,6 +33,14 @@ jobs:
       - name: Unit, function, and frontend tests
         run: pnpm test
 
+      - name: Upload Vitest evidence artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-evidence
+          path: test-evidence-pilot/vitest/
+          retention-days: 14
+
       - name: Build
         run: pnpm build
 
@@ -103,7 +111,7 @@ jobs:
             console.log("Verified Playwright stats:", s);
           '
 
-      - name: Upload Playwright evidence artifacts
+      - name: Upload integration and Playwright evidence artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:

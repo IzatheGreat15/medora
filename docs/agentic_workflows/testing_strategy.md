@@ -44,18 +44,22 @@ Do not force every layer onto each story:
 - **T7 — Single-Owner E2E Traceability.** Every E2E `test()` block carries **exactly one** owner `<story-id>:<T-id>` marker plus its polarity tag (`[OK]` / `[NG]` / `[OK-RECOVERY]`) in its test title (e.g., `S1.1.1:T9 [OK] — patient submits a multi-service booking`). When a single E2E journey traverses multiple stories, assign one owner story/case ID; sibling story Test Designs reference that owner case in their `Scope and isolation` section rather than stuffing multiple `S#:T#` markers into one test title.
 - **T8 — CRUD Persistence & Mandatory `NG-Auth` / `NG-Tenant` Guardrails.** Every mutating `E2E [OK]` CRUD test must verify persisted state (via page reload, subsequent UI read, or isolated DB query) rather than asserting toasts alone. Because `createSupabaseAdmin()` (`lib/supabase/admin.ts`) and `lib/db/audited-mutations.ts` bypass Postgres RLS via the service-role key, every authenticated Server Action and Route Handler MUST have explicit `[NG]` tests covering unauthorized/wrong-role access (`NG-Auth`) and cross-`clinic_id` access (`NG-Tenant`) asserting denial and unchanged DB state.
 - **T9 — Parallel-Safe Ephemeral Fixtures & Zero-Leak Env Isolation.** Never share one mutating clinic across parallel Playwright workers (`fullyParallel: true`). Provision per-test synthetic fixtures via Playwright `test.extend` with guaranteed `try/finally` cleanup deleting `emails → bookings → clinics → auth.users` even on failure. In `playwright.config.ts`, verify `NEXT_PUBLIC_SUPABASE_ANON_KEY` aligns with `E2E_SUPABASE_URL` when `E2E_TEST_DATABASE=1`, and enforce `EMAIL_TRANSPORT=sink` while stripping `GMAIL_REFRESH_TOKEN` unless live Gmail is explicitly opted in.
-- **T10 — Default Per-Interaction E2E Evidence Collection.** Every E2E spec under `tests/e2e/**/*.spec.ts` MUST import `test` from `tests/e2e/fixtures/medora.fixture.ts` (never directly from `@playwright/test`), enforced statically by `pnpm test:design`. Running `pnpm test:e2e` (`playwright.config.ts`) unconditionally instruments `Page` navigations/interactions and `Locator` UI interactions via `tests/e2e/fixtures/evidence.ts` (`instrumentPageForEvidence`) to save numbered full-page PNGs (`<NN>-<slug>.png`) after each interaction, alongside `test-finished-1.png`, `trace.zip`, JSON results (`test-evidence-pilot/playwright-results/results.json`), and an HTML report (`test-evidence-pilot/playwright-report/index.html`, git-ignored under `/test-evidence-pilot/`). Evidence runs MUST uphold `T9` zero-leak isolation (`E2E_TEST_DATABASE=1`, `EMAIL_TRANSPORT=sink`, `GMAIL_REFRESH_TOKEN` cleared/stripped); never point Playwright at an unisolated dev server carrying live Gmail credentials.
+- **T10 — Default Test Evidence & Reports Across All Layers.** Every default test runner command MUST leave machine-readable and human-verifiable evidence/reports under git-ignored `test-evidence-pilot/` without requiring opt-in flags or separate evidence scripts:
+  - **Vitest `unit` / `function` / `frontend` (`vitest.config.mts` via `pnpm test`, `pnpm test:unit`, `pnpm test:frontend`):** writes JSON (`test-evidence-pilot/vitest/results.json`), JUnit XML (`test-evidence-pilot/vitest/junit.xml`), and a self-contained HTML report (`test-evidence-pilot/vitest/report.html`) via `tests/reporters/html-evidence-reporter.ts`.
+  - **Vitest `integration` (`vitest.integration.config.mts` via `pnpm test:integration`):** writes JSON (`test-evidence-pilot/vitest-integration/results.json`), JUnit XML (`test-evidence-pilot/vitest-integration/junit.xml`), and a self-contained HTML report (`test-evidence-pilot/vitest-integration/report.html`) in a separate directory so integration runs do not overwrite lower-layer reports.
+  - **Playwright `api` & `e2e` (`playwright.config.ts` via `pnpm test:api`, `pnpm test:e2e`):** writes JSON results (`test-evidence-pilot/playwright-results/results.json`) and an interactive HTML report (`test-evidence-pilot/playwright-report/index.html`). In addition, every E2E spec under `tests/e2e/**/*.spec.ts` MUST import `test` from `tests/e2e/fixtures/medora.fixture.ts` (never directly from `@playwright/test`), enforced statically by `pnpm test:design`. Running `pnpm test:e2e` unconditionally instruments `Page` navigations/interactions and `Locator` UI interactions via `tests/e2e/fixtures/evidence.ts` (`instrumentPageForEvidence`) to save numbered full-page PNGs (`<NN>-<slug>.png`) after each interaction, alongside `test-finished-1.png` and `trace.zip`.
+  - Evidence runs MUST uphold `T9` zero-leak isolation (`E2E_TEST_DATABASE=1`, `EMAIL_TRANSPORT=sink`, `GMAIL_REFRESH_TOKEN` cleared/stripped); never point Playwright or integration tests at an unisolated server or database carrying live credentials.
 
 ## Commands
 
 | Command | Scope |
 |---|---|
-| `pnpm test` | Vitest `unit` + `function` + `frontend` tests |
-| `pnpm test:unit` | Vitest `unit` + `function` tests (`node` runtime) |
-| `pnpm test:frontend` | Vitest `frontend` tests (`jsdom` + RTL) |
-| `pnpm test:integration` | Vitest `integration` tests against local Supabase Postgres |
-| `pnpm test:api` | Playwright API project (`tests/api/`) |
-| `pnpm test:e2e` | Playwright E2E project (`tests/e2e/`) with default per-interaction screenshots, traces, JSON, and HTML report (`T10`) |
+| `pnpm test` | Vitest `unit` + `function` + `frontend` tests with default JSON, JUnit XML, and HTML reports (`T10`) |
+| `pnpm test:unit` | Vitest `unit` + `function` tests (`node` runtime) with default JSON, JUnit XML, and HTML reports (`T10`) |
+| `pnpm test:frontend` | Vitest `frontend` tests (`jsdom` + RTL) with default JSON, JUnit XML, and HTML reports (`T10`) |
+| `pnpm test:integration` | Vitest `integration` tests against local Supabase Postgres with default JSON, JUnit XML, and HTML reports (`T10`) |
+| `pnpm test:api` | Playwright API project (`tests/api/`) with default JSON and HTML reports (`T10`) |
+| `pnpm test:e2e` | Playwright E2E project (`tests/e2e/`) with default per-interaction screenshots, `trace.zip`, JSON, and HTML report (`T10`) |
 | `pnpm test:design` | Static AST Test Design checker (links, 7-column schema, polarity, single-owner E2E, `medora.fixture` E2E import (`T10`), non-empty test bodies, `paths` existence, freshness; Forward Gate 3 compatible) |
 | `pnpm test:design:stamp` | Refreshes contract fingerprints; changed approved designs return to draft |
 | `pnpm lint` | ESLint |
@@ -85,6 +89,13 @@ The checker verifies links, IDs, declared coverage, and freshness; it cannot jud
 ## Environment decision still open
 
 Before requiring API/E2E in CI, decide how to provide an isolated Supabase test environment, how email is captured or disabled, and whether E2E is required or informational. Until then, report API/E2E as not run when their prerequisites are unavailable; do not silently substitute production services.
+
+## Amendment record — 2026-12-18 (Default test evidence & reports across all layers, T10)
+
+- **Rules affected:** Amended `T10` and `## Commands` in [testing_strategy.md](./testing_strategy.md); coordinated across `AGENTS.md`, `.github/copilot-instructions.md`, `.github/agents/test-author.agent.md`, `.github/agents/verifier.agent.md`, [workable_implementation.md](./workable_implementation.md), `vitest.config.mts`, `vitest.integration.config.mts`, `tests/reporters/html-evidence-reporter.ts`, `package.json`, `README.md`, and `.github/workflows/ci.yml` under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
+- **Reason:** Require every test layer (`unit`, `function`, `frontend`, `integration`, `api`, `e2e`) to emit machine-readable and human-verifiable evidence/reports under git-ignored `test-evidence-pilot/` by default, matching the default evidence guarantee previously established for E2E.
+- **Impact:** Added self-contained `HtmlEvidenceReporter` (`tests/reporters/html-evidence-reporter.ts`); configured `vitest.config.mts` (`test-evidence-pilot/vitest/{results.json,junit.xml,report.html}`) and `vitest.integration.config.mts` (`test-evidence-pilot/vitest-integration/{results.json,junit.xml,report.html}`); removed one-off `test:evidence:vitest` script from `package.json`; updated CI `check` job to upload `vitest-evidence` artifacts; updated `T10`, `AGENTS.md`, `.github/copilot-instructions.md`, agent profiles, and `README.md`.
+- **Consistency check:** Pending execution of Step 4 and G13 checks.
 
 ## Amendment record — 2026-12-16 (Per-interaction E2E evidence collection, T10)
 

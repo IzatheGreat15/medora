@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
+import { HtmlEvidenceReporter } from "./tests/reporters/html-evidence-reporter";
 
 const localEnvFile = resolve(process.cwd(), ".env.local");
 if (existsSync(localEnvFile)) {
@@ -56,6 +57,19 @@ export default defineConfig({
     hookTimeout: 30_000,
     include: ["tests/integration/**/*.test.{ts,tsx}"],
     exclude: ["node_modules/**"],
+    reporters: [
+      "default",
+      "json",
+      "junit",
+      new HtmlEvidenceReporter({
+        outputFile: "test-evidence-pilot/vitest-integration/report.html",
+        title: "Medora Vitest Integration Report (Local Supabase)",
+      }),
+    ],
+    outputFile: {
+      json: "test-evidence-pilot/vitest-integration/results.json",
+      junit: "test-evidence-pilot/vitest-integration/junit.xml",
+    },
     pool: "forks",
     poolOptions: {
       forks: {
