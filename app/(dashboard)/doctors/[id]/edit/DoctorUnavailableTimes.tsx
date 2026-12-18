@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
+import { usePermissions } from "@/components/providers/PermissionsProvider";
 import {
   deleteDoctorUnavailableTime,
   saveDoctorUnavailableTime,
@@ -17,6 +18,7 @@ type UnavailableTimeRow = DoctorUnavailableTimeData & {
 type DoctorUnavailableTimesProps = {
   doctorId: string;
   times: DoctorUnavailableTimeData[];
+  canEdit?: boolean;
 };
 
 const inputClass =
@@ -40,7 +42,10 @@ function createRows(times: DoctorUnavailableTimeData[]): UnavailableTimeRow[] {
 export default function DoctorUnavailableTimes({
   doctorId,
   times,
+  canEdit,
 }: DoctorUnavailableTimesProps) {
+  const { hasPermission } = usePermissions();
+  const isEditable = canEdit ?? hasPermission("doctor.update");
   const [rows, setRows] = useState(() => createRows(times));
 
   function updateRow(rowKey: string, patch: Partial<UnavailableTimeRow>) {
@@ -148,7 +153,7 @@ export default function DoctorUnavailableTimes({
               <th className="px-4 py-3">Start time</th>
               <th className="px-4 py-3">End time</th>
               <th className="px-4 py-3">Reason</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              {isEditable && <th className="px-4 py-3 text-right">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -162,7 +167,7 @@ export default function DoctorUnavailableTimes({
                     id={`${row.rowKey}-start-date`}
                     type="date"
                     value={row.startDate}
-                    disabled={row.isSaving}
+                    disabled={!isEditable || row.isSaving}
                     onChange={(event) =>
                       updateRow(row.rowKey, { startDate: event.target.value })
                     }
@@ -177,7 +182,7 @@ export default function DoctorUnavailableTimes({
                     id={`${row.rowKey}-end-date`}
                     type="date"
                     value={row.endDate}
-                    disabled={row.isSaving}
+                    disabled={!isEditable || row.isSaving}
                     onChange={(event) =>
                       updateRow(row.rowKey, { endDate: event.target.value })
                     }
@@ -192,7 +197,7 @@ export default function DoctorUnavailableTimes({
                     id={`${row.rowKey}-start-time`}
                     type="time"
                     value={row.startTime}
-                    disabled={row.isSaving}
+                    disabled={!isEditable || row.isSaving}
                     onChange={(event) =>
                       updateRow(row.rowKey, { startTime: event.target.value })
                     }
@@ -207,7 +212,7 @@ export default function DoctorUnavailableTimes({
                     id={`${row.rowKey}-end-time`}
                     type="time"
                     value={row.endTime}
-                    disabled={row.isSaving}
+                    disabled={!isEditable || row.isSaving}
                     onChange={(event) =>
                       updateRow(row.rowKey, { endTime: event.target.value })
                     }
@@ -222,7 +227,7 @@ export default function DoctorUnavailableTimes({
                     id={`${row.rowKey}-reason`}
                     type="text"
                     value={row.reason}
-                    disabled={row.isSaving}
+                    disabled={!isEditable || row.isSaving}
                     onChange={(event) =>
                       updateRow(row.rowKey, { reason: event.target.value })
                     }
@@ -235,33 +240,35 @@ export default function DoctorUnavailableTimes({
                     </p>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void saveRow(row)}
-                      disabled={row.isSaving}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#176B55] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#125744] disabled:cursor-wait disabled:opacity-60"
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      {row.isSaving ? "Saving" : "Save"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void deleteRow(row)}
-                      disabled={row.isSaving}
-                      aria-label={`Delete unavailable time ${index + 1}`}
-                      className="inline-flex items-center justify-center rounded-lg border border-rose-200 px-2.5 py-2 text-rose-600 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </td>
+                {isEditable && (
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void saveRow(row)}
+                        disabled={row.isSaving}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#176B55] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#125744] disabled:cursor-wait disabled:opacity-60"
+                      >
+                        <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                        {row.isSaving ? "Saving" : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteRow(row)}
+                        disabled={row.isSaving}
+                        aria-label={`Delete unavailable time ${index + 1}`}
+                        className="inline-flex items-center justify-center rounded-lg border border-rose-200 px-2.5 py-2 text-rose-600 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
+                <td colSpan={isEditable ? 6 : 5} className="px-4 py-8 text-center text-sm text-slate-500">
                   No unavailable times added.
                 </td>
               </tr>
@@ -270,16 +277,18 @@ export default function DoctorUnavailableTimes({
         </table>
       </div>
 
-      <div className="border-t border-slate-100 px-5 py-4 sm:px-6">
-        <button
-          type="button"
-          onClick={addRow}
-          className="inline-flex items-center gap-2 rounded-xl border border-dashed border-[#82A995] bg-[#F8FCF9] px-4 py-2.5 text-sm font-semibold text-[#176B55] transition hover:bg-[#F0F8F2]"
-        >
-          <Plus className="h-4 w-4" />
-          Add unavailable time
-        </button>
-      </div>
+      {isEditable && (
+        <div className="border-t border-slate-100 px-5 py-4 sm:px-6">
+          <button
+            type="button"
+            onClick={addRow}
+            className="inline-flex items-center gap-2 rounded-xl border border-dashed border-[#82A995] bg-[#F8FCF9] px-4 py-2.5 text-sm font-semibold text-[#176B55] transition hover:bg-[#F0F8F2]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add unavailable time
+          </button>
+        </div>
+      )}
     </section>
   );
 }

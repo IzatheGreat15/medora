@@ -49,34 +49,43 @@ if (e2eDatabaseEnabled) {
   if (e2eSupabaseAnonKey) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = e2eSupabaseAnonKey;
   } else if (
-    initialPublicSupabaseUrl &&
-    new URL(initialPublicSupabaseUrl).origin !== supabaseUrl.origin
+    !initialPublicSupabaseUrl ||
+    new URL(initialPublicSupabaseUrl).origin !== supabaseUrl.origin ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   ) {
     throw new Error(
-      "E2E_SUPABASE_URL origin differs from NEXT_PUBLIC_SUPABASE_URL; set E2E_SUPABASE_ANON_KEY.",
+      "E2E_SUPABASE_URL origin differs from NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is missing; set E2E_SUPABASE_ANON_KEY.",
     );
-  }
-
-  if (process.env.E2E_ALLOW_LIVE_GMAIL !== "1") {
-    process.env.EMAIL_TRANSPORT ??= "sink";
-    delete process.env.GMAIL_REFRESH_TOKEN;
   }
 
   process.env.NEXT_PUBLIC_SUPABASE_URL = supabaseUrl.origin;
   process.env.SUPABASE_SERVICE_ROLE_KEY = e2eSupabaseServiceRoleKey;
 }
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+if (process.env.E2E_ALLOW_LIVE_GMAIL !== "1") {
+  process.env.EMAIL_TRANSPORT = "sink";
+  delete process.env.GMAIL_REFRESH_TOKEN;
+}
+
+const e2ePort = process.env.PLAYWRIGHT_PORT ?? "3100";
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${e2ePort}`;
+const useBuiltServer =
+  Boolean(process.env.CI) || process.env.PLAYWRIGHT_USE_BUILD === "1";
 const chromiumExecutablePath =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 
 export default defineConfig({
   testDir: "./tests",
   testMatch: ["tests/api/**/*.spec.ts", "tests/e2e/**/*.spec.ts"],
+  outputDir: "test-evidence-pilot/playwright-results",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  reporter: process.env.CI ? "github" : "list",
+  reporter: [
+    [process.env.CI ? "github" : "list"],
+    ["html", { outputFolder: "test-evidence-pilot/playwright-report", open: "never" }],
+    ["json", { outputFile: "test-evidence-pilot/playwright-results/results.json" }],
+  ],
   use: {
     baseURL,
     trace: "on-first-retry",
@@ -90,15 +99,25 @@ export default defineConfig({
       name: "e2e",
       testMatch: "tests/e2e/**/*.spec.ts",
       workers: 2,
-      use: { ...devices["Desktop Chrome"] },
+      timeout: 60_000,
+      expect: {
+        timeout: 15_000,
+      },
+      use: {
+        ...devices["Desktop Chrome"],
+        screenshot: "on",
+        trace: "on",
+      },
     },
   ],
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        command: "pnpm dev",
+        command: useBuiltServer
+          ? `pnpm exec next start -p ${e2ePort}`
+          : `pnpm exec next dev -p ${e2ePort}`,
         url: baseURL,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "1",
         timeout: 120_000,
       },
 });

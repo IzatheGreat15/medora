@@ -123,8 +123,8 @@ handoffs:
 
 Chain Architect → Test Author → Coder → Verifier this way, keeping `send: false` on every handoff (`send: true` would auto-submit the next prompt and remove the human gate). Hold these checkpoints:
 
-- **Gate 1 — approve the story spec** before handing off to Test Author. The behavior contract is durable; the Test Author does not edit it.
-- **Gate 2 — approve the detailed Test Design** before test code is written. Check each behavior maps to atomic `OK`/`NG` test cases or an explicit approved exclusion, and check applicable E2E/CRUD cases against [T1–T9](./testing_strategy.md#e2e-journey-design) (`T4` retired).
+- **Gate 1 — approve the story spec** before handing off to Test Author. Confirm the Architect completed the required pre-Gate-1 read-only specialist review ([O13](./orchestration.md#specialist-pre-gate-review-o13)) and resolved Critical/High findings. The behavior contract is durable; the Test Author does not edit it.
+- **Gate 2 — approve the detailed Test Design** before test code is written. Confirm the Test Author completed the required pre-Gate-2 specialist review ([O13](./orchestration.md#specialist-pre-gate-review-o13)) (Software Quality / SDET Reviewer, plus UX Expert for UI/E2E journeys), verify each behavior maps to atomic `OK`/`NG` test cases or an explicit approved exclusion, and check applicable E2E/CRUD cases against [T1–T10](./testing_strategy.md#e2e-journey-design) (`T4` retired).
 - **Gate 3 — approve the tests** before handing off to Coder. Confirm IDs match and forward tests fail for the right reason, not because of a broken harness.
 - **Gate 4 — approve the implementation** before handing off to Verifier.
 - **Gate 5 — approve the verification report** before merging.
@@ -183,3 +183,4 @@ The proposed feature boundaries, test setup, role boundaries, and pilot procedur
 | 4. CI | **Done 2026-12-15.** `.github/workflows/ci.yml` runs fast `check` (`test:design`, `lint`, `test`, `build`) on PRs/pushes to `main`, plus conditional `db-integration-e2e` job on `workflow_dispatch` or `vars.ENABLE_SUPABASE_CI == '1'`. |
 | 5. Bookings pilot | **In progress.** Epic 1 (12 stories) retrofitted and aligned to the multi-service schema and atomic 6-layer Test Design standard; forward-loop change pilot remains to exercise Gate 4. |
 | 6. Path-scoped instruction exceptions | **Optional.** Add only when a feature has unique rules that need automatic path-based activation. |
+| 7. All-layer test evidence collection | **Done 2026-12-18.** Amended `T10` so all default test commands emit evidence/reports under `test-evidence-pilot/`: Vitest (`vitest.config.mts`, `vitest.integration.config.mts`) writes JSON, JUnit XML, and HTML reports via `tests/reporters/html-evidence-reporter.ts`, while `pnpm test:api` and `pnpm test:e2e` (`playwright.config.ts`) write JSON, HTML reports, and E2E per-interaction full-page PNGs + `trace.zip` via `tests/e2e/fixtures/medora.fixture.ts` + `evidence.ts`, enforced statically by `pnpm test:design`. |

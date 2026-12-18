@@ -83,7 +83,7 @@ describe("getCurrentStaff", () => {
           clinic_role: "owner",
         },
       ],
-      clinics: [{ id: "clinic-1", name: "Harbor Clinic" }],
+      clinics: [{ id: "clinic-1", name: "Harbor Clinic", status: "active", trial_ends_at: null }],
     });
 
     const result = await getCurrentStaff();
@@ -122,6 +122,81 @@ describe("getCurrentStaff", () => {
     } as never);
 
     installInMemorySupabase({ staff: [] });
+
+    await expect(getCurrentStaff()).rejects.toThrow(
+      "NEXT_REDIRECT:/login?error=unauthorized",
+    );
+    expect(signOutMock).toHaveBeenCalledOnce();
+  });
+
+  it("[NG] signs out and redirects unauthorized when clinic status is inactive or trial expired", async () => {
+    vi.mocked(createSupabaseServerClient).mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: "staff-1" } },
+          error: null,
+        }),
+        signOut: signOutMock,
+      },
+    } as never);
+
+    installInMemorySupabase({
+      staff: [
+        {
+          id: "staff-1",
+          clinic_id: "clinic-1",
+          first_name: "Ana",
+          last_name: "Reyes",
+          role: "clinic_user",
+          clinic_role: "staff",
+        },
+      ],
+      clinics: [
+        {
+          id: "clinic-1",
+          name: "Harbor Clinic",
+          status: "inactive",
+          trial_ends_at: null,
+        },
+      ],
+    });
+
+    await expect(getCurrentStaff()).rejects.toThrow(
+      "NEXT_REDIRECT:/login?error=unauthorized",
+    );
+    expect(signOutMock).toHaveBeenCalledOnce();
+
+    vi.clearAllMocks();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: "staff-1" } },
+          error: null,
+        }),
+        signOut: signOutMock,
+      },
+    } as never);
+
+    installInMemorySupabase({
+      staff: [
+        {
+          id: "staff-1",
+          clinic_id: "clinic-1",
+          first_name: "Ana",
+          last_name: "Reyes",
+          role: "clinic_user",
+          clinic_role: "staff",
+        },
+      ],
+      clinics: [
+        {
+          id: "clinic-1",
+          name: "Harbor Clinic",
+          status: "trial",
+          trial_ends_at: "2020-01-01T00:00:00.000Z",
+        },
+      ],
+    });
 
     await expect(getCurrentStaff()).rejects.toThrow(
       "NEXT_REDIRECT:/login?error=unauthorized",

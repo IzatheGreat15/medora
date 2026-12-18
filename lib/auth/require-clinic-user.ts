@@ -3,6 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function requireClinicUser() {
   const { user, staff } = await getCurrentStaff();
@@ -33,7 +34,7 @@ export async function requireClinicUser() {
   }
 
   if (!hasAccess) {
-    const supabase = await createSupabaseAdmin();
+    const supabase = await createSupabaseServerClient();
     await supabase.auth.signOut();
     redirect("/login?error=unauthorized");
   }

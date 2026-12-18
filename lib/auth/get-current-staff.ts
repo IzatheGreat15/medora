@@ -55,12 +55,17 @@ export const getCurrentStaff = cache(async (): Promise<{ user: User; staff: Curr
   }
 
   // Platform admins do not belong to a clinic.
-  let clinic: { id: string; name: string } | null = null;
+  let clinic: {
+    id: string;
+    name: string;
+    status: string | null;
+    trial_ends_at: string | null;
+  } | null = null;
 
   if (validClinicUser) {
     const { data, error: clinicError } = await admin
       .from("clinics")
-      .select("id, name")
+      .select("id, name, status, trial_ends_at")
       .eq("id", staff.clinic_id)
       .maybeSingle();
 
@@ -70,6 +75,18 @@ export const getCurrentStaff = cache(async (): Promise<{ user: User; staff: Curr
         clinicError?.message ?? "Clinic not found",
       );
 
+      redirect("/login?error=unauthorized");
+    }
+
+    const status = String(data.status ?? "").toLowerCase();
+    const hasAccess =
+      status === "active" ||
+      (status === "trial" &&
+        Boolean(data.trial_ends_at) &&
+        Date.now() <= new Date(data.trial_ends_at!).getTime());
+
+    if (!hasAccess) {
+      await supabase.auth.signOut();
       redirect("/login?error=unauthorized");
     }
 

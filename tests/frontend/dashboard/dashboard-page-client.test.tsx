@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { renderWithPermissions as render } from "@/tests/helpers/render-with-permissions";
 import type { ReactNode } from "react";
 
 vi.mock("recharts", () => ({

@@ -23,7 +23,7 @@ export default function PatientDetailsStep({
   return (
     <section>
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Step 5 of 6
+        Step 4 of 5
       </p>
 
       <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">

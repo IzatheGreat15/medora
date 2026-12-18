@@ -11,8 +11,9 @@ Status values — **Spec**: Undocumented / As-is specced / Forward specced (mapp
 | Auth | Undocumented | None | — | Credential authentication, password lifecycle, and authorization boundaries (`F6.1`, `F6.3`, `F6.4`; `F6.2` retired) |
 | Settings (staff, email templates) | Undocumented | None | — | |
 | Platform admin (clinics, subscription plans) | Undocumented | None | — | |
-| Branches / doctors / services (clinic CRUD) | Undocumented | None | — | |
+| Branches / doctors / services (clinic CRUD) | As-is specced (20 stories, F2.1–F2.3) | Characterized (function/frontend/integration/E2E passing) | Yes | [F2.1 branches (6 stories)](../FEATURE_INVENTORY.md#f21--branches-em) · [F2.2 doctors (8 stories)](../FEATURE_INVENTORY.md#f22--doctors-em) · [F2.3 services (6 stories)](../FEATURE_INVENTORY.md#f23--services-em) |
 | Dashboard | Undocumented | None | — | Mostly read surface |
 | Help center | Undocumented | None | — | Mostly content |
+| Role-Based Access Control (RBAC) | Forward specced (6 stories, F9.1–F9.2) | Partial (unit/function/frontend passing; integration & E2E written, pending isolated Supabase DB) | — | [F9.1 roles & permissions](../FEATURE_INVENTORY.md#f91--roles-permissions--staff-assignment-em-ac) · [F9.2 clinic-wide object enforcement](../FEATURE_INVENTORY.md#f92--clinic-wide-object-enforcement-ac) |
 
 Update a row when a loop phase completes for that feature. Spec files follow `docs/specs/{epic_number}_{epic_name}/{feature_number}_{feature_name}/{story_number}_{story_name}.md`.

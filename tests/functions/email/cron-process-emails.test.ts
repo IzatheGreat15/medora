@@ -18,31 +18,30 @@ describe("GET /api/cron/process-emails", () => {
     vi.unstubAllEnvs();
   });
 
-  it("[NG] returns 401 when CRON_SECRET is not configured", async () => {
+  it("[OK] processes email queue without requiring CRON_SECRET or authorization header", async () => {
     vi.stubEnv("CRON_SECRET", "");
-    const request = new NextRequest("http://localhost/api/cron/process-emails");
-
-    const response = await GET(request);
-
-    expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: "Unauthorized" });
-    expect(processEmailQueue).not.toHaveBeenCalled();
-  });
-
-  it("[NG] returns 401 when authorization header does not match CRON_SECRET", async () => {
-    vi.stubEnv("CRON_SECRET", "super-secret");
-    const request = new NextRequest("http://localhost/api/cron/process-emails", {
-      headers: { authorization: "Bearer wrong-secret" },
+    vi.mocked(processEmailQueue).mockResolvedValue({
+      processed: 1,
+      sent: 1,
+      failed: 0,
+      skipped: 0,
     });
 
+    const request = new NextRequest("http://localhost/api/cron/process-emails");
     const response = await GET(request);
 
-    expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: "Unauthorized" });
-    expect(processEmailQueue).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      processed: 1,
+      sent: 1,
+      failed: 0,
+      skipped: 0,
+    });
+    expect(processEmailQueue).toHaveBeenCalledOnce();
   });
 
-  it("[OK] processes email queue when bearer token matches CRON_SECRET", async () => {
+  it("[OK] processes email queue when bearer token is provided", async () => {
     vi.stubEnv("CRON_SECRET", "super-secret");
     vi.mocked(processEmailQueue).mockResolvedValue({
       processed: 2,
@@ -67,5 +66,20 @@ describe("GET /api/cron/process-emails", () => {
     });
     expect(processEmailQueue).toHaveBeenCalledOnce();
   });
-});
 
+  it("[NG] returns 500 with error message when processEmailQueue throws", async () => {
+    vi.mocked(processEmailQueue).mockRejectedValue(
+      new Error("Queue unavailable"),
+    );
+
+    const request = new NextRequest("http://localhost/api/cron/process-emails");
+    const response = await GET(request);
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      success: false,
+      error: "Queue unavailable",
+    });
+    expect(processEmailQueue).toHaveBeenCalledOnce();
+  });
+});

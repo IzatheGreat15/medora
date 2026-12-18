@@ -1,3 +1,4 @@
+import RequirePagePermission from "@/components/auth/RequirePagePermission";
 import StaffSection from "@/components/settings/StaffSection";
 
 export const metadata = {
@@ -7,6 +8,8 @@ export const metadata = {
 
 export default function StaffPage() {
   return (
-    <StaffSection />
+    <RequirePagePermission permission="staff.view">
+      <StaffSection />
+    </RequirePagePermission>
   );
 }

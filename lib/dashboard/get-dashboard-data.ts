@@ -107,9 +107,21 @@ function formatDatabaseError(message: string, operation: string): Error {
   return new Error(`Dashboard ${operation} failed: ${message}`);
 }
 
+export type DashboardAccess = {
+  canViewBookings?: boolean;
+  canViewDoctors?: boolean;
+  canViewBranches?: boolean;
+};
+
 export async function getDashboardData(
   clinicId: string,
+  access: DashboardAccess = {},
 ): Promise<DashboardData> {
+  const {
+    canViewBookings = true,
+    canViewDoctors = true,
+    canViewBranches = true,
+  } = access;
   const supabase = createSupabaseAdmin();
 
   const now = new Date();
@@ -124,6 +136,9 @@ export async function getDashboardData(
   );
   const analyticsStartDate = getManilaDate(analyticsStart);
 
+  const emptyListResult = { data: [], error: null };
+  const emptyCountResult = { count: 0, error: null };
+
   const [
     todayBookingsResult,
     monthAppointmentsResult,
@@ -134,80 +149,96 @@ export async function getDashboardData(
     branchesResult,
     doctorBranchesResult,
   ] = await Promise.all([
-    supabase
-      .from("bookings")
-      .select(
-        `
-          id,
-          patient_full_name,
-          branch_id,
-          appointment_date,
-          status,
-          booking_services (
-            id,
-            service_name,
-            doctor_id,
-            appointment_time
+    canViewBookings
+      ? supabase
+          .from("bookings")
+          .select(
+            `
+              id,
+              patient_full_name,
+              branch_id,
+              appointment_date,
+              status,
+              booking_services (
+                id,
+                service_name,
+                doctor_id,
+                appointment_time
+              )
+            `,
           )
-        `,
-      )
-      .eq("clinic_id", clinicId)
-      .eq("appointment_date", today),
+          .eq("clinic_id", clinicId)
+          .eq("appointment_date", today)
+      : Promise.resolve(emptyListResult),
 
-    supabase
-      .from("bookings")
-      .select("id", { count: "exact", head: true })
-      .eq("clinic_id", clinicId)
-      .gte("appointment_date", monthStart)
-      .lte("appointment_date", monthEnd),
+    canViewBookings
+      ? supabase
+          .from("bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("clinic_id", clinicId)
+          .gte("appointment_date", monthStart)
+          .lte("appointment_date", monthEnd)
+      : Promise.resolve(emptyCountResult),
 
-    supabase
-      .from("bookings")
-      .select("id", { count: "exact", head: true })
-      .eq("clinic_id", clinicId)
-      .eq("status", "Pending"),
+    canViewBookings
+      ? supabase
+          .from("bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("clinic_id", clinicId)
+          .eq("status", "Pending")
+      : Promise.resolve(emptyCountResult),
 
-    supabase
-      .from("bookings")
-      .select("id", { count: "exact", head: true })
-      .eq("clinic_id", clinicId)
-      .eq("status", "Completed")
-      .gte("appointment_date", monthStart)
-      .lte("appointment_date", today),
+    canViewBookings
+      ? supabase
+          .from("bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("clinic_id", clinicId)
+          .eq("status", "Completed")
+          .gte("appointment_date", monthStart)
+          .lte("appointment_date", today)
+      : Promise.resolve(emptyCountResult),
 
-    supabase
-      .from("bookings")
-      .select(
-        `
-          id,
-          appointment_date,
-          status,
-          branch_id,
-          booking_services (
-            id,
-            service_name
+    canViewBookings
+      ? supabase
+          .from("bookings")
+          .select(
+            `
+              id,
+              appointment_date,
+              status,
+              branch_id,
+              booking_services (
+                id,
+                service_name
+              )
+            `,
           )
-        `,
-      )
-      .eq("clinic_id", clinicId)
-      .gte("appointment_date", analyticsStartDate)
-      .lte("appointment_date", today),
+          .eq("clinic_id", clinicId)
+          .gte("appointment_date", analyticsStartDate)
+          .lte("appointment_date", today)
+      : Promise.resolve(emptyListResult),
 
-    supabase
-      .from("doctors")
-      .select("id, name, specialty, status")
-      .eq("clinic_id", clinicId)
-      .eq("status", "Active"),
+    canViewBookings || canViewDoctors
+      ? supabase
+          .from("doctors")
+          .select("id, name, specialty, status")
+          .eq("clinic_id", clinicId)
+          .eq("status", "Active")
+      : Promise.resolve(emptyListResult),
 
-    supabase
-      .from("branches")
-      .select("id, name")
-      .eq("clinic_id", clinicId),
+    canViewBookings || canViewDoctors || canViewBranches
+      ? supabase
+          .from("branches")
+          .select("id, name")
+          .eq("clinic_id", clinicId)
+      : Promise.resolve(emptyListResult),
 
-    supabase
-      .from("doctor_branches")
-      .select("id, doctor_id, branch_id")
-      .eq("clinic_id", clinicId),
+    canViewDoctors
+      ? supabase
+          .from("doctor_branches")
+          .select("id, doctor_id, branch_id")
+          .eq("clinic_id", clinicId)
+      : Promise.resolve(emptyListResult),
   ]);
 
   if (todayBookingsResult.error) {
@@ -380,9 +411,9 @@ export async function getDashboardData(
       doctors: doctors.length,
       completedThisMonth: monthCompletedResult.count ?? 0,
     },
-    branches: branches.map((branch) => branch.name),
-    todayAppointments,
-    doctorsOnDuty,
-    analyticsBookings: analytics,
+    branches: canViewBookings || canViewBranches ? branches.map((branch) => branch.name) : [],
+    todayAppointments: canViewBookings ? todayAppointments : [],
+    doctorsOnDuty: canViewDoctors ? doctorsOnDuty : [],
+    analyticsBookings: canViewBookings ? analytics : [],
   };
 }

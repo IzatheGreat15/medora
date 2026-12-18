@@ -138,12 +138,14 @@ export default function DeclineChangesClient({
               </div>
 
               <h1 className="text-2xl font-semibold text-[#34483A]">
-                Decline appointment changes?
+                {booking ? "Decline appointment changes?" : "Appointment unavailable"}
               </h1>
 
-              <p className="mt-3 text-sm leading-6 text-gray-600">
-                Are you sure you want to cancel your updated appointment?
-              </p>
+              {booking && (
+                <p className="mt-3 text-sm leading-6 text-gray-600">
+                  Are you sure you want to cancel your updated appointment?
+                </p>
+              )}
             </div>
 
             {booking && (
@@ -205,16 +207,21 @@ export default function DeclineChangesClient({
               </div>
             )}
 
-            <div className="mt-5 rounded-lg border border-[#F0E2CE] bg-[#FFFAF3] p-4">
-              <p className="text-sm leading-6 text-[#805D35]">
-                If you cancel, your appointment will no longer be reserved.
-                You will need to book a new appointment if you still wish
-                to visit the clinic.
-              </p>
-            </div>
+            {booking && !initialError && (
+              <div className="mt-5 rounded-lg border border-[#F0E2CE] bg-[#FFFAF3] p-4">
+                <p className="text-sm leading-6 text-[#805D35]">
+                  If you cancel, your appointment will no longer be reserved.
+                  You will need to book a new appointment if you still wish
+                  to visit the clinic.
+                </p>
+              </div>
+            )}
 
             {error && (
-              <div className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+              <div
+                role="alert"
+                className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600"
+              >
                 {error}
               </div>
             )}

@@ -4,7 +4,7 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentStaff } from "@/lib/auth/get-current-staff";
+import { requirePermission } from "@/lib/auth/require-permission";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 export type ServiceStatus = "Active" | "Inactive";
@@ -27,23 +27,6 @@ export type ServiceInput = {
   duration: number;
   rate: number;
 };
-
-async function requireClinicStaff() {
-  const { user, staff } = await getCurrentStaff();
-
-  if (
-    !user ||
-    staff.role !== "clinic_user" ||
-    !staff.clinic_id ||
-    !["owner", "manager", "staff"].includes(
-      staff.clinic_role ?? ""
-    )
-  ) {
-    throw new Error("You are not authorized to manage services.");
-  }
-
-  return { user, staff };
-}
 
 function validateServiceInput(input: ServiceInput) {
   if (!input || typeof input.name !== "string") {
@@ -91,7 +74,10 @@ function handleDatabaseError(error: { code?: string; message: string }) {
 }
 
 export async function getServices(): Promise<Service[]> {
-  const { staff } = await requireClinicStaff();
+  const { staff } = await requirePermission(
+    "service.view",
+    "You are not authorized to manage services.",
+  );
   const supabase = createSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -117,7 +103,10 @@ export async function getServices(): Promise<Service[]> {
 export async function createService(
   input: ServiceInput
 ): Promise<Service> {
-  const { staff } = await requireClinicStaff();
+  const { staff } = await requirePermission(
+    "service.create",
+    "You are not authorized to manage services.",
+  );
   const values = validateServiceInput(input);
   const supabase = createSupabaseAdmin();
 
@@ -166,7 +155,10 @@ export async function updateService(
   serviceId: string,
   input: ServiceInput
 ): Promise<Service> {
-  const { staff } = await requireClinicStaff();
+  const { staff } = await requirePermission(
+    "service.update",
+    "You are not authorized to manage services.",
+  );
 
   if (!serviceId || typeof serviceId !== "string") {
     throw new Error("Invalid service ID.");
@@ -236,7 +228,10 @@ export async function setServiceStatus(
   serviceId: string,
   status: ServiceStatus
 ): Promise<void> {
-  const { staff } = await requireClinicStaff();
+  const { staff } = await requirePermission(
+    "service.update",
+    "You are not authorized to manage services.",
+  );
 
   if (!serviceId || typeof serviceId !== "string") {
     throw new Error("Invalid service ID.");
@@ -272,7 +267,10 @@ export async function setServiceStatus(
 }
 
 export async function deleteService(serviceId: string): Promise<void> {
-  const { staff } = await requireClinicStaff();
+  const { staff } = await requirePermission(
+    "service.delete",
+    "You are not authorized to manage services.",
+  );
 
   if (!serviceId || typeof serviceId !== "string") {
     throw new Error("Invalid service ID.");

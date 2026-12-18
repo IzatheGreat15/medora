@@ -7,6 +7,7 @@ import type { Editor as TinyMCEEditor } from "tinymce";
 type Props = {
   subject: string;
   body: string;
+  disabled?: boolean;
   onSubjectChange: (value: string) => void;
   onBodyChange: (value: string) => void;
   onEditorReady?: (editor: TinyMCEEditor) => void;
@@ -15,6 +16,7 @@ type Props = {
 export default function EmailTemplateEditForm({
   subject,
   body,
+  disabled = false,
   onSubjectChange,
   onBodyChange,
   onEditorReady,
@@ -24,16 +26,21 @@ export default function EmailTemplateEditForm({
   return (
     <div className="rounded-xl border border-gray-200 bg-white space-y-4 p-5 shadow-sm">
       <div className="space-y-2">
-        <label className="block text-sm font-medium text-gray-700">
+        <label
+          htmlFor="email-template-subject"
+          className="block text-sm font-medium text-gray-700"
+        >
           Email Subject
         </label>
 
         <input
+          id="email-template-subject"
           type="text"
           value={subject}
+          disabled={disabled}
           onChange={(e) => onSubjectChange(e.target.value)}
           placeholder="Enter email subject..."
-          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#6B8F71] focus:ring-2 focus:ring-[#6B8F71]/20"
+          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#6B8F71] focus:ring-2 focus:ring-[#6B8F71]/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
         />
       </div>
 
@@ -46,6 +53,7 @@ export default function EmailTemplateEditForm({
           tinymceScriptSrc="/tinymce/tinymce.min.js"
           licenseKey="gpl"
           value={body}
+          disabled={disabled}
           onInit={(_, editor) => {
             editorRef.current = editor;
             onEditorReady?.(editor);

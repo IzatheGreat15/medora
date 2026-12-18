@@ -4,7 +4,7 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { requireClinicUser } from "@/lib/auth/require-clinic-user";
+import { requirePermission } from "@/lib/auth/require-permission";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 export type DoctorStatus = "Active" | "Inactive";
@@ -203,7 +203,7 @@ function validateSchedules(schedules: BranchSchedule[]) {
 }
 
 export async function getDoctorEditData(doctorId: string) {
-  const { staff, clinicId } = await requireClinicUser();
+  const { staff, clinicId } = await requirePermission("doctor.view");
   const supabase = createSupabaseAdmin();
 
   const { data: doctor, error: doctorError } = await supabase
@@ -450,7 +450,7 @@ export async function saveDoctorUnavailableTime(
   doctorId: string,
   input: SaveDoctorUnavailableTimeInput,
 ) {
-  const { clinicId } = await requireClinicUser();
+  const { clinicId } = await requirePermission("doctor.update");
   const supabase = createSupabaseAdmin();
 
   validateUnavailableTime(input);
@@ -522,7 +522,7 @@ export async function deleteDoctorUnavailableTime(
   doctorId: string,
   unavailableTimeId: string,
 ) {
-  const { clinicId } = await requireClinicUser();
+  const { clinicId } = await requirePermission("doctor.update");
   const supabase = createSupabaseAdmin();
 
   const { data: doctor, error: doctorError } = await supabase
@@ -561,7 +561,7 @@ export async function deleteDoctorUnavailableTime(
 }
 
 export async function saveDoctorEdit(input: SaveInput) {
-  const { staff, clinicId } = await requireClinicUser();
+  const { staff, clinicId } = await requirePermission("doctor.update");
   const supabase = createSupabaseAdmin();
 
   const doctorId = input.doctor.id;

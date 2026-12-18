@@ -411,3 +411,108 @@ test("supports retired tombstone rows without requiring markers or giving covera
     },
   );
 });
+
+test("requires E2E specs to import test from medora.fixture instead of @playwright/test (T10)", () => {
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      polarity: "OK",
+      testContent: `import { expect, test } from "@playwright/test";
+test("S1.1.1:T1 [OK] raw playwright test import", async ({ page }) => {
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/demo/);
+});`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("medora.fixture") && error.includes("T10")),
+      );
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      polarity: "OK",
+      testContent: `import type { Page } from "@playwright/test";
+import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [OK] fixture import with type-only playwright import", async ({ page }: { page: Page }) => {
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/demo/);
+});`,
+    },
+    ({ root }) => {
+      assert.deepEqual(validateTestDesigns(root), []);
+    },
+  );
+});
+
+test("detects secondary page.goto duplicates/loops while allowing distinct actor contexts and rejects unmarked E2E tests in specced features", () => {
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      polarity: "NG",
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [NG] two distinct actors each navigate once", async ({ page, browser }) => {
+  const actor2Page = await browser.newPage();
+  await page.goto("/a");
+  await actor2Page.goto("/a");
+  await expect(page).toHaveURL(/a/);
+});`,
+    },
+    ({ root }) => {
+      assert.deepEqual(validateTestDesigns(root), []);
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      polarity: "NG",
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [NG] secondary page calls goto twice", async ({ browser }) => {
+  const page2 = await browser.newPage();
+  await page2.goto("/a");
+  await page2.goto("/b");
+  await expect(page2).toHaveURL(/b/);
+});`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(errors.some((error) => error.includes("2 page.goto calls")));
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      polarity: "OK",
+      testFiles: [
+        {
+          path: "tests/e2e/demo/demo.spec.ts",
+          content: `import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [OK] marked test", async ({ page }) => {
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/demo/);
+});
+test("[OK] unmarked test inside specced feature", async ({ page }) => {
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/demo/);
+});`,
+        },
+      ],
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("must claim exactly one S#:T# marker")),
+      );
+    },
+  );
+});

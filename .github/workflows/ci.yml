@@ -33,6 +33,14 @@ jobs:
       - name: Unit, function, and frontend tests
         run: pnpm test
 
+      - name: Upload Vitest evidence artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-evidence
+          path: test-evidence-pilot/vitest/
+          retention-days: 14
+
       - name: Build
         run: pnpm build
 
@@ -77,13 +85,39 @@ jobs:
           echo "E2E_SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
 
       - name: Run DB integration tests
+        env:
+          RUN_SUPABASE_INTEGRATION: "1"
         run: pnpm test:integration --passWithNoTests
+
+      - name: Build Next.js production app
+        run: pnpm build
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run Playwright API and E2E tests
         run: pnpm exec playwright test --project=api --project=e2e
+
+      - name: Verify non-zero executed Playwright tests
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync("test-evidence-pilot/playwright-results/results.json", "utf8"));
+            const s = data.stats || {};
+            if (!s.expected || s.expected <= 0 || s.skipped > 0 || s.unexpected > 0) {
+              console.error("Invalid Playwright stats:", s);
+              process.exit(1);
+            }
+            console.log("Verified Playwright stats:", s);
+          '
+
+      - name: Upload integration and Playwright evidence artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-evidence
+          path: test-evidence-pilot/
+          retention-days: 14
 
       - name: Stop local Supabase
         if: always() && steps.start-supabase.outcome != 'skipped'
