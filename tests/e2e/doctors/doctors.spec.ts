@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "../fixtures/medora.fixture";
 import { signInAs } from "../fixtures/rbac-helpers";
 import { getE2eAdminClient } from "../fixtures/supabase";
@@ -31,9 +32,9 @@ test("S2.2.1:T12 [OK] — clinic owner creates a doctor with branch assignment a
   await expect(
     page.getByRole("status").filter({ hasText: "Doctor added successfully." }),
   ).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("table").getByText(newDoctorName)).toBeVisible({
-    timeout: 15_000,
-  });
+  const preReloadRow = page.getByRole("row").filter({ hasText: newDoctorName });
+  await expect(preReloadRow).toBeVisible({ timeout: 15_000 });
+  await expect(preReloadRow.getByText(world.branchName)).toBeVisible();
 
   await page.reload();
   const createdRow = page.getByRole("row").filter({ hasText: newDoctorName });
@@ -320,4 +321,55 @@ test("S2.2.6:T15 [OK] — clinic owner creates, persists across reload, and dele
     .select("id")
     .eq("doctor_id", world.secondDoctorId);
   expect(afterDelete).toEqual([]);
+});
+
+test("S2.2.3:T14 [NG] — NG-Tenant clinic owner opening foreign doctor edit URL is denied without exposing foreign data", async ({
+  page,
+  rbacClinicWorld: world,
+}) => {
+  test.setTimeout(90_000);
+  const db = getE2eAdminClient();
+  const foreignDoctorId = randomUUID();
+  const foreignDoctorName = `Dr. Foreign Hidden ${world.tag}`;
+  const foreignDoctorEmail = `foreign-doc-${world.tag}@example.invalid`;
+
+  const { error: insertError } = await db.from("doctors").insert({
+    id: foreignDoctorId,
+    clinic_id: world.foreignClinicId,
+    name: foreignDoctorName,
+    specialty: "Dermatology",
+    email: foreignDoctorEmail,
+    status: "Active",
+  });
+  expect(insertError).toBeNull();
+
+  try {
+    await page.goto("/login");
+    await signInAs(page, world.ownerEmail, world.ownerPassword);
+
+    await page.evaluate((foreignUrl) => {
+      window.location.assign(foreignUrl);
+    }, `/doctors/${foreignDoctorId}/edit`);
+
+    const main = page.getByRole("main");
+    await expect(
+      main.getByRole("heading", { name: /Doctor not found/i }),
+    ).toBeVisible({ timeout: 45_000 });
+    await expect(main.getByText("Doctor not found.")).toBeVisible();
+    await expect(main.getByText(foreignDoctorName)).toHaveCount(0);
+    await expect(main.getByText(foreignDoctorEmail)).toHaveCount(0);
+
+    const { data: foreignRow } = await db
+      .from("doctors")
+      .select("name, email, status")
+      .eq("id", foreignDoctorId)
+      .single();
+    expect(foreignRow).toEqual({
+      name: foreignDoctorName,
+      email: foreignDoctorEmail,
+      status: "Active",
+    });
+  } finally {
+    await db.from("doctors").delete().eq("id", foreignDoctorId);
+  }
 });

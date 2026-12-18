@@ -35,7 +35,7 @@ describe("F2.1 Branches integration characterization tests", () => {
       await worldA.setStaffPermissions(["branch.create"]);
       await worldB.setStaffPermissions(["branch.create"]);
 
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
       const resA = await createBranch({
         name: "Main Branch A",
         code: "MAIN-01",
@@ -44,7 +44,7 @@ describe("F2.1 Branches integration characterization tests", () => {
         email: "",
       });
 
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
       const resB = await createBranch({
         name: "Main Branch B",
         code: "MAIN-01",
@@ -80,7 +80,7 @@ describe("F2.1 Branches integration characterization tests", () => {
     const worldA = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["branch.create"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       await createBranch({
         name: "First Dup",
@@ -122,7 +122,7 @@ describe("F2.1 Branches integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["branch.view"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const list = await getBranches();
       expect(list.map((b) => b.clinic_id)).toEqual([worldA.clinicId, worldA.clinicId]);
@@ -147,7 +147,7 @@ describe("F2.1 Branches integration characterization tests", () => {
     const worldA = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["branch.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const newHours = {
         Monday: { open: false, start: "09:00", end: "17:00" },
@@ -197,7 +197,14 @@ describe("F2.1 Branches integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldB.setStaffPermissions(["branch.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
+
+      const admin = createSupabaseAdmin();
+      const { data: before } = await admin
+        .from("branches")
+        .select("updated_by")
+        .eq("id", worldA.branchId)
+        .single();
 
       await expect(
         updateBranch(worldA.branchId, {
@@ -209,13 +216,15 @@ describe("F2.1 Branches integration characterization tests", () => {
         }),
       ).rejects.toThrow("Branch not found or you are not authorized to edit it.");
 
-      const admin = createSupabaseAdmin();
       const { data: row } = await admin
         .from("branches")
-        .select("name")
+        .select("name, updated_by")
         .eq("id", worldA.branchId)
         .single();
-      expect(row?.name).toBe(worldA.branchName);
+      expect(row).toEqual({
+        name: worldA.branchName,
+        updated_by: before?.updated_by ?? null,
+      });
     } finally {
       await Promise.all([worldA.cleanup(), worldB.cleanup()]);
     }
@@ -231,7 +240,7 @@ describe("F2.1 Branches integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["branch.delete"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const admin = createSupabaseAdmin();
       const { error: linkErr } = await admin.from("doctor_branches").insert({
@@ -275,7 +284,7 @@ describe("F2.1 Branches integration characterization tests", () => {
     const worldA = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["branch.delete"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       await expect(deleteBranch(worldA.branchId)).rejects.toThrow(
         "Unable to delete this branch. Check whether it has related records.",

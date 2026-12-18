@@ -190,7 +190,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       clinic_id: CLINIC_A,
       name: "Dr. Maria Santos",
       specialty: "General Practice",
-      email: "maria.santos@clinic.test".replace(".test", ".com"),
+      email: "maria.santos@clinic.com",
       phone: "+63 917 123 4567",
       status: "Active",
       created_by: STAFF_A,
@@ -261,6 +261,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
 
   it("S2.2.1:T4 [NG] — NG-Auth: createDoctor denies unauthenticated, platform_admin, and callers lacking doctor.create", async () => {
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
+    const unauthDb = installInMemorySupabase({ doctors: [] });
     await expect(
       createDoctor({
         name: "Dr. Unauth",
@@ -270,7 +271,8 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         status: "Active",
         branchIds: [],
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("Unauthorized");
+    expect(unauthDb.tables.doctors).toHaveLength(0);
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase({ doctors: [] });
@@ -283,7 +285,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         status: "Active",
         branchIds: [],
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("You are not authorized to perform this action.");
     expect(adminDb.tables.doctors).toHaveLength(0);
 
     mockStaffContext();
@@ -300,7 +302,9 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         status: "Active",
         branchIds: [],
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(
+      'You do not have permission ("doctor.create") to perform this action.',
+    );
     expect(viewOnlyDb.tables.doctors).toHaveLength(0);
   });
 
@@ -618,21 +622,33 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
 
   it("S2.2.2:T4 [NG] — NG-Auth: getDoctors, getDoctorBranchOptions, and getDoctorSchedules reject unauthorized callers", async () => {
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(getDoctors()).rejects.toThrow();
-    await expect(getDoctorBranchOptions()).rejects.toThrow();
-    await expect(getDoctorSchedules()).rejects.toThrow();
+    await expect(getDoctors()).rejects.toThrow("Unauthorized");
+    await expect(getDoctorBranchOptions()).rejects.toThrow("Unauthorized");
+    await expect(getDoctorSchedules()).rejects.toThrow("Unauthorized");
 
     mockPlatformAdminContext();
     installInMemorySupabase({});
-    await expect(getDoctors()).rejects.toThrow();
-    await expect(getDoctorBranchOptions()).rejects.toThrow();
-    await expect(getDoctorSchedules()).rejects.toThrow();
+    await expect(getDoctors()).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    await expect(getDoctorBranchOptions()).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    await expect(getDoctorSchedules()).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
 
     mockStaffContext();
     installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["branch.view"], ROLE_LIMITED));
-    await expect(getDoctors()).rejects.toThrow();
-    await expect(getDoctorBranchOptions()).rejects.toThrow();
-    await expect(getDoctorSchedules()).rejects.toThrow();
+    await expect(getDoctors()).rejects.toThrow(
+      'You do not have permission ("doctor.view") to perform this action.',
+    );
+    await expect(getDoctorBranchOptions()).rejects.toThrow(
+      'You do not have permission ("doctor.view") to perform this action.',
+    );
+    await expect(getDoctorSchedules()).rejects.toThrow(
+      'You do not have permission ("doctor.view") to perform this action.',
+    );
   });
 
   // =========================================================================
@@ -815,43 +831,72 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         }),
       expected: "Invalid doctor status.",
     },
-  ])("S2.2.3:T4 [NG] — saveDoctorEdit rejects $label and propagates update DB errors", async ({ input, expected }) => {
+  ])("S2.2.3:T4 [NG] — saveDoctorEdit rejects $label", async ({ input, expected }) => {
     mockStaffContext();
-    installInMemorySupabase({
+    const db = installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. A", specialty: "Gen", email: "a@t.com", status: "Active" }],
     });
 
     await expect(saveDoctorEdit(input())).rejects.toThrow(expected);
+    expect(db.tables.doctors[0].name).toBe("Dr. A");
+  });
 
-    installInMemorySupabase(
+  it("S2.2.3:T13 [NG] — saveDoctorEdit propagates doctors update DB errors", async () => {
+    mockStaffContext();
+    const db = installInMemorySupabase(
       {
         ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
         doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. A", specialty: "Gen", email: "a@t.com", status: "Active" }],
       },
       { errors: { "doctors:update": "update failed" } },
     );
+
     await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow(
       "Failed to update doctor: update failed",
     );
+    expect(db.tables.doctors[0].name).toBe("Dr. A");
   });
 
   it("S2.2.3:T5 [NG] — NG-Auth: getDoctorEditData requires doctor.view and saveDoctorEdit requires doctor.update", async () => {
+    const seedTarget = () => ({
+      doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Original", specialty: "Gen", email: "a@t.com", status: "Active" }],
+    });
+
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow();
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow();
+    const unauthDb = installInMemorySupabase(seedTarget());
+    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow("Unauthorized");
+    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow("Unauthorized");
+    expect(unauthDb.tables.doctors[0].name).toBe("Dr. Original");
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow();
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow();
+    const adminDb = installInMemorySupabase(seedTarget());
+    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    expect(adminDb.tables.doctors[0].name).toBe("Dr. Original");
 
     mockStaffContext();
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED));
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow();
+    const viewOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
+      ...seedTarget(),
+    });
+    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow(
+      'You do not have permission ("doctor.update") to perform this action.',
+    );
+    expect(viewOnlyDb.tables.doctors[0].name).toBe("Dr. Original");
 
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"], ROLE_LIMITED));
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow();
+    const updateOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"], ROLE_LIMITED),
+      ...seedTarget(),
+    });
+    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow(
+      'You do not have permission ("doctor.view") to perform this action.',
+    );
+    expect(updateOnlyDb.tables.doctors[0].name).toBe("Dr. Original");
   });
 
   it("S2.2.3:T6 [NG] — NG-Tenant: saveDoctorEdit denies editing a doctor belonging to another clinic", async () => {
@@ -962,18 +1007,30 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
 
   it("S2.2.4:T4 [NG] — NG-Auth & NG-Tenant: deleteDoctor denies unauthorized callers and cross-clinic targets", async () => {
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(deleteDoctor(DOC_A1)).rejects.toThrow();
+    const unauthDb = installInMemorySupabase({
+      doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Protected" }],
+    });
+    await expect(deleteDoctor(DOC_A1)).rejects.toThrow("Unauthorized");
+    expect(unauthDb.tables.doctors).toHaveLength(1);
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
-    await expect(deleteDoctor(DOC_A1)).rejects.toThrow();
+    const adminDb = installInMemorySupabase({
+      doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Protected" }],
+    });
+    await expect(deleteDoctor(DOC_A1)).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    expect(adminDb.tables.doctors).toHaveLength(1);
 
     mockStaffContext();
-    installInMemorySupabase({
+    const viewOnlyDb = installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Protected" }],
     });
-    await expect(deleteDoctor(DOC_A1)).rejects.toThrow();
+    await expect(deleteDoctor(DOC_A1)).rejects.toThrow(
+      'You do not have permission ("doctor.delete") to perform this action.',
+    );
+    expect(viewOnlyDb.tables.doctors).toHaveLength(1);
 
     const tenantDb = installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.delete"]),
@@ -1081,16 +1138,32 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
   });
 
   it("S2.2.5:T4 [NG] — NG-Auth: saveDoctorEdit denies branch mutation for unauthenticated, platform_admin, or lacking doctor.update", async () => {
+    const seedBranchState = () => ({
+      doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. A1", specialty: "Gen", email: "a@t.com", status: "Active" }],
+      doctor_branches: [{ id: ASSIGN_A1, clinic_id: CLINIC_A, doctor_id: DOC_A1, branch_id: BRANCH_A1 }],
+    });
+
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow();
+    const unauthDb = installInMemorySupabase(seedBranchState());
+    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow("Unauthorized");
+    expect(unauthDb.tables.doctor_branches).toHaveLength(1);
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow();
+    const adminDb = installInMemorySupabase(seedBranchState());
+    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    expect(adminDb.tables.doctor_branches).toHaveLength(1);
 
     mockStaffContext();
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED));
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow();
+    const viewOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
+      ...seedBranchState(),
+    });
+    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow(
+      'You do not have permission ("doctor.update") to perform this action.',
+    );
+    expect(viewOnlyDb.tables.doctor_branches).toHaveLength(1);
   });
 
   it("S2.2.5:T5 [NG] — saveDoctorEdit propagates DB errors when loading, deleting, inserting, or reloading doctor_branches", async () => {
@@ -1276,7 +1349,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ] as SaveInput["schedules"],
       expected: "The doctor's working hours overlap between two branches on friday. Please adjust the schedule.",
     },
-  ])("S2.2.6:T3 [NG] — validateSchedules rejects $label and DB hours failures", async ({ schedules, expected }) => {
+  ])("S2.2.6:T3 [NG] — validateSchedules rejects $label", async ({ schedules, expected }) => {
     mockStaffContext();
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
@@ -1284,7 +1357,10 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(saveDoctorEdit(makeValidSaveInput({ schedules }))).rejects.toThrow(expected);
+  });
 
+  it("S2.2.6:T16 [NG] — saveDoctorEdit propagates doctor_working_hours delete and insert DB errors", async () => {
+    mockStaffContext();
     installInMemorySupabase(
       {
         ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
@@ -1380,7 +1456,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       input: { startDate: "2026-12-25", endDate: "2026-12-25", startTime: "09:00", endTime: "17:00", reason: "   " },
       expected: "Please provide a reason for this unavailable time.",
     },
-  ])("S2.2.6:T5 [NG] — saveDoctorUnavailableTime rejects $label, missing target id, and DB errors", async ({ input, expected }) => {
+  ])("S2.2.6:T5 [NG] — saveDoctorUnavailableTime rejects $label", async ({ input, expected }) => {
     mockStaffContext();
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
@@ -1389,6 +1465,15 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(saveDoctorUnavailableTime(DOC_A1, input)).rejects.toThrow(expected);
+  });
+
+  it("S2.2.6:T17 [NG] — saveDoctorUnavailableTime rejects missing target id and DB insert errors", async () => {
+    mockStaffContext();
+    installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
+      doctors: [{ id: DOC_A1, clinic_id: CLINIC_A }],
+      doctor_unavailable_times: [],
+    });
 
     await expect(
       saveDoctorUnavailableTime(DOC_A1, {
@@ -1442,20 +1527,44 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       endTime: "12:00",
       reason: "Leave",
     };
+    const seedUnavailState = () => ({
+      doctors: [{ id: DOC_A1, clinic_id: CLINIC_A }],
+      doctor_unavailable_times: [
+        { id: UNAVAIL_A1, clinic_id: CLINIC_A, doctor_id: DOC_A1, reason: "Keep" },
+      ],
+    });
 
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow();
-    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow();
+    const unauthDb = installInMemorySupabase(seedUnavailState());
+    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow("Unauthorized");
+    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow("Unauthorized");
+    expect(unauthDb.tables.doctor_unavailable_times).toHaveLength(1);
+    expect(unauthDb.tables.doctor_unavailable_times[0].reason).toBe("Keep");
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
-    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow();
-    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow();
+    const adminDb = installInMemorySupabase(seedUnavailState());
+    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    expect(adminDb.tables.doctor_unavailable_times).toHaveLength(1);
+    expect(adminDb.tables.doctor_unavailable_times[0].reason).toBe("Keep");
 
     mockStaffContext();
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED));
-    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow();
-    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow();
+    const viewOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
+      ...seedUnavailState(),
+    });
+    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow(
+      'You do not have permission ("doctor.update") to perform this action.',
+    );
+    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow(
+      'You do not have permission ("doctor.update") to perform this action.',
+    );
+    expect(viewOnlyDb.tables.doctor_unavailable_times).toHaveLength(1);
+    expect(viewOnlyDb.tables.doctor_unavailable_times[0].reason).toBe("Keep");
   });
 
   it("S2.2.6:T8 [NG] — NG-Tenant & missing record: unavailable-time actions deny foreign clinic doctors and missing blackout ids", async () => {
@@ -1654,7 +1763,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       assignment: { branchId: BRANCH_A1, serviceId: SERVICE_A1, assigned: true, priceOverride: "", durationOverride: "12.5" },
       expected: "Service duration overrides must be positive whole numbers.",
     },
-  ])("S2.2.7:T4 [NG] — saveDoctorEdit rejects $label and propagates service DB errors", async ({ assignment, expected }) => {
+  ])("S2.2.7:T4 [NG] — saveDoctorEdit rejects $label", async ({ assignment, expected }) => {
     mockStaffContext();
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
@@ -1672,7 +1781,10 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         }),
       ),
     ).rejects.toThrow(expected);
+  });
 
+  it("S2.2.7:T10 [NG] — saveDoctorEdit propagates doctor_branch_services delete and insert DB errors", async () => {
+    mockStaffContext();
     installInMemorySupabase(
       {
         ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"]),
@@ -1717,17 +1829,40 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       schedules: [{ branchId: BRANCH_A1, rules: [] }],
       assignments: [{ branchId: BRANCH_A1, serviceId: SERVICE_A1, assigned: true, priceOverride: "", durationOverride: "" }],
     });
+    const seedAssignmentState = () => ({
+      doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. A1", specialty: "Gen", email: "a@t.com", status: "Active" }],
+      branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, name: "B1" }],
+      services: [{ id: SERVICE_A1, clinic_id: CLINIC_A, name: "Consult" }],
+      doctor_branches: [{ id: ASSIGN_A1, clinic_id: CLINIC_A, doctor_id: DOC_A1, branch_id: BRANCH_A1 }],
+      doctor_branch_services: [
+        { id: "dbs-keep", clinic_id: CLINIC_A, doctor_branch_id: ASSIGN_A1, service_id: SERVICE_A1, price_override: 500, duration_override: 30 },
+      ],
+    });
 
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(saveDoctorEdit(payload)).rejects.toThrow();
+    const unauthDb = installInMemorySupabase(seedAssignmentState());
+    await expect(saveDoctorEdit(payload)).rejects.toThrow("Unauthorized");
+    expect(unauthDb.tables.doctor_branch_services).toHaveLength(1);
+    expect(unauthDb.tables.doctor_branch_services[0].price_override).toBe(500);
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
-    await expect(saveDoctorEdit(payload)).rejects.toThrow();
+    const adminDb = installInMemorySupabase(seedAssignmentState());
+    await expect(saveDoctorEdit(payload)).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+    expect(adminDb.tables.doctor_branch_services).toHaveLength(1);
+    expect(adminDb.tables.doctor_branch_services[0].price_override).toBe(500);
 
     mockStaffContext();
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED));
-    await expect(saveDoctorEdit(payload)).rejects.toThrow();
+    const viewOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
+      ...seedAssignmentState(),
+    });
+    await expect(saveDoctorEdit(payload)).rejects.toThrow(
+      'You do not have permission ("doctor.update") to perform this action.',
+    );
+    expect(viewOnlyDb.tables.doctor_branch_services).toHaveLength(1);
+    expect(viewOnlyDb.tables.doctor_branch_services[0].price_override).toBe(500);
   });
 
   // =========================================================================
@@ -1773,15 +1908,19 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
 
   it("S2.2.8:T2 [NG] — NG-Auth: getDoctorLimit rejects unauthenticated, platform_admin, and callers lacking doctor.view", async () => {
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(getDoctorLimit()).rejects.toThrow();
+    await expect(getDoctorLimit()).rejects.toThrow("Unauthorized");
 
     mockPlatformAdminContext();
     installInMemorySupabase({});
-    await expect(getDoctorLimit()).rejects.toThrow();
+    await expect(getDoctorLimit()).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
 
     mockStaffContext();
     installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["branch.view"], ROLE_LIMITED));
-    await expect(getDoctorLimit()).rejects.toThrow();
+    await expect(getDoctorLimit()).rejects.toThrow(
+      'You do not have permission ("doctor.view") to perform this action.',
+    );
   });
 
   it("S2.2.8:T3 [NG] — getDoctorLimit throws raw error message on clinics or subscription_plans lookup failure", async () => {

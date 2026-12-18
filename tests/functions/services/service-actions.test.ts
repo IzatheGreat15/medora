@@ -364,22 +364,33 @@ describe("F2.3 Services Server Actions characterization tests", () => {
   });
 
   it("S2.3.3:T4 [NG] — NG-Auth: updateService enforces three-way auth outcome", async () => {
+    const seedService = () => ({
+      services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Original", duration: 30, rate: 500, status: "Active" }],
+    });
+
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    const unauthDb = installInMemorySupabase(seedService());
     await expect(
       updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 }),
     ).rejects.toThrow("NEXT_REDIRECT");
+    expect(unauthDb.tables.services[0].name).toBe("Original");
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
+    const adminDb = installInMemorySupabase(seedService());
     await expect(
       updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 }),
     ).rejects.toThrow("You are not authorized to manage services.");
+    expect(adminDb.tables.services[0].name).toBe("Original");
 
     mockStaffContext();
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY));
+    const viewOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY),
+      ...seedService(),
+    });
     await expect(
       updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 }),
     ).rejects.toThrow('You do not have permission ("service.update") to perform this action.');
+    expect(viewOnlyDb.tables.services[0].name).toBe("Original");
   });
 
   it("S2.3.3:T5 [NG] — NG-Tenant: updateService rejects unknown or foreign clinic serviceId", async () => {
@@ -446,20 +457,31 @@ describe("F2.3 Services Server Actions characterization tests", () => {
   });
 
   it("S2.3.4:T4 [NG] — NG-Auth: setServiceStatus enforces three-way auth outcome", async () => {
+    const seedService = () => ({
+      services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Consult", duration: 30, rate: 500, status: "Active" }],
+    });
+
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    const unauthDb = installInMemorySupabase(seedService());
     await expect(setServiceStatus(SVC_A1, "Inactive")).rejects.toThrow("NEXT_REDIRECT");
+    expect(unauthDb.tables.services[0].status).toBe("Active");
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
+    const adminDb = installInMemorySupabase(seedService());
     await expect(setServiceStatus(SVC_A1, "Inactive")).rejects.toThrow(
       "You are not authorized to manage services.",
     );
+    expect(adminDb.tables.services[0].status).toBe("Active");
 
     mockStaffContext();
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY));
+    const viewOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY),
+      ...seedService(),
+    });
     await expect(setServiceStatus(SVC_A1, "Inactive")).rejects.toThrow(
       'You do not have permission ("service.update") to perform this action.',
     );
+    expect(viewOnlyDb.tables.services[0].status).toBe("Active");
   });
 
   it("S2.3.4:T5 [NG] — NG-Tenant: setServiceStatus denies foreign or unknown serviceId", async () => {
@@ -516,20 +538,31 @@ describe("F2.3 Services Server Actions characterization tests", () => {
   });
 
   it("S2.3.5:T3 [NG] — NG-Auth: deleteService enforces three-way auth outcome", async () => {
+    const seedService = () => ({
+      services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Consult", duration: 30, rate: 500, status: "Active" }],
+    });
+
     vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    const unauthDb = installInMemorySupabase(seedService());
     await expect(deleteService(SVC_A1)).rejects.toThrow("NEXT_REDIRECT");
+    expect(unauthDb.tables.services).toHaveLength(1);
 
     mockPlatformAdminContext();
-    installInMemorySupabase({});
+    const adminDb = installInMemorySupabase(seedService());
     await expect(deleteService(SVC_A1)).rejects.toThrow(
       "You are not authorized to manage services.",
     );
+    expect(adminDb.tables.services).toHaveLength(1);
 
     mockStaffContext();
-    installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY));
+    const viewOnlyDb = installInMemorySupabase({
+      ...makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY),
+      ...seedService(),
+    });
     await expect(deleteService(SVC_A1)).rejects.toThrow(
       'You do not have permission ("service.delete") to perform this action.',
     );
+    expect(viewOnlyDb.tables.services).toHaveLength(1);
   });
 
   it("S2.3.5:T4 [NG] — NG-Tenant: deleteService denies foreign clinic or missing serviceId", async () => {

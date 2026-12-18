@@ -33,7 +33,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["service.create"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const created = await createService({
         name: "  Integ Ultrasound  ",
@@ -80,7 +80,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["service.view"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const admin = createSupabaseAdmin();
       const { count: beforeCount } = await admin
@@ -129,7 +129,7 @@ describe("F2.3 Services integration characterization tests", () => {
       if (insertErr) throw new Error(insertErr.message);
 
       await worldA.setStaffPermissions(["service.view"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const list = await getServices();
       expect(list[0].id).toBe(newerId);
@@ -149,7 +149,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["service.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const updated = await updateService(world.serviceId, {
         name: "  Updated Integ Svc  ",
@@ -186,7 +186,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldB.setStaffPermissions(["service.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
       const admin = createSupabaseAdmin();
       const { data: before } = await admin
@@ -219,7 +219,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["service.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
       const admin = createSupabaseAdmin();
 
       await setServiceStatus(world.serviceId, "Inactive");
@@ -252,7 +252,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldB.setStaffPermissions(["service.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
       await expect(setServiceStatus(worldA.serviceId, "Inactive")).rejects.toThrow(
         "Service not found or you are not authorized to update it.",
@@ -279,7 +279,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["service.delete"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
       const admin = createSupabaseAdmin();
 
       const { data: preBranchSvc } = await admin
@@ -318,7 +318,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldB.setStaffPermissions(["service.delete"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
       await expect(deleteService(worldA.serviceId)).rejects.toThrow(
         "Service not found or you are not authorized to delete it.",
@@ -348,7 +348,7 @@ describe("F2.3 Services integration characterization tests", () => {
       await worldA.setStaffPermissions(["service.create", "service.update"]);
       await worldB.setStaffPermissions(["service.create"]);
 
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
       const recased = await updateService(worldA.serviceId, {
         name: worldA.serviceName.toLowerCase(),
         duration: 30,
@@ -362,7 +362,7 @@ describe("F2.3 Services integration characterization tests", () => {
         rate: 750,
       });
 
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
       const dualB = await createService({
         name: "Consultation Dual",
         duration: 30,
@@ -385,7 +385,7 @@ describe("F2.3 Services integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["service.create", "service.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const admin = createSupabaseAdmin();
       const { count: beforeCount } = await admin
