@@ -11,9 +11,12 @@ if (existsSync(localEnvFile)) {
 }
 
 if (process.env.E2E_TEST_DATABASE === "1") {
-  if (process.env.E2E_SUPABASE_URL) {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.E2E_SUPABASE_URL;
+  if (!process.env.E2E_SUPABASE_URL) {
+    throw new Error(
+      "E2E_TEST_DATABASE=1 requires E2E_SUPABASE_URL to be set.",
+    );
   }
+  process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.E2E_SUPABASE_URL;
   if (process.env.E2E_SUPABASE_ANON_KEY) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = process.env.E2E_SUPABASE_ANON_KEY;
   }
@@ -24,7 +27,8 @@ if (process.env.E2E_TEST_DATABASE === "1") {
 }
 
 if (
-  process.env.RUN_SUPABASE_INTEGRATION === "1" &&
+  (process.env.RUN_SUPABASE_INTEGRATION === "1" ||
+    process.env.E2E_TEST_DATABASE === "1") &&
   process.env.E2E_ALLOW_REMOTE_SUPABASE !== "1" &&
   process.env.NEXT_PUBLIC_SUPABASE_URL
 ) {
@@ -37,7 +41,7 @@ if (
 }
 
 process.env.EMAIL_TRANSPORT = "sink";
-delete process.env.GMAIL_REFRESH_TOKEN;
+process.env.GMAIL_REFRESH_TOKEN = "";
 
 const nodeMajor = Number(process.versions.node.split(".")[0]);
 const node20ExecArgv = nodeMajor === 20 ? ["--experimental-websocket"] : [];

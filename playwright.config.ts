@@ -64,7 +64,17 @@ if (e2eDatabaseEnabled) {
 
 if (process.env.E2E_ALLOW_LIVE_GMAIL !== "1") {
   process.env.EMAIL_TRANSPORT = "sink";
-  delete process.env.GMAIL_REFRESH_TOKEN;
+  process.env.GMAIL_REFRESH_TOKEN = "";
+}
+
+const webServerEnv = Object.fromEntries(
+  Object.entries(process.env).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string",
+  ),
+);
+if (process.env.E2E_ALLOW_LIVE_GMAIL !== "1") {
+  webServerEnv.EMAIL_TRANSPORT = "sink";
+  webServerEnv.GMAIL_REFRESH_TOKEN = "";
 }
 
 const e2ePort = process.env.PLAYWRIGHT_PORT ?? "3100";
@@ -119,5 +129,6 @@ export default defineConfig({
         url: baseURL,
         reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === "1",
         timeout: 120_000,
+        env: webServerEnv,
       },
 });

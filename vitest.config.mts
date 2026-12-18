@@ -12,7 +12,11 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
+    environment: "node",
+    environmentMatchGlobs: [
+      ["tests/frontend/**", "jsdom"],
+      ["tests/{unit,functions}/**", "node"],
+    ],
     globals: true,
     testTimeout: 20_000,
     setupFiles: ["./tests/setup.ts"],
