@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderWithPermissions as render } from "@/tests/helpers/render-with-permissions";
 import type { DashboardBooking } from "@/app/(dashboard)/bookings/actions";
 import type { CalendarEvent } from "@/lib/calendar/types";
@@ -34,6 +35,8 @@ import * as actions from "@/app/(dashboard)/bookings/actions";
 import BookingsPage from "@/app/(dashboard)/bookings/BookingsPageClient";
 import Drawer from "@/components/bookings/SelectedBookingDrawer";
 import Modal from "@/components/bookings/EditBookingModal";
+
+type User = ReturnType<typeof userEvent.setup>;
 
 const booking: DashboardBooking = {
   id: "booking-one",
@@ -137,21 +140,35 @@ const options: actions.BookingEditOptions = {
 };
 
 function getCustomSelect(label: string) {
-  const labeled = screen.queryByRole("combobox", { name: label });
-  if (labeled) return labeled;
-  const labelElement = screen.getByText(label).closest("label");
-  if (!labelElement) {
-    throw new Error(`Unable to find label container for "${label}".`);
+  if (label === "Rows:") {
+    const rowsSelect = screen
+      .getAllByRole("combobox")
+      .find(
+        (cb) =>
+          !cb.hasAttribute("aria-label") &&
+          /^(10|25|50)$/.test(cb.textContent?.trim() ?? ""),
+      );
+    if (!rowsSelect) {
+      throw new Error("Unable to find Rows page-size combobox");
+    }
+    return rowsSelect;
   }
-  return within(labelElement).getByRole("combobox");
+  return screen.getByRole("combobox", { name: label });
 }
 
 function queryCustomSelect(label: string) {
-  const labeled = screen.queryByRole("combobox", { name: label });
-  if (labeled) return labeled;
-  const textNode = screen.queryByText(label);
-  const labelElement = textNode?.closest("label");
-  return labelElement ? within(labelElement).queryByRole("combobox") : null;
+  if (label === "Rows:") {
+    return (
+      screen
+        .queryAllByRole("combobox")
+        .find(
+          (cb) =>
+            !cb.hasAttribute("aria-label") &&
+            /^(10|25|50)$/.test(cb.textContent?.trim() ?? ""),
+        ) ?? null
+    );
+  }
+  return screen.queryByRole("combobox", { name: label });
 }
 
 function getCustomSelectOptions(label: string) {
@@ -161,12 +178,12 @@ function getCustomSelectOptions(label: string) {
   return within(listbox).getAllByRole("option", { hidden: true });
 }
 
-function selectCustomOption(label: string, optionName: string) {
+async function selectCustomOption(user: User, label: string, optionName: string) {
   const combobox = getCustomSelect(label);
-  fireEvent.click(combobox);
+  await user.click(combobox);
   const listboxId = combobox.getAttribute("aria-controls")!;
   const listbox = document.getElementById(listboxId)!;
-  fireEvent.click(within(listbox).getByRole("option", { name: optionName }));
+  await user.click(within(listbox).getByRole("option", { name: optionName }));
 }
 
 function deferred<T>() {
@@ -206,20 +223,21 @@ const drawer = (b = booking, callback = vi.fn()) =>
   );
 
 describe("staff booking interactions", () => {
-  it("S1.2.2:T6 [OK] confirms approval only for pending bookings", () => {
+  it("S1.2.2:T6 [OK] confirms approval only for pending bookings", async () => {
+    const user = userEvent.setup();
     const callback = vi.fn();
     const view = drawer(booking, callback);
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
     expect(
       within(screen.getByRole("alertdialog")).getByText("Alice Patient"),
     ).toBeInTheDocument();
-    fireEvent.click(
+    await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
     );
     expect(callback).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    fireEvent.click(screen.getByRole("button", { name: "Yes, approve booking" }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve booking" }));
     expect(callback).toHaveBeenCalledOnce();
     expect(callback).toHaveBeenCalledWith(booking, "Approved");
 
@@ -228,23 +246,25 @@ describe("staff booking interactions", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 
-  it("S1.2.3:T1 [OK] confirms decline only for pending bookings", () => {
+  it("S1.2.3:T1 [OK] confirms decline only for pending bookings", async () => {
+    const user = userEvent.setup();
     const callback = vi.fn();
     const view = drawer(booking, callback);
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await user.click(screen.getByRole("button", { name: "Reject" }));
     expect(
       within(screen.getByRole("alertdialog")).getByText("Alice Patient"),
     ).toBeInTheDocument();
-    fireEvent.click(
+    await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
     );
     expect(callback).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    fireEvent.change(screen.getByLabelText(/Reason for rejection/i), {
-      target: { value: "Doctor unavailable" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Yes, reject booking" }));
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await user.type(
+      screen.getByLabelText(/Reason for rejection/i),
+      "Doctor unavailable",
+    );
+    await user.click(screen.getByRole("button", { name: "Yes, reject booking" }));
     expect(callback).toHaveBeenCalledOnce();
     expect(callback).toHaveBeenCalledWith(booking, "Rejected", "Doctor unavailable");
 
@@ -254,9 +274,11 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.1:T5 [OK] searches all fields, retains summary counts, and filters calendar events", async () => {
+    const user = userEvent.setup();
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
 
+    const searchBox = screen.getByLabelText("Search bookings");
     for (const term of [
       "BOOKING-ONE",
       "ALICE PATIENT",
@@ -266,24 +288,22 @@ describe("staff booking interactions", () => {
       "CONSULTATION",
       "CENTRAL",
     ]) {
-      fireEvent.change(screen.getByLabelText("Search bookings"), {
-        target: { value: `  ${term}  ` },
-      });
+      await user.clear(searchBox);
+      await user.type(searchBox, `  ${term}  `);
       expect(screen.getByText("Alice Patient")).toBeInTheDocument();
       expect(screen.queryByText("Bob Person")).not.toBeInTheDocument();
     }
 
     const card = (name: string) =>
       screen
-        .getAllByText(name)
-        .map((node) => node.closest("article"))
-        .find(Boolean)!;
+        .getAllByRole("article")
+        .find((article) => within(article).queryByText(name))!;
     expect(within(card("All bookings")).getByText("2")).toBeInTheDocument();
     expect(within(card("Pending approval")).getByText("1")).toBeInTheDocument();
     expect(within(card("Approved")).getByText("1")).toBeInTheDocument();
     expect(within(card("Completed")).getByText("0")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    await user.click(screen.getByRole("button", { name: "Calendar" }));
     expect(screen.getByRole("button", { name: "Calendar" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -295,7 +315,7 @@ describe("staff booking interactions", () => {
       within(screen.getByTestId("calendar")).queryByText("Dental - Bob Person"),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    await user.click(screen.getByRole("button", { name: "Table" }));
     expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -303,6 +323,7 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.1:T6 [OK] combines filters and resets and clamps pagination", async () => {
+    const user = userEvent.setup();
     const rows = Array.from({ length: 31 }, (_, i) => ({
       ...booking,
       id: `id-${i}`,
@@ -319,28 +340,26 @@ describe("staff booking interactions", () => {
       "25",
       "50",
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Person 10")).toBeInTheDocument();
 
-    selectCustomOption("Filter by status", "Pending");
+    await selectCustomOption(user, "Filter by status", "Pending");
     expect(screen.getByText("Person 0")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    selectCustomOption("Filter by branch", "Central");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await selectCustomOption(user, "Filter by branch", "Central");
     expect(screen.getByText("Person 0")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    fireEvent.change(screen.getByLabelText("Search bookings"), {
-      target: { value: "Person 2" },
-    });
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    const searchBox = screen.getByLabelText("Search bookings");
+    await user.clear(searchBox);
+    await user.type(searchBox, "Person 2");
     expect(screen.getByText("Person 2")).toBeInTheDocument();
     expect(screen.queryByText("Person 21")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Search bookings"), {
-      target: { value: "" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    selectCustomOption("Rows:", "25");
+    await user.clear(searchBox);
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await selectCustomOption(user, "Rows:", "25");
     expect(screen.getByText("Person 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
     view.unmount();
@@ -352,17 +371,18 @@ describe("staff booking interactions", () => {
     vi.mocked(actions.updateBookingStatus).mockResolvedValue({ success: true });
     render(<BookingsPage />);
     await screen.findByText("Person 0");
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    fireEvent.click(screen.getByRole("button", { name: "View Person 20's booking" }));
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    fireEvent.click(screen.getByRole("button", { name: "Yes, approve booking" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("button", { name: "View Person 20's booking" }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve booking" }));
     await screen.findByText("Person 10");
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
     expect(screen.queryByText("Person 0")).not.toBeInTheDocument();
   }, 15_000);
 
   it("S1.2.1:T7 [OK] distinguishes loading, empty, and no-match states", async () => {
+    const user = userEvent.setup();
     const pending = deferred<DashboardBooking[]>();
     vi.mocked(actions.getClinicBookings).mockReturnValueOnce(pending.promise);
     const view = render(<BookingsPage />);
@@ -377,15 +397,30 @@ describe("staff booking interactions", () => {
     vi.mocked(actions.getClinicBookings).mockResolvedValueOnce([booking]);
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
-    fireEvent.change(screen.getByLabelText("Search bookings"), {
-      target: { value: "missing" },
-    });
+    await user.type(screen.getByLabelText("Search bookings"), "missing");
     expect(
       screen.getByText("Try adjusting your search or filters."),
     ).toBeInTheDocument();
   });
 
-  it("S1.2.1:T9 [NG] displays load error and retries via Try again", async () => {
+  it("S1.2.1:T9 [NG] displays load error alert without rendering booking rows", async () => {
+    vi.mocked(actions.getClinicBookings).mockRejectedValueOnce(
+      new Error("network failed"),
+    );
+
+    render(<BookingsPage />);
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Unable to load bookings")).toBeInTheDocument();
+    expect(within(alert).getByText("network failed")).toBeInTheDocument();
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByText("No bookings found")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /View .*'s booking/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("S1.2.1:T11 [OK-RECOVERY] retries loading bookings via Try again after an initial load error", async () => {
+    const user = userEvent.setup();
     vi.mocked(actions.getClinicBookings)
       .mockRejectedValueOnce(new Error("network failed"))
       .mockResolvedValueOnce([booking]);
@@ -393,16 +428,17 @@ describe("staff booking interactions", () => {
     render(<BookingsPage />);
     expect(await screen.findByText("network failed")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Alice Patient");
     expect(actions.getClinicBookings).toHaveBeenCalledTimes(2);
   });
 
   it("S1.2.1:T8 [OK] opens and closes complete details from row, button, and calendar", async () => {
+    const user = userEvent.setup();
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
 
-    const check = () => {
+    const check = async () => {
       const dialog = within(screen.getByRole("dialog"));
       for (const value of [
         "alice@example.com",
@@ -416,34 +452,35 @@ describe("staff booking interactions", () => {
       }
       expect(dialog.getByText(/Jan 3, 2030/)).toBeInTheDocument();
       expect(dialog.getByText(/30 minutes/)).toBeInTheDocument();
-      fireEvent.click(dialog.getByRole("button", { name: "Close details" }));
+      await user.click(dialog.getByRole("button", { name: "Close details" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     };
 
-    fireEvent.click(screen.getByText("Alice Patient"));
-    check();
-    fireEvent.click(
+    await user.click(screen.getByText("Alice Patient"));
+    await check();
+    await user.click(
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
-    check();
-    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
-    fireEvent.click(
+    await check();
+    await user.click(screen.getByRole("button", { name: "Calendar" }));
+    await user.click(
       within(screen.getByTestId("calendar")).getByText("Consultation - Alice Patient"),
     );
-    check();
+    await check();
   });
 
   it("S1.2.2:T7 [OK] disables controls and reports approval success", async () => {
+    const user = userEvent.setup();
     const pending = deferred<{ success: boolean }>();
     vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    fireEvent.click(screen.getByRole("button", { name: "Yes, approve booking" }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve booking" }));
 
     expect(actions.updateBookingStatus).toHaveBeenLastCalledWith(
       booking.id,
@@ -465,16 +502,17 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.2:T10 [NG] keeps drawer open and displays error when approval rejects", async () => {
+    const user = userEvent.setup();
     const pending = deferred<{ success: boolean }>();
     vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    fireEvent.click(screen.getByRole("button", { name: "Yes, approve booking" }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve booking" }));
 
     await act(async () => pending.reject(new Error("status failed")));
     expect(screen.getByText("status failed")).toBeInTheDocument();
@@ -484,19 +522,21 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.3:T6 [OK] disables controls and reports rejection success", async () => {
+    const user = userEvent.setup();
     const pending = deferred<{ success: boolean }>();
     vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    fireEvent.change(screen.getByLabelText(/Reason for rejection/i), {
-      target: { value: "Doctor unavailable" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Yes, reject booking" }));
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await user.type(
+      screen.getByLabelText(/Reason for rejection/i),
+      "Doctor unavailable",
+    );
+    await user.click(screen.getByRole("button", { name: "Yes, reject booking" }));
 
     expect(actions.updateBookingStatus).toHaveBeenLastCalledWith(
       booking.id,
@@ -518,19 +558,21 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.3:T10 [NG] keeps drawer open and displays error when rejection fails", async () => {
+    const user = userEvent.setup();
     const pending = deferred<{ success: boolean }>();
     vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    fireEvent.change(screen.getByLabelText(/Reason for rejection/i), {
-      target: { value: "Doctor unavailable" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Yes, reject booking" }));
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await user.type(
+      screen.getByLabelText(/Reason for rejection/i),
+      "Doctor unavailable",
+    );
+    await user.click(screen.getByRole("button", { name: "Yes, reject booking" }));
 
     await act(async () => pending.reject(new Error("status failed")));
     expect(screen.getByText("status failed")).toBeInTheDocument();
@@ -540,18 +582,23 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.4:T1 [OK] offers editing only while pending and initializes the form", async () => {
+    const user = userEvent.setup();
     const view = render(<BookingsPage />);
     await screen.findByText("Alice Patient");
-    fireEvent.click(
+    await user.click(
       screen.getByRole("button", { name: "View Alice Patient's booking" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Edit" }));
     await screen.findByRole("heading", { name: "Edit booking" });
 
     expect(screen.getByLabelText("Full name")).toHaveValue("Alice Patient");
+    expect(screen.getByLabelText("Full name")).toHaveAttribute("readonly");
     expect(screen.getByLabelText("Email")).toHaveValue("alice@example.com");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
     expect(screen.getByLabelText("Phone")).toHaveValue("0912345");
+    expect(screen.getByLabelText("Phone")).toHaveAttribute("readonly");
     expect(screen.getByLabelText("Patient notes")).toHaveValue("Follow up");
+    expect(screen.getByLabelText("Patient notes")).toHaveAttribute("readonly");
     expect(getCustomSelect("Branch")).toHaveTextContent("Central");
     expect(getCustomSelect("Service")).toHaveTextContent("Consultation");
     expect(getCustomSelect("Doctor")).toHaveTextContent("Dr Green");
@@ -566,16 +613,14 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.5:T1 [OK] opens blank create mode with today's Manila date", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2030-01-01T18:00:00Z"));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     vi.mocked(actions.getClinicBookings).mockResolvedValue([]);
 
-    await act(async () => {
-      render(<BookingsPage />);
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Add booking" }));
-    });
+    render(<BookingsPage />);
+    const addButton = await screen.findByRole("button", { name: "Add booking" });
+    await user.click(addButton);
 
     expect(screen.getByRole("heading", { name: "Add booking" })).toBeInTheDocument();
     expect(screen.getByText("New booking")).toBeInTheDocument();
@@ -587,6 +632,7 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.4:T4 [OK] clears dependent selections and replaces deferred edit slots", async () => {
+    const user = userEvent.setup();
     const later = deferred<string[]>();
     vi.mocked(actions.getPendingBookingEditSlots)
       .mockResolvedValueOnce(["9:00 AM"])
@@ -606,18 +652,16 @@ describe("staff booking interactions", () => {
       { branchId: "b1", serviceId: "s1", doctorId: "d1", date: booking.date },
     );
 
-    fireEvent.change(screen.getByLabelText("Appointment time"), {
-      target: { value: "9:00 AM" },
-    });
-    fireEvent.change(screen.getByLabelText("Appointment date"), {
-      target: { value: "2030-01-04" },
-    });
+    await user.selectOptions(screen.getByLabelText("Appointment time"), "9:00 AM");
+    const dateInput = screen.getByLabelText("Appointment date");
+    await user.clear(dateInput);
+    await user.type(dateInput, "2030-01-04");
     expect(getCustomSelect("Doctor")).toHaveTextContent("Select doctor");
     expect(
       screen.queryByRole("option", { name: "9:00 AM" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Appointment time")).not.toBeInTheDocument();
-    selectCustomOption("Doctor", "Dr Green");
+    await selectCustomOption(user, "Doctor", "Dr Green");
     expect(actions.getPendingBookingEditSlots).toHaveBeenLastCalledWith(
       booking.id,
       { branchId: "b1", serviceId: "s1", doctorId: "d1", date: "2030-01-04" },
@@ -626,14 +670,15 @@ describe("staff booking interactions", () => {
     await act(async () => later.resolve(["10:00 AM"]));
     expect(screen.getByRole("option", { name: "10:00 AM" })).toBeInTheDocument();
 
-    selectCustomOption("Doctor", "Select doctor");
+    await selectCustomOption(user, "Doctor", "Select doctor");
     expect(screen.queryByLabelText("Appointment time")).not.toBeInTheDocument();
 
-    selectCustomOption("Branch", "North");
+    await selectCustomOption(user, "Branch", "North");
     expect(queryCustomSelect("Service")).not.toBeInTheDocument();
   });
 
   it("S1.2.5:T3 [OK] selects dependent create options and refreshes available slots", async () => {
+    const user = userEvent.setup();
     render(
       <Modal
         booking={null}
@@ -647,15 +692,15 @@ describe("staff booking interactions", () => {
       screen.getByRole("button", { name: "Add another service" }),
     ).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Appointment date"), {
-      target: { value: "2030-01-03" },
-    });
-    selectCustomOption("Branch", "Central");
-    fireEvent.click(screen.getByRole("button", { name: "Add another service" }));
+    const dateInput = screen.getByLabelText("Appointment date");
+    await user.clear(dateInput);
+    await user.type(dateInput, "2030-01-03");
+    await selectCustomOption(user, "Branch", "Central");
+    await user.click(screen.getByRole("button", { name: "Add another service" }));
 
     expect(screen.queryByLabelText("Appointment time")).not.toBeInTheDocument();
-    selectCustomOption("Service", "Consultation");
-    selectCustomOption("Doctor", "Dr Green");
+    await selectCustomOption(user, "Service", "Consultation");
+    await selectCustomOption(user, "Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
     expect(actions.getPendingBookingEditSlots).toHaveBeenLastCalledWith(null, {
       branchId: "b1",
@@ -664,11 +709,12 @@ describe("staff booking interactions", () => {
       date: "2030-01-03",
     });
 
-    selectCustomOption("Branch", "North");
+    await selectCustomOption(user, "Branch", "North");
     expect(queryCustomSelect("Service")).not.toBeInTheDocument();
   });
 
   it("S1.2.4:T8 [OK] saves edited booking with selected time and reports success", async () => {
+    const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
     vi.mocked(actions.updatePendingBooking).mockResolvedValueOnce({
@@ -684,13 +730,12 @@ describe("staff booking interactions", () => {
       />,
     );
     await screen.findByRole("option", { name: "9:00 AM" });
-    fireEvent.change(screen.getByLabelText("Appointment time"), {
-      target: { value: "9:00 AM" },
-    });
-    fireEvent.change(screen.getByLabelText(/Clinic Edit Reason/i), {
-      target: { value: "Rescheduled by clinic" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.selectOptions(screen.getByLabelText("Appointment time"), "9:00 AM");
+    await user.type(
+      screen.getByLabelText(/Clinic Edit Reason/i),
+      "Rescheduled by clinic",
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(actions.updatePendingBooking).toHaveBeenCalledOnce());
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -701,6 +746,7 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.4:T13 [NG] disables save without time and reports rejection error", async () => {
+    const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
     vi.mocked(actions.updatePendingBooking).mockRejectedValueOnce(
@@ -717,18 +763,17 @@ describe("staff booking interactions", () => {
     );
     await screen.findByRole("option", { name: "9:00 AM" });
     const button = screen.getByRole("button", { name: "Save changes" });
-    selectCustomOption("Doctor", "Select doctor");
+    await selectCustomOption(user, "Doctor", "Select doctor");
     expect(button).toBeDisabled();
 
-    selectCustomOption("Doctor", "Dr Green");
+    await selectCustomOption(user, "Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
-    fireEvent.change(screen.getByLabelText("Appointment time"), {
-      target: { value: "9:00 AM" },
-    });
-    fireEvent.change(screen.getByLabelText(/Clinic Edit Reason/i), {
-      target: { value: "Rescheduled by clinic" },
-    });
-    fireEvent.click(button);
+    await user.selectOptions(screen.getByLabelText("Appointment time"), "9:00 AM");
+    await user.type(
+      screen.getByLabelText(/Clinic Edit Reason/i),
+      "Rescheduled by clinic",
+    );
+    await user.click(button);
 
     await waitFor(() =>
       expect(onMessage).toHaveBeenCalledWith("save failed", "error"),
@@ -737,6 +782,7 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.5:T8 [OK] creates booking with selected time and reports success", async () => {
+    const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
     vi.mocked(actions.createBooking).mockResolvedValueOnce({
@@ -753,28 +799,20 @@ describe("staff booking interactions", () => {
       />,
     );
     await screen.findByRole("heading", { name: "Add booking" });
-    fireEvent.change(screen.getByLabelText("Full name"), {
-      target: { value: "Alice" },
-    });
-    fireEvent.change(screen.getByLabelText("Email"), {
-      target: { value: "alice@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText("Phone"), {
-      target: { value: "123" },
-    });
-    fireEvent.change(screen.getByLabelText("Appointment date"), {
-      target: { value: "2030-01-03" },
-    });
-    selectCustomOption("Branch", "Central");
-    fireEvent.click(screen.getByRole("button", { name: "Add another service" }));
-    selectCustomOption("Service", "Consultation");
-    selectCustomOption("Doctor", "Dr Green");
+    await user.type(screen.getByLabelText("Full name"), "Alice");
+    await user.type(screen.getByLabelText("Email"), "alice@example.com");
+    await user.type(screen.getByLabelText("Phone"), "123");
+    const dateInput = screen.getByLabelText("Appointment date");
+    await user.clear(dateInput);
+    await user.type(dateInput, "2030-01-03");
+    await selectCustomOption(user, "Branch", "Central");
+    await user.click(screen.getByRole("button", { name: "Add another service" }));
+    await selectCustomOption(user, "Service", "Consultation");
+    await selectCustomOption(user, "Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
-    fireEvent.change(screen.getByLabelText("Appointment time"), {
-      target: { value: "9:00 AM" },
-    });
+    await user.selectOptions(screen.getByLabelText("Appointment time"), "9:00 AM");
 
-    fireEvent.click(screen.getByRole("button", { name: "Create booking" }));
+    await user.click(screen.getByRole("button", { name: "Create booking" }));
     await waitFor(() => expect(actions.createBooking).toHaveBeenCalledOnce());
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(onMessage).toHaveBeenCalledWith(
@@ -784,6 +822,7 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.5:T11 [NG] disables create without time and reports rejection error", async () => {
+    const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
     vi.mocked(actions.createBooking).mockRejectedValueOnce(
@@ -799,31 +838,23 @@ describe("staff booking interactions", () => {
       />,
     );
     await screen.findByRole("heading", { name: "Add booking" });
-    fireEvent.change(screen.getByLabelText("Full name"), {
-      target: { value: "Alice" },
-    });
-    fireEvent.change(screen.getByLabelText("Email"), {
-      target: { value: "alice@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText("Phone"), {
-      target: { value: "123" },
-    });
-    fireEvent.change(screen.getByLabelText("Appointment date"), {
-      target: { value: "2030-01-03" },
-    });
-    selectCustomOption("Branch", "Central");
-    fireEvent.click(screen.getByRole("button", { name: "Add another service" }));
-    selectCustomOption("Service", "Consultation");
-    selectCustomOption("Doctor", "Dr Green");
+    await user.type(screen.getByLabelText("Full name"), "Alice");
+    await user.type(screen.getByLabelText("Email"), "alice@example.com");
+    await user.type(screen.getByLabelText("Phone"), "123");
+    const dateInput = screen.getByLabelText("Appointment date");
+    await user.clear(dateInput);
+    await user.type(dateInput, "2030-01-03");
+    await selectCustomOption(user, "Branch", "Central");
+    await user.click(screen.getByRole("button", { name: "Add another service" }));
+    await selectCustomOption(user, "Service", "Consultation");
+    await selectCustomOption(user, "Doctor", "Dr Green");
     await screen.findByRole("option", { name: "9:00 AM" });
 
     const button = screen.getByRole("button", { name: "Create booking" });
     expect(button).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Appointment time"), {
-      target: { value: "9:00 AM" },
-    });
-    fireEvent.click(button);
+    await user.selectOptions(screen.getByLabelText("Appointment time"), "9:00 AM");
+    await user.click(button);
 
     await waitFor(() =>
       expect(onMessage).toHaveBeenCalledWith("save failed", "error"),

@@ -8,6 +8,7 @@ vi.mock("@/lib/email/render-email-template", () => ({
 }));
 
 import {
+  checkExistingPublicBooking,
   createPublicBooking,
   getAvailableBookingSlots,
   getPublicBookingOptions,
@@ -16,7 +17,21 @@ import {
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
-import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { createInMemorySupabase, installInMemorySupabase } from "./supabase-double";
+
+type EmailTemplateResult = NonNullable<Awaited<ReturnType<typeof getEmailTemplate>>>;
+
+function makeEmailTemplate(id: string): EmailTemplateResult {
+  return {
+    id,
+    clinic_id: null,
+    code: "booking_received",
+    name: "Booking Received",
+    subject: "Booking Received",
+    body: "<p>Booking received</p>",
+    is_active: true,
+  };
+}
 
 const clinicId = "123e4567-e89b-12d3-a456-426614174000";
 const branchId = "123e4567-e89b-12d3-a456-426614174001";
@@ -155,7 +170,7 @@ describe("public booking server actions", () => {
     vi.clearAllMocks();
     vi.mocked(getEmailTemplate)
       .mockReset()
-      .mockResolvedValue({ id: "tpl-booking-received" } as never);
+      .mockResolvedValue(makeEmailTemplate("tpl-booking-received"));
     vi.mocked(sendEmail).mockReset().mockResolvedValue({
       success: true,
       emailId: "email-1",
@@ -386,7 +401,9 @@ describe("public booking server actions", () => {
         ],
       }),
     );
-    await expect(getAvailableBookingSlots(invalid)).rejects.toThrow();
+    await expect(getAvailableBookingSlots(invalid)).rejects.toThrow(
+      "does not offer the selected service at this branch",
+    );
 
     installInMemorySupabase(
       baseTables({
@@ -800,7 +817,7 @@ describe("public booking server actions", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
-  it("S1.1.5:T7 [NG] logs email failure without failing a persisted Pending booking", async () => {
+  it("S1.1.5:T7 [OK] logs email failure without failing a persisted Pending booking", async () => {
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error("smtp unavailable"));
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { tables } = installInMemorySupabase(baseTables());
@@ -819,7 +836,7 @@ describe("public booking server actions", () => {
     }
   });
 
-  it("S1.1.4:T7 [NG] rejects an insert error on bookings without returning a reference", async () => {
+  it("S1.1.4:T7 [NG] rejects an insert error or null row on bookings without returning a reference", async () => {
     installInMemorySupabase(baseTables(), {
       errors: { "bookings:insert": "insert failed" },
     });
@@ -828,5 +845,120 @@ describe("public booking server actions", () => {
       "Unable to submit",
     );
     expect(sendEmail).not.toHaveBeenCalled();
+
+    const db = createInMemorySupabase(baseTables());
+    const wrappedClient = {
+      from(table: string) {
+        const builder = db.client.from(table);
+        if (table !== "bookings") return builder;
+        const originalInsert = builder.insert.bind(builder);
+        builder.insert = (value) => {
+          originalInsert(value);
+          return {
+            ...builder,
+            select() {
+              return {
+                ...builder,
+                single: () => Promise.resolve({ data: null, count: null, error: null }),
+              };
+            },
+          };
+        };
+        return builder;
+      },
+    };
+    vi.mocked(createSupabaseAdmin).mockReturnValue(
+      wrappedClient as unknown as ReturnType<typeof createSupabaseAdmin>,
+    );
+
+    await expect(createPublicBooking(validBooking())).rejects.toThrow(
+      "Unable to submit",
+    );
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("S1.1.4:T11 [OK] detects and replaces an active same-day booking for the same patient email", async () => {
+    const existingId = "123e4567-e89b-12d3-a456-426614174888";
+    const { tables } = installInMemorySupabase(
+      baseTables({
+        bookings: [
+          {
+            id: existingId,
+            clinic_id: clinicId,
+            branch_id: branchId,
+            patient_full_name: "Alex Old",
+            patient_email: "alex.patient@example.com",
+            patient_phone: "09170000000",
+            patient_notes: null,
+            appointment_date: futureDate,
+            status: "Pending",
+            is_updated: false,
+          },
+          {
+            id: "cancelled-same-day",
+            clinic_id: clinicId,
+            branch_id: branchId,
+            patient_full_name: "Cancelled Patient",
+            patient_email: "cancelled@example.com",
+            patient_phone: "09170000001",
+            patient_notes: null,
+            appointment_date: futureDate,
+            status: "Cancelled",
+            is_updated: false,
+          },
+        ],
+        booking_services: [
+          {
+            id: "old-bs",
+            booking_id: existingId,
+            service_id: serviceId,
+            doctor_id: doctorId,
+            appointment_time: "10:00:00",
+            service_name: "Consultation",
+            service_price: 850,
+            service_duration: 30,
+          },
+        ],
+      }),
+    );
+
+    await expect(
+      checkExistingPublicBooking({
+        clinicId,
+        email: "  ALEX.PATIENT@EXAMPLE.COM ",
+        date: futureDate,
+      }),
+    ).resolves.toMatchObject({ id: existingId, status: "Pending" });
+
+    await expect(
+      checkExistingPublicBooking({
+        clinicId,
+        email: "cancelled@example.com",
+        date: futureDate,
+      }),
+    ).resolves.toBeNull();
+
+    const result = await createPublicBooking(validBooking());
+
+    expect(result).toEqual({
+      success: true,
+      bookingId: existingId,
+      replacedExistingBooking: true,
+    });
+    expect(tables.bookings.filter((b) => b.id === existingId)[0]).toMatchObject({
+      patient_full_name: "Alex Patient",
+      status: "Pending",
+      is_updated: true,
+    });
+    expect(tables.booking_services).toHaveLength(1);
+    expect(tables.booking_services[0]).toMatchObject({
+      booking_id: existingId,
+      appointment_time: "10:00:00",
+    });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resolverIds: { id_booking: existingId },
+      }),
+    );
   });
 });

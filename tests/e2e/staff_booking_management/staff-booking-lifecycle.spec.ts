@@ -33,6 +33,12 @@ test("S1.2.1:T10 [OK] - staff searches, filters, toggles Table/Calendar views, a
 
   await page.getByRole("button", { name: /^Calendar$/i }).click();
   await expect(page.getByRole("button", { name: /^Table$/i })).toBeVisible();
+  await page.getByLabel("Choose calendar date").fill(world.availableDate);
+  await expect(
+    page.getByRole("button", {
+      name: new RegExp(escapeRegExp(`${world.serviceName} - ${world.patientName}`)),
+    }),
+  ).toBeVisible();
   await page.getByRole("button", { name: /^Table$/i }).click();
 
   await page
@@ -87,10 +93,33 @@ test("S1.2.3:T11 [OK] - staff declines pending booking with required reason and 
   const db = getE2eAdminClient();
   const { data: persisted } = await db
     .from("bookings")
-    .select("status")
+    .select("status, clinic_reject_reason")
     .eq("id", world.bookingId)
     .single();
-  expect(persisted?.status).toBe("Rejected");
+  expect(persisted).toMatchObject({
+    status: "Rejected",
+    clinic_reject_reason: "Doctor unavailable on requested slot",
+  });
+
+  const { data: declinedEmail } = await db
+    .from("emails")
+    .select("email_type, status")
+    .eq("clinic_id", world.clinicId)
+    .eq("email_type", "booking_declined")
+    .maybeSingle();
+  expect(declinedEmail).toMatchObject({
+    email_type: "booking_declined",
+    status: "sent",
+  });
+});
+
+test("S1.2.1:T12 [NG] - unauthenticated navigation to /bookings redirects to /login without exposing bookings", async ({
+  page,
+}) => {
+  await page.goto("/bookings");
+
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("table")).toHaveCount(0);
 });
 
 test("S1.2.4:T14 [OK] - staff reschedules pending booking, approves, and persists updated state and email", async ({

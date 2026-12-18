@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/app/book-an-appointment/actions", () => ({
@@ -351,21 +352,42 @@ describe("public booking components", () => {
   });
 
   it("S1.1.2:T10 [OK] clears date changes and reconciles selected time with refreshed slots", async () => {
+    const user = userEvent.setup();
     const onDateChange = vi.fn();
     const onTimeChange = vi.fn();
     const getSlots = vi.fn().mockResolvedValue(["10:00 AM"]);
-    const props = {
+    const baseProps = {
       clinicId,
       branchId,
       serviceId,
       doctorId,
-      date: "2026-02-03",
       time: "10:00 AM",
-      onDateChange,
-      onTimeChange,
       getAvailableSlots: getSlots,
     };
-    const view = render(<DateTimeStep {...props} />);
+
+    function Harness({
+      initialDate,
+      selectedTime,
+    }: {
+      initialDate: string;
+      selectedTime: string;
+    }) {
+      const [currentDate, setCurrentDate] = useState(initialDate);
+      return (
+        <DateTimeStep
+          {...baseProps}
+          date={currentDate}
+          time={selectedTime}
+          onDateChange={(nextDate) => {
+            setCurrentDate(nextDate);
+            onDateChange(nextDate);
+          }}
+          onTimeChange={onTimeChange}
+        />
+      );
+    }
+
+    const view = render(<Harness initialDate="2026-02-03" selectedTime="10:00 AM" />);
     await waitFor(() =>
       expect(getSlots).toHaveBeenCalledWith({
         clinicId,
@@ -376,22 +398,23 @@ describe("public booking components", () => {
       }),
     );
 
-    fireEvent.change(screen.getByLabelText("Appointment date"), {
-      target: { value: "2026-02-04" },
-    });
+    const dateInput = screen.getByLabelText("Appointment date");
+    await user.clear(dateInput);
+    await user.type(dateInput, "2026-02-04");
     expect(onDateChange).toHaveBeenLastCalledWith("2026-02-04");
     expect(onTimeChange).toHaveBeenLastCalledWith("");
 
     getSlots.mockResolvedValueOnce([]);
-    view.rerender(<DateTimeStep {...props} date="2026-02-04" />);
+    view.rerender(<Harness key="empty" initialDate="2026-02-04" selectedTime="10:00 AM" />);
     await waitFor(() => expect(onTimeChange).toHaveBeenCalledWith(""));
+    const clearCallsBeforeValidRefresh = onTimeChange.mock.calls.length;
 
     getSlots.mockResolvedValueOnce(["10:00 AM"]);
-    view.rerender(<DateTimeStep {...props} date="2026-02-05" />);
+    view.rerender(<Harness key="kept" initialDate="2026-02-05" selectedTime="10:00 AM" />);
     await waitFor(() =>
       expect(getSlots).toHaveBeenCalledWith(expect.objectContaining({ date: "2026-02-05" })),
     );
-    expect(onTimeChange).toHaveBeenCalledTimes(2);
+    expect(onTimeChange).toHaveBeenCalledTimes(clearCallsBeforeValidRefresh);
     expect(screen.getByRole("button", { name: "10:00 AM" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -583,11 +606,23 @@ describe("public booking components", () => {
     expect(await screen.findByText("Reference: test-reference")).toBeInTheDocument();
   });
 
-  it("S1.1.4:T3 [OK] transitions to submitted confirmation with returned reference", async () => {
+  it("S1.1.4:T3 [OK] transitions to submitted confirmation with returned reference and appointment summary", async () => {
     const user = userEvent.setup();
     await reachReview(user);
     await user.click(screen.getByRole("button", { name: "Confirm booking" }));
     expect(await screen.findByText("Reference: test-reference")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Booking request received" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Central Branch")).toBeInTheDocument();
+    expect(screen.getByText("February 3, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Consultation")).toBeInTheDocument();
+    expect(screen.getByText(/Mira Santos · 10:00 AM/)).toBeInTheDocument();
+    expect(screen.getByText("45 minutes")).toBeInTheDocument();
+    expect(screen.getByText("₱1,000")).toBeInTheDocument();
+    expect(screen.getByText("Patient: Alex Patient")).toBeInTheDocument();
+    expect(screen.getByText("Estimated total: ₱1,000")).toBeInTheDocument();
+    expect(screen.getByText("Pending approval")).toBeInTheDocument();
   });
 
   it("S1.1.5:T2 [OK] shows pending confirmation copy, badge, reference, and appointment summary", async () => {

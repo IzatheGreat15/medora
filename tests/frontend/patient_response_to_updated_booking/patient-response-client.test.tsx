@@ -39,11 +39,19 @@ beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
 describe("updated booking response client", () => {
-  it("S1.3.1:T8 [OK] shows the cancellation response rather than an accept or continue choice", () => {
+  it("S1.3.1:T8 [OK] shows appointment details and the cancellation response rather than an accept or continue choice", () => {
     render(<DeclineChangesClient booking={booking} initialError={null} />);
 
     expect(
       screen.getByRole("heading", { name: "Decline appointment changes?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Alice Patient")).toBeInTheDocument();
+    expect(screen.getByText("January 3, 2030")).toBeInTheDocument();
+    expect(screen.getByText("1. Consultation")).toBeInTheDocument();
+    expect(screen.getByText("09:30 · 30 min")).toBeInTheDocument();
+    expect(screen.getAllByText("₱500").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("Estimated Total"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Confirm Cancellation" }),

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import type { User } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/get-current-staff", () => ({
@@ -25,6 +26,30 @@ import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
 
 const bookingId = "123e4567-e89b-12d3-a456-426614174000";
 const clinicId = "clinic-test";
+
+type EmailTemplateResult = NonNullable<Awaited<ReturnType<typeof getEmailTemplate>>>;
+
+function makeUser(id: string): User {
+  return {
+    id,
+    app_metadata: {},
+    user_metadata: {},
+    aud: "authenticated",
+    created_at: "2026-12-01T00:00:00Z",
+  };
+}
+
+function makeEmailTemplate(id: string): EmailTemplateResult {
+  return {
+    id,
+    clinic_id: clinicId,
+    code: "booking_updated",
+    name: "Booking Updated",
+    subject: "Booking Updated",
+    body: "<p>Booking updated</p>",
+    is_active: true,
+  };
+}
 
 function booking(overrides: Record<string, unknown> = {}) {
   return {
@@ -98,7 +123,7 @@ function resolverTables(row = booking()) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getCurrentStaff).mockResolvedValue({
-    user: { id: "staff-test" } as never,
+    user: makeUser("staff-test"),
     staff: {
       id: "staff-test",
       first_name: "Staff",
@@ -109,9 +134,9 @@ beforeEach(() => {
       clinic_name: "Test Clinic",
     },
   });
-  vi.mocked(getEmailTemplate).mockResolvedValue({
-    id: "updated-template",
-  } as never);
+  vi.mocked(getEmailTemplate).mockResolvedValue(
+    makeEmailTemplate("updated-template"),
+  );
 });
 
 afterEach(() => {

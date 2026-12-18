@@ -35,40 +35,6 @@ test("S1.3.1:T4 [NG] - absent booking shows not-found alert without cancellation
   ).toHaveCount(0);
 });
 
-test("S1.3.1:T5 [OK] - eligible 2-service updated booking shows ordered details, total, and cancellation action", async ({
-  page,
-  seedPatientResponseBooking,
-}) => {
-  const fixture = await seedPatientResponseBooking("Approved", true, {
-    servicesCount: 2,
-  });
-
-  await page.goto(`/bookings/${fixture.bookingId}/decline-changes`);
-
-  await expect(
-    page.getByRole("heading", { name: "Appointment Details" }),
-  ).toBeVisible();
-  await expect(page.getByText("Patient: Alice E2E Patient")).toBeVisible();
-  await expect(page.getByText(`Date: ${fixture.formattedDate}`)).toBeVisible();
-  await expect(page.getByText("1. E2E Consultation")).toBeVisible();
-  await expect(page.getByText("09:30 · 30 min")).toBeVisible();
-  await expect(page.getByText("2. E2E Follow-up")).toBeVisible();
-  await expect(page.getByText("10:30 · 45 min")).toBeVisible();
-  await expect(page.getByText("₱1,250")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Confirm Cancellation" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(
-      "This appointment cannot be cancelled through this link.",
-      { exact: true },
-    ),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "Book Another Appointment" }),
-  ).toHaveCount(0);
-});
-
 test("S1.3.1:T6 [OK] - cancelled booking shows confirmation and clinic booking link", async ({
   page,
   seedPatientResponseBooking,
@@ -120,7 +86,7 @@ test("S1.3.1:T7 [NG] - pending updated booking cannot be cancelled through the l
   ).toHaveCount(0);
 });
 
-test("S1.3.2:T11 [OK] - patient cancels eligible updated appointment, persists across reload, and navigates to rebook", async ({
+test("S1.3.2:T11 [OK] - patient reviews and cancels eligible 2-service updated appointment, persists across reload, and navigates to rebook", async ({
   page,
   seedPatientResponseBooking,
 }) => {
@@ -129,6 +95,27 @@ test("S1.3.2:T11 [OK] - patient cancels eligible updated appointment, persists a
   });
 
   await page.goto(`/bookings/${fixture.bookingId}/decline-changes`);
+
+  await expect(
+    page.getByRole("heading", { name: "Appointment Details" }),
+  ).toBeVisible();
+  await expect(page.getByText("Patient: Alice E2E Patient")).toBeVisible();
+  await expect(page.getByText(`Date: ${fixture.formattedDate}`)).toBeVisible();
+  await expect(page.getByText("1. E2E Consultation")).toBeVisible();
+  await expect(page.getByText("09:30 · 30 min")).toBeVisible();
+  await expect(page.getByText("2. E2E Follow-up")).toBeVisible();
+  await expect(page.getByText("10:30 · 45 min")).toBeVisible();
+  await expect(page.getByText("₱1,250")).toBeVisible();
+  await expect(
+    page.getByText(
+      "This appointment cannot be cancelled through this link.",
+      { exact: true },
+    ),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Book Another Appointment" }),
+  ).toHaveCount(0);
+
   await page.getByRole("button", { name: "Confirm Cancellation" }).click();
 
   await expect(
