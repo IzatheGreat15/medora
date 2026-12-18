@@ -48,6 +48,46 @@ function normalizeError(err: DoubleError): { code?: string; message: string } {
   return typeof err === "string" ? { message: err } : err;
 }
 
+const PGRST116_ERROR = {
+  code: "PGRST116",
+  message: "JSON object requested, multiple (or no) rows returned",
+};
+
+type SingleMode = false | "single" | "maybeSingle";
+
+function finalizeRows(resultRows: Row[], singleMode: SingleMode): QueryResult {
+  if (singleMode === "single") {
+    if (resultRows.length !== 1) {
+      return { data: null, count: null, error: PGRST116_ERROR };
+    }
+    return { data: resultRows[0], count: 1, error: null };
+  }
+  if (singleMode === "maybeSingle") {
+    if (resultRows.length > 1) {
+      return { data: null, count: null, error: PGRST116_ERROR };
+    }
+    return {
+      data: resultRows[0] ?? null,
+      count: resultRows.length,
+      error: null,
+    };
+  }
+  return { data: resultRows, count: resultRows.length, error: null };
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed === "") return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) ? num : null;
+  }
+  return null;
+}
+
 function getNestedValue(row: Row, key: string, tables: Record<string, Row[]>): unknown {
   if (!key.includes(".")) return row[key];
   const [relation, column] = key.split(".");
@@ -93,19 +133,51 @@ function matchesFilter(
       return actual !== value;
     }
     case "ilike": {
-      const pattern = String(value).replace(/%/g, "");
-      return String(actual ?? "").toLowerCase() === pattern.toLowerCase();
+      if (actual === null || actual === undefined) return false;
+      const escaped = String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pattern = escaped.replace(/%/g, ".*").replace(/_/g, ".");
+      return new RegExp(`^${pattern}$`, "is").test(String(actual));
     }
-    case "gte":
-      return String(actual ?? "") >= String(value);
-    case "lte":
-      return String(actual ?? "") <= String(value);
+    case "gte": {
+      if (
+        actual === null ||
+        actual === undefined ||
+        value === null ||
+        value === undefined
+      ) {
+        return false;
+      }
+      const actualNum = toFiniteNumber(actual);
+      const valueNum = toFiniteNumber(value);
+      if (actualNum !== null && valueNum !== null) {
+        return actualNum >= valueNum;
+      }
+      return String(actual) >= String(value);
+    }
+    case "lte": {
+      if (
+        actual === null ||
+        actual === undefined ||
+        value === null ||
+        value === undefined
+      ) {
+        return false;
+      }
+      const actualNum = toFiniteNumber(actual);
+      const valueNum = toFiniteNumber(value);
+      if (actualNum !== null && valueNum !== null) {
+        return actualNum <= valueNum;
+      }
+      return String(actual) <= String(value);
+    }
     case "match": {
       const criteria = value as Record<string, unknown>;
       return Object.entries(criteria).every(([k, v]) => row[k] === v);
     }
     default:
-      return true;
+      throw new Error(
+        `Unsupported filter operator in supabase-double: ${String(op)}`,
+      );
   }
 }
 
@@ -181,7 +253,7 @@ export function createInMemorySupabase(
       const call: QueryCall = { table, operation: "select", filters: [] };
       calls.push(call);
 
-      const execute = (single: boolean): QueryResult => {
+      const execute = (singleMode: SingleMode): QueryResult => {
         const keyErr = options.errors?.[`${table}:${call.operation}`];
         const cbErr = options.errorForCall?.(call);
         const rawErr = cbErr ?? keyErr;
@@ -207,11 +279,7 @@ export function createInMemorySupabase(
           const resultRows = call.selected
             ? inserted.map((r) => attachJoins(r, table, call.selected!, tables))
             : inserted;
-          return {
-            data: single ? (resultRows[0] ?? null) : resultRows,
-            count: resultRows.length,
-            error: null,
-          };
+          return finalizeRows(resultRows, singleMode);
         }
 
         if (call.operation === "upsert") {
@@ -249,11 +317,7 @@ export function createInMemorySupabase(
           const resultRows = call.selected
             ? upserted.map((r) => attachJoins(r, table, call.selected!, tables))
             : upserted;
-          return {
-            data: single ? (resultRows[0] ?? null) : resultRows,
-            count: resultRows.length,
-            error: null,
-          };
+          return finalizeRows(resultRows, singleMode);
         }
 
         let matched = tableRows.filter((row) =>
@@ -299,11 +363,7 @@ export function createInMemorySupabase(
           ? matched.map((r) => attachJoins(r, table, call.selected!, tables))
           : matched;
 
-        return {
-          data: single ? (resultRows[0] ?? null) : resultRows,
-          count: resultRows.length,
-          error: null,
-        };
+        return finalizeRows(resultRows, singleMode);
       };
 
       const builder = {
@@ -380,10 +440,10 @@ export function createInMemorySupabase(
           return builder;
         },
         maybeSingle() {
-          return Promise.resolve(execute(true));
+          return Promise.resolve(execute("maybeSingle"));
         },
         single() {
-          return Promise.resolve(execute(true));
+          return Promise.resolve(execute("single"));
         },
         then(
           resolve: (value: QueryResult) => unknown,

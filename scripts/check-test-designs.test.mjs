@@ -79,14 +79,30 @@ Detailed cases: [Test Design](${linkPath})
       status: options.implemented ? "implemented" : "planned",
     },
   ];
-  const cases = (options.testCases ?? defaultCases)
+  const caseList = options.testCases ?? defaultCases;
+  const cases = caseList
     .map(
       (item) =>
         `| ${item.id} | ${item.layer ?? "function"} | ${item.polarity ?? "OK"} | ${item.covers ?? "B1"} | ${item.scenario ?? "Valid fixture"} | ${item.oracle ?? "Expected outcome"} | ${item.status ?? "planned"} |`,
     )
     .join("\n");
-  const walkthroughSection = options.walkthroughs
-    ? `\n## Detailed case walkthroughs\n${options.walkthroughs}\n`
+  const activeE2eWalkthroughs = caseList
+    .filter(
+      (item) =>
+        (item.layer ?? "function") === "e2e" &&
+        (item.status ?? "planned") !== "retired",
+    )
+    .map(
+      (item) =>
+        `### ${item.id} — Demo E2E walkthrough\n\n\`\`\`mermaid\nflowchart LR\n  A[Start] --> B[Assert]\n\`\`\``,
+    )
+    .join("\n\n");
+  const walkthroughContent =
+    options.walkthroughs !== undefined
+      ? options.walkthroughs
+      : activeE2eWalkthroughs;
+  const walkthroughSection = walkthroughContent
+    ? `\n## Detailed case walkthroughs (E2E)\n${walkthroughContent}\n`
     : "";
   const testDesign = `---
 title: Demo story — Test Design
@@ -137,9 +153,11 @@ ${(options.justified ?? []).map((item) => `| ${item.behavior} | ${item.reason} |
       `demo.${ext}`,
     );
     mkdirSync(path.dirname(testPath), { recursive: true });
-    const content =
-      options.testContent ??
-      `it("S1.1.1:T1 [${options.polarity ?? "OK"}] demo test case", () => { expect(1).toBe(1); });`;
+    const defaultContent =
+      layer === "e2e"
+        ? `import { expect, test } from "../fixtures/medora.fixture";\ntest("S1.1.1:T1 [${options.polarity ?? "OK"}] demo test case", async ({ page }) => { await page.goto("/demo"); await expect(page).toHaveURL(/demo/); });`
+        : `it("S1.1.1:T1 [${options.polarity ?? "OK"}] demo test case", () => { expect(1).toBe(1); });`;
+    const content = options.testContent ?? defaultContent;
     writeFileSync(testPath, content);
   }
 
@@ -285,7 +303,8 @@ test("rejects it.skip for an implemented case while allowing runtime test.skip g
     {
       implemented: true,
       layer: "e2e",
-      testContent: `test("S1.1.1:T1 [OK] runtime skip guard", async ({ page }) => {
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+      test("S1.1.1:T1 [OK] runtime skip guard", async ({ page }) => {
         test.skip(!process.env.E2E_TEST_DATABASE, "needs DB");
         await page.goto("/demo");
         await expect(page).toHaveURL(/demo/);
@@ -356,7 +375,8 @@ test("rejects E2E tests with multiple page.goto calls or page.goto inside a loop
       implemented: true,
       layer: "e2e",
       polarity: "OK",
-      testContent: `test("S1.1.1:T1 [OK] two navigations", async ({ page }) => {
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+      test("S1.1.1:T1 [OK] two navigations", async ({ page }) => {
         await page.goto("/a");
         await page.goto("/b");
         await expect(page).toHaveURL(/b/);
@@ -375,7 +395,8 @@ test("rejects E2E tests with multiple page.goto calls or page.goto inside a loop
       implemented: true,
       layer: "e2e",
       polarity: "NG",
-      testContent: `test("S1.1.1:T1 [NG] loop navigation", async ({ page }) => {
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+      test("S1.1.1:T1 [NG] loop navigation", async ({ page }) => {
         for (const id of ["a", "b"]) {
           await page.goto("/items/" + id);
           await expect(page).toHaveURL(/items/);
@@ -513,6 +534,238 @@ test("[OK] unmarked test inside specced feature", async ({ page }) => {
       assert.ok(
         errors.some((error) => error.includes("must claim exactly one S#:T# marker")),
       );
+    },
+  );
+});
+
+test("parses multi-line YAML paths lists in spec frontmatter and rejects missing files", () => {
+  withFixture({}, ({ root, storyPath }) => {
+    const validFile = path.join(root, "lib", "demo.ts");
+    mkdirSync(path.dirname(validFile), { recursive: true });
+    writeFileSync(validFile, "export const ok = true;\n");
+
+    const updatedStory = readFileSync(storyPath, "utf8").replace(
+      "status: as-is",
+      "status: as-is\npaths:\n  - lib/demo.ts\n  - lib/missing.ts",
+    );
+    writeFileSync(storyPath, updatedStory);
+
+    const errors = validateTestDesigns(root);
+    assert.ok(
+      errors.some((error) =>
+        error.includes("listed source path does not exist (lib/missing.ts)"),
+      ),
+    );
+    assert.ok(
+      !errors.some((error) => error.includes("lib/demo.ts")),
+    );
+  });
+});
+
+test("errors on non-README markdown files under docs/specs missing valid story frontmatter", () => {
+  withFixture({}, ({ root }) => {
+    writeFileSync(
+      path.join(root, "docs", "specs", "README.md"),
+      "# Specs Index\n",
+    );
+    writeFileSync(
+      path.join(root, "docs", "specs", "1_demo", "orphan_note.md"),
+      "---\ntitle: Stray spec\n---\n\nMissing story field.\n",
+    );
+
+    const errors = validateTestDesigns(root);
+    assert.ok(
+      errors.some(
+        (error) =>
+          error.includes("orphan_note.md") && error.includes("story:"),
+      ),
+    );
+    assert.ok(!errors.some((error) => error.includes("README.md")));
+  });
+});
+
+test("rejects unconditional test.skip() and test.skip(true, ...) inside callbacks", () => {
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [OK] bare skip", async ({ page }) => {
+  test.skip();
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/demo/);
+});`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("unconditional test.skip()")),
+      );
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [OK] constant true skip", async ({ page }) => {
+  test.skip(true, "temporarily disabled");
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/demo/);
+});`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("unconditional test.skip()")),
+      );
+    },
+  );
+});
+
+test("requires at least one expect or assert call rather than arbitrary function calls", () => {
+  withFixture(
+    {
+      implemented: true,
+      testContent: `it("S1.1.1:T1 [OK] console only", () => { console.log("no assertion"); });`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(errors.some((error) => error.includes("no assertion")));
+    },
+  );
+
+  withFixture(
+    {
+      implemented: true,
+      testContent: `import assert from "node:assert/strict";
+it("S1.1.1:T1 [OK] assert ok call", () => { assert.equal(1, 1); });`,
+    },
+    ({ root }) => {
+      assert.deepEqual(validateTestDesigns(root), []);
+    },
+  );
+});
+
+test("requires positive medora.fixture test import and catches while/do-while/forEach/map and member goto", () => {
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      testContent: `import { expect } from "@playwright/test";
+import { test } from "./custom-wrapper";
+test("S1.1.1:T1 [OK] custom wrapper without medora.fixture", async ({ page }) => {
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/demo/);
+});`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some(
+          (error) =>
+            error.includes("medora.fixture") && error.includes("T10"),
+        ),
+      );
+    },
+  );
+
+  for (const snippet of [
+    `let i = 0; while (i < 1) { i += 1; await page.goto("/a"); }`,
+    `let i = 0; do { i += 1; await page.goto("/a"); } while (i < 1);`,
+    `["/a", "/b"].forEach((u) => { void page.goto(u); });`,
+    `await Promise.all(["/a", "/b"].map((u) => page.goto(u)));`,
+  ]) {
+    withFixture(
+      {
+        implemented: true,
+        layer: "e2e",
+        testContent: `import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [OK] loop variant", async ({ page }) => {
+  ${snippet}
+  await expect(page).toHaveURL(/a/);
+});`,
+      },
+      ({ root }) => {
+        const errors = validateTestDesigns(root);
+        assert.ok(
+          errors.some((error) => error.includes("page.goto inside a loop")),
+          `Expected loop error for snippet: ${snippet}`,
+        );
+      },
+    );
+  }
+
+  withFixture(
+    {
+      implemented: true,
+      layer: "e2e",
+      testContent: `import { expect, test } from "../fixtures/medora.fixture";
+test("S1.1.1:T1 [OK] member expression goto twice", async ({ page }) => {
+  const ctx = { page };
+  await ctx.page.goto("/a");
+  await ctx.page.goto("/b");
+  await expect(page).toHaveURL(/b/);
+});`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some((error) => error.includes("2 page.goto calls")),
+      );
+    },
+  );
+});
+
+test("enforces S2 walkthrough and mermaid block for active e2e cases only", () => {
+  withFixture(
+    {
+      layer: "e2e",
+      walkthroughs: "",
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some(
+          (error) =>
+            error.includes("T1") &&
+            error.includes("Detailed case walkthroughs") &&
+            error.includes("S2"),
+        ),
+      );
+    },
+  );
+
+  withFixture(
+    {
+      layer: "e2e",
+      walkthroughs: `### T1 — Missing mermaid diagram\n\n1. Open page.\n2. Assert heading.`,
+    },
+    ({ root }) => {
+      const errors = validateTestDesigns(root);
+      assert.ok(
+        errors.some(
+          (error) =>
+            error.includes("T1") &&
+            error.includes("mermaid") &&
+            error.includes("S2"),
+        ),
+      );
+    },
+  );
+
+  withFixture(
+    {
+      reviewStatus: "approved",
+      testCases: [
+        { id: "T1", layer: "e2e", polarity: "—", covers: "—", scenario: "Retired e2e", oracle: "Superseded", status: "retired" },
+        { id: "T2", layer: "function", polarity: "OK", covers: "B1", scenario: "Replacement", oracle: "Passes", status: "planned" },
+      ],
+      walkthroughs: "",
+    },
+    ({ root }) => {
+      assert.deepEqual(validateTestDesigns(root), []);
     },
   );
 });

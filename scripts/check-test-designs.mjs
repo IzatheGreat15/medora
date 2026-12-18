@@ -21,10 +21,12 @@ const TEST_DIRECTORIES = new Map([
 ]);
 const TEST_ID_PATTERN = /^T\d+$/;
 const BEHAVIOR_ID_PATTERN = /^B\d+$/;
+const STORY_ID_PATTERN = /^S\d+(?:\.\d+)*$/;
 const MARKER_PATTERN = /\bS\d+\.\d+\.\d+:T\d+\b/g;
 const POLARITY_TAG_PATTERN = /\[(OK|NG|OK-RECOVERY)\]/;
 const VALID_POLARITIES = new Set(["OK", "NG", "OK-RECOVERY"]);
 const VALID_STATUSES = new Set(["planned", "implemented", "retired"]);
+const LOOP_ITERATION_METHODS = new Set(["forEach", "map"]);
 const TEST_MODIFIERS = new Set([
   "skip",
   "only",
@@ -76,11 +78,36 @@ function readFrontmatter(markdown) {
   if (!match) return null;
 
   const fields = new Map();
+  const lists = new Map();
+  let currentListKey = null;
+
   for (const line of match[1].split(/\r?\n/)) {
+    if (!line.trim() || /^\s*#/.test(line)) {
+      continue;
+    }
     const field = line.match(/^([a-z][a-z0-9_-]*):\s*(.*?)\s*$/);
-    if (field) fields.set(field[1], field[2].replace(/^["']|["']$/g, ""));
+    if (field) {
+      const key = field[1];
+      const rawValue = field[2];
+      fields.set(key, rawValue.replace(/^["']|["']$/g, ""));
+      if (rawValue === "") {
+        currentListKey = key;
+        if (!lists.has(key)) lists.set(key, []);
+      } else {
+        currentListKey = null;
+      }
+      continue;
+    }
+    if (currentListKey) {
+      const listItem = line.match(/^\s+-\s+(.+?)\s*$/);
+      if (listItem) {
+        lists.get(currentListKey).push(listItem[1].replace(/^["']|["']$/g, ""));
+        continue;
+      }
+    }
+    currentListKey = null;
   }
-  return { fields, end: match[0].length };
+  return { fields, lists, end: match[0].length };
 }
 
 function getField(frontmatter, name) {
@@ -88,14 +115,21 @@ function getField(frontmatter, name) {
 }
 
 function parseFrontmatterPaths(frontmatter) {
+  const multiLine = frontmatter?.lists?.get("paths");
+  if (multiLine && multiLine.length > 0) {
+    return multiLine.filter(Boolean);
+  }
   const raw = getField(frontmatter, "paths").trim();
-  if (!raw || !raw.startsWith("[") || !raw.endsWith("]")) return [];
-  const inner = raw.slice(1, -1).trim();
-  if (!inner) return [];
-  return inner
-    .split(",")
-    .map((item) => item.trim().replace(/^["']|["']$/g, ""))
-    .filter(Boolean);
+  if (!raw) return [];
+  if (raw.startsWith("[") && raw.endsWith("]")) {
+    const inner = raw.slice(1, -1).trim();
+    if (!inner) return [];
+    return inner
+      .split(",")
+      .map((item) => item.trim().replace(/^["']|["']$/g, ""))
+      .filter(Boolean);
+  }
+  return [raw];
 }
 
 function replaceFrontmatterField(markdown, name, value) {
@@ -170,11 +204,54 @@ function storyIdFrom(markdown) {
   return getField(readFrontmatter(markdown), "story");
 }
 
-function findStorySpecs(root) {
-  return listMarkdownFiles(path.join(root, "docs", "specs")).filter((file) => {
-    if (path.basename(file).toLowerCase() === "readme.md") return false;
-    return storyIdFrom(readFileSync(file, "utf8")) !== "";
-  });
+function collectStorySpecs(root, errors) {
+  const specs = [];
+  for (const file of listMarkdownFiles(path.join(root, "docs", "specs"))) {
+    if (path.basename(file).toLowerCase() === "readme.md") continue;
+    const storyId = storyIdFrom(readFileSync(file, "utf8")).trim();
+    if (!STORY_ID_PATTERN.test(storyId)) {
+      if (errors) {
+        errors.push(
+          `${file}: spec file must declare a valid YAML frontmatter "story:" ID (e.g., S1.1.1).`,
+        );
+      }
+      continue;
+    }
+    specs.push(file);
+  }
+  return specs;
+}
+
+function extractWalkthroughsBody(markdown) {
+  const headingPattern = /^## Detailed case walkthroughs(?:\s*\([^)]*\))?\s*$/gim;
+  const chunks = [];
+  let match;
+  while ((match = headingPattern.exec(markdown)) !== null) {
+    const contentStart = match.index + match[0].length;
+    const nextHeading = /^## .+$/m.exec(markdown.slice(contentStart));
+    const contentEnd = nextHeading
+      ? contentStart + nextHeading.index
+      : markdown.length;
+    chunks.push(markdown.slice(contentStart, contentEnd));
+  }
+  return chunks.join("\n");
+}
+
+function walkthroughCaseBody(walkthroughsBody, testId) {
+  if (!walkthroughsBody) return "";
+  const escapedId = testId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const start = new RegExp(`^###\\s+${escapedId}(?:\\b|\\s|$).*$`, "m").exec(
+    walkthroughsBody,
+  );
+  if (!start) return "";
+  const contentStart = start.index + start[0].length;
+  const nextHeading = /^###?\s+.+$/m.exec(
+    walkthroughsBody.slice(contentStart),
+  );
+  const contentEnd = nextHeading
+    ? contentStart + nextHeading.index
+    : walkthroughsBody.length;
+  return walkthroughsBody.slice(contentStart, contentEnd);
 }
 
 function expectedTestDesignPath(root, storySpecPath) {
@@ -262,34 +339,91 @@ function findCallbackArg(args) {
   return null;
 }
 
-function inspectCallbackBody(callback) {
-  let hasAssertionOrCall = false;
+function rootCalleeIdentifier(expr) {
+  let current = expr;
+  while (ts.isPropertyAccessExpression(current) || ts.isCallExpression(current)) {
+    current = current.expression;
+  }
+  return ts.isIdentifier(current) ? current.text : null;
+}
+
+function isAssertionCall(node) {
+  const rootId = rootCalleeIdentifier(node.expression);
+  return rootId === "expect" || rootId === "assert";
+}
+
+function isUnconditionalSkipCall(node) {
+  if (
+    !ts.isPropertyAccessExpression(node.expression) ||
+    node.expression.name.text !== "skip" ||
+    !ts.isIdentifier(node.expression.expression)
+  ) {
+    return false;
+  }
+  const receiver = node.expression.expression.text;
+  if (receiver !== "test" && receiver !== "it" && receiver !== "base") {
+    return false;
+  }
+  if (node.arguments.length === 0) return true;
+  const firstArg = node.arguments[0];
+  if (firstArg.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (
+    ts.isStringLiteral(firstArg) ||
+    ts.isNoSubstitutionTemplateLiteral(firstArg)
+  ) {
+    return true;
+  }
+  return (
+    ts.isPrefixUnaryExpression(firstArg) &&
+    firstArg.operator === ts.SyntaxKind.ExclamationToken &&
+    firstArg.operand.kind === ts.SyntaxKind.FalseKeyword
+  );
+}
+
+function inspectCallbackBody(callback, sourceFile) {
+  let hasAssertion = false;
+  let hasUnconditionalSkip = false;
   const gotoByReceiver = new Map();
 
   const visit = (node, inLoop) => {
-    const nextInLoop =
-      inLoop ||
+    const isDirectLoop =
       ts.isForStatement(node) ||
       ts.isForOfStatement(node) ||
-      ts.isForInStatement(node);
-
-    if (ts.isIdentifier(node) && node.text === "expect") {
-      hasAssertionOrCall = true;
-    }
+      ts.isForInStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node);
+    const nextInLoop = inLoop || isDirectLoop;
 
     if (ts.isCallExpression(node)) {
-      hasAssertionOrCall = true;
+      if (isAssertionCall(node)) {
+        hasAssertion = true;
+      }
+      if (isUnconditionalSkipCall(node)) {
+        hasUnconditionalSkip = true;
+      }
       if (
         ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === "goto" &&
-        ts.isIdentifier(node.expression.expression)
+        node.expression.name.text === "goto"
       ) {
-        const receiver = node.expression.expression.text;
+        const receiver = node.expression.expression
+          .getText(sourceFile)
+          .replace(/\s+/g, "");
         const prev = gotoByReceiver.get(receiver) ?? { count: 0, inLoop: false };
         gotoByReceiver.set(receiver, {
           count: prev.count + 1,
           inLoop: prev.inLoop || nextInLoop,
         });
+      }
+
+      if (
+        ts.isPropertyAccessExpression(node.expression) &&
+        LOOP_ITERATION_METHODS.has(node.expression.name.text)
+      ) {
+        visit(node.expression, nextInLoop);
+        for (const arg of node.arguments) {
+          visit(arg, true);
+        }
+        return;
       }
     }
 
@@ -304,7 +438,8 @@ function inspectCallbackBody(callback) {
     if (entry.inLoop) anyGotoInLoop = true;
   }
   return {
-    hasAssertionOrCall,
+    hasAssertion,
+    hasUnconditionalSkip,
     pageGotoCount: maxGotoCount,
     pageGotoInLoop: anyGotoInLoop,
   };
@@ -353,6 +488,47 @@ export function hasRawPlaywrightTestImport(filePath) {
   return false;
 }
 
+export function hasMedoraFixtureTestImport(filePath) {
+  const sourceText = readFileSync(filePath, "utf8");
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKindFor(filePath),
+  );
+
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const modulePath = statement.moduleSpecifier.text.replace(/\\/g, "/");
+    if (!/(?:^|\/)medora\.fixture(?:\.[cm]?[jt]sx?)?$/.test(modulePath)) {
+      continue;
+    }
+
+    const clause = statement.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+
+    const bindings = clause.namedBindings;
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings)) return true;
+    if (
+      ts.isNamedImports(bindings) &&
+      bindings.elements.some((element) => {
+        if (element.isTypeOnly) return false;
+        const importedName = element.propertyName
+          ? element.propertyName.text
+          : element.name.text;
+        return importedName === "test";
+      })
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function scanTestFileAst(filePath) {
   const sourceText = readFileSync(filePath, "utf8");
   const sourceFile = ts.createSourceFile(
@@ -377,8 +553,13 @@ export function scanTestFileAst(filePath) {
         // This avoids misclassifying runtime `test.skip(!cond, "reason")` calls inside callbacks.
         if (title !== null && (callback !== null || isTodo)) {
           const bodyStats = callback
-            ? inspectCallbackBody(callback)
-            : { hasAssertionOrCall: false, pageGotoCount: 0, pageGotoInLoop: false };
+            ? inspectCallbackBody(callback, sourceFile)
+            : {
+                hasAssertion: false,
+                hasUnconditionalSkip: false,
+                pageGotoCount: 0,
+                pageGotoInLoop: false,
+              };
 
           blocks.push({
             filePath,
@@ -486,6 +667,7 @@ function validatePair(root, storySpecPath, errors, caseRegistry) {
   const behaviorIds = parseBehaviors(storySpec);
   const behaviorSet = new Set(behaviorIds);
   const cases = parseTestCases(testDesign);
+  const walkthroughsBody = extractWalkthroughsBody(testDesign);
   const testIds = new Set();
   const coveredBehaviors = new Set();
 
@@ -571,6 +753,19 @@ function validatePair(root, storySpecPath, errors, caseRegistry) {
       }
     }
 
+    if (layer === "e2e") {
+      const caseWalkthrough = walkthroughCaseBody(walkthroughsBody, testId);
+      if (!caseWalkthrough) {
+        errors.push(
+          `${linkedPath}: active e2e case ${testId} requires a ### ${testId} walkthrough under ## Detailed case walkthroughs (S2).`,
+        );
+      } else if (!/```mermaid\b[\s\S]*?```/i.test(caseWalkthrough)) {
+        errors.push(
+          `${linkedPath}: active e2e case ${testId} walkthrough under ## Detailed case walkthroughs must include a \`\`\`mermaid block (S2).`,
+        );
+      }
+    }
+
     caseRegistry.set(fullId, {
       storyId,
       testId,
@@ -628,7 +823,11 @@ function validateTestFilesAst(root, caseRegistry, errors) {
 
   for (const filePath of testFiles) {
     const isE2eFile = isFileInsideDirectory(filePath, e2eRoot);
-    if (isE2eFile && hasRawPlaywrightTestImport(filePath)) {
+    if (
+      isE2eFile &&
+      (hasRawPlaywrightTestImport(filePath) ||
+        !hasMedoraFixtureTestImport(filePath))
+    ) {
       errors.push(
         `${filePath}: E2E spec must import \`test\` from \`tests/e2e/fixtures/medora.fixture\` (not \`@playwright/test\`) so per-interaction evidence capture (T10) applies.`,
       );
@@ -639,6 +838,18 @@ function validateTestFilesAst(root, caseRegistry, errors) {
       if (block.isOnly) {
         errors.push(
           `${filePath}: forbidden .only modifier on test "${block.title}".`,
+        );
+      }
+
+      if (!block.isSkipped && block.hasUnconditionalSkip) {
+        errors.push(
+          `${filePath}: test "${block.title}" contains an unconditional test.skip() inside its callback (use conditional test.skip(cond, reason) only for runtime environment guards).`,
+        );
+      }
+
+      if (!block.isSkipped && !block.hasAssertion) {
+        errors.push(
+          `${filePath}: test "${block.title}" has an empty body or no assertion (must contain at least one expect(...) or assert.*(...) call).`,
         );
       }
 
@@ -676,12 +887,6 @@ function validateTestFilesAst(root, caseRegistry, errors) {
 
       if (block.isSkipped) {
         continue;
-      }
-
-      if (!block.hasAssertionOrCall) {
-        errors.push(
-          `${filePath}: test "${block.title}" has an empty body (must contain at least one expect or helper call).`,
-        );
       }
 
       if (claimedMarkers.has(marker)) {
@@ -762,11 +967,11 @@ function validateTestFilesAst(root, caseRegistry, errors) {
 
 export function validateTestDesigns(root = DEFAULT_ROOT) {
   const errors = [];
-  const storySpecs = findStorySpecs(root);
+  const storySpecs = collectStorySpecs(root, errors);
   const linkedDesigns = new Set();
   const caseRegistry = new Map();
 
-  if (storySpecs.length === 0) {
+  if (storySpecs.length === 0 && errors.length === 0) {
     errors.push("No story specs found under docs/specs/.");
     return errors;
   }
@@ -793,7 +998,7 @@ export function validateTestDesigns(root = DEFAULT_ROOT) {
 
 export function stampTestDesigns(root = DEFAULT_ROOT) {
   const errors = [];
-  const storySpecs = findStorySpecs(root);
+  const storySpecs = collectStorySpecs(root, errors);
   let updated = 0;
 
   for (const storySpecPath of storySpecs) {

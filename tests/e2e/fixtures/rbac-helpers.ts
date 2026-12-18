@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { captureEvidenceSnapshot, formatUrlLabel } from "./evidence";
 import { expect } from "./medora.fixture";
 
 export function escapeRegExp(value: string): string {
@@ -37,4 +38,5 @@ export async function navigateDirectly(
       window.location.assign(targetPath);
     }, path),
   ]);
+  await captureEvidenceSnapshot(page, formatUrlLabel(path));
 }

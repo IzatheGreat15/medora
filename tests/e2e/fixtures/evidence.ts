@@ -1,6 +1,10 @@
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 
 const decorated = new WeakSet<object>();
+const pageCapturers = new WeakMap<
+  Page,
+  (action: string, targetLabel: string) => Promise<void>
+>();
 
 const UUID_SEGMENT_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,7 +79,7 @@ function slugify(input: string, maxLength = 40): string {
   return trimmed || "step";
 }
 
-function formatUrlLabel(rawUrl: unknown): string {
+export function formatUrlLabel(rawUrl: unknown): string {
   if (typeof rawUrl !== "string" || !rawUrl.trim()) return "page";
   try {
     const parsed = new URL(rawUrl, "http://localhost");
@@ -213,6 +217,7 @@ export function instrumentPageForEvidence(
       // Ignore transient capture errors when a click triggers an immediate redirect or close.
     }
   };
+  pageCapturers.set(page, capture);
 
   const decorateLocator = (locator: Locator, label: string): Locator => {
     if (decorated.has(locator)) return locator;
@@ -314,4 +319,18 @@ export function instrumentContextForEvidence(
   }
 
   return context;
+}
+
+/**
+ * Captures a numbered full-page evidence screenshot on an instrumented Page for
+ * custom navigation/interaction helpers (e.g. `window.location.assign`).
+ */
+export async function captureEvidenceSnapshot(
+  page: Page,
+  label: string,
+  action = "navigate",
+): Promise<void> {
+  const capture = pageCapturers.get(page);
+  if (!capture) return;
+  await capture(action, label);
 }
