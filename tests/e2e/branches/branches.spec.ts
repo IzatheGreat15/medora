@@ -31,6 +31,9 @@ test("S2.1.1:T13 [OK] — clinic owner creates a branch and verifies persistence
   await expect(
     page.getByRole("status").filter({ hasText: "Branch created successfully." }),
   ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("table").getByText(newBranchName)).toBeVisible({
+    timeout: 15_000,
+  });
 
   await page.reload();
   await expect(page.getByRole("table").getByText(newBranchName)).toBeVisible({

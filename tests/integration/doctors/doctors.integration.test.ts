@@ -40,7 +40,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["doctor.create"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const res = await createDoctor({
         name: "  Dr. Integ Create  ",
@@ -91,7 +91,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["doctor.create"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const admin = createSupabaseAdmin();
       const { count: beforeCount } = await admin
@@ -130,7 +130,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["doctor.view"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const [doctors, branches, schedules] = await Promise.all([
         getDoctors(),
@@ -160,7 +160,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const res = await saveDoctorEdit({
         doctor: {
@@ -210,7 +210,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldB.setStaffPermissions(["doctor.view", "doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
       const admin = createSupabaseAdmin();
       const { data: before } = await admin
@@ -257,7 +257,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const admin = createSupabaseAdmin();
       const { data: before } = await admin
@@ -303,7 +303,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["doctor.delete"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const admin = createSupabaseAdmin();
       const tempDocId = randomUUID();
@@ -378,17 +378,29 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldB.setStaffPermissions(["doctor.delete"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
+
+      const admin = createSupabaseAdmin();
+      const { data: beforeLinks } = await admin
+        .from("doctor_branches")
+        .select("id")
+        .eq("doctor_id", worldA.doctorId);
 
       await expect(deleteDoctor(worldA.doctorId)).rejects.toThrow("Doctor not found.");
 
-      const admin = createSupabaseAdmin();
       const { data: docRow } = await admin
         .from("doctors")
         .select("id")
         .eq("id", worldA.doctorId)
         .maybeSingle();
       expect(docRow?.id).toBe(worldA.doctorId);
+
+      const { data: afterLinks } = await admin
+        .from("doctor_branches")
+        .select("id")
+        .eq("doctor_id", worldA.doctorId);
+      expect(beforeLinks?.length).toBeGreaterThan(0);
+      expect(afterLinks).toEqual(beforeLinks);
     } finally {
       await Promise.all([worldA.cleanup(), worldB.cleanup()]);
     }
@@ -403,7 +415,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       await saveDoctorEdit({
         doctor: {
@@ -491,6 +503,12 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .select("id")
         .eq("doctor_branch_id", removedIdBefore);
       expect(cascadedHours).toEqual([]);
+
+      const { data: cascadedServices } = await admin
+        .from("doctor_branch_services")
+        .select("id")
+        .eq("doctor_branch_id", removedIdBefore);
+      expect(cascadedServices).toEqual([]);
     } finally {
       await world.cleanup();
     }
@@ -506,7 +524,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const admin = createSupabaseAdmin();
       const { data: before } = await admin
@@ -550,7 +568,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       await saveDoctorEdit({
         doctor: {
@@ -667,7 +685,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
       if (seedUnavailErr) throw new Error(seedUnavailErr.message);
 
       await worldA.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       await expect(
         saveDoctorEdit({
@@ -706,7 +724,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
       ]);
 
       await worldB.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
       await expect(
         saveDoctorUnavailableTime(worldA.doctorId, {
@@ -743,7 +761,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const world = await createIntegrationRbacWorld();
     try {
       await world.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
       const baseDoctor = {
         id: world.doctorId,
@@ -827,7 +845,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
     const worldB = await createIntegrationRbacWorld();
     try {
       await worldA.setStaffPermissions(["doctor.update"]);
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const admin = createSupabaseAdmin();
       const { data: assignRow } = await admin
@@ -908,10 +926,10 @@ describe("F2.2 Doctors integration characterization tests", () => {
       await admin.from("clinics").update({ subscription_plan_id: planUnlimitedId }).eq("id", worldA.clinicId);
       await admin.from("clinics").update({ subscription_plan_id: planFiniteId }).eq("id", worldB.clinicId);
 
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
       expect(await getDoctorLimit()).toBe(-1);
 
-      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext as never);
+      vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
       expect(await getDoctorLimit()).toBe(3);
     } finally {
       await admin

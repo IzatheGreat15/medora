@@ -341,6 +341,9 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
     render(<DoctorsPage />);
     await screen.findByText("Dr. Maria Santos", {}, { timeout: 3000 });
+    expect(screen.getByText("Total doctors").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Active doctors").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Specialties").parentElement).toHaveTextContent("1");
 
     const calToggle = screen.getByRole("button", { name: "Calendar" });
     await user.click(calToggle);
@@ -468,6 +471,9 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
     render(<DoctorsPage />);
     await screen.findByText("Dr. Maria Santos", {}, { timeout: 3000 });
+    expect(screen.getByText("Total doctors").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Active doctors").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Specialties").parentElement).toHaveTextContent("1");
 
     await user.click(screen.getByRole("button", { name: "Delete Dr. Maria Santos" }));
     const cancelDialog = screen.getByRole("alertdialog", { name: "Delete doctor?" });
@@ -495,6 +501,9 @@ describe("F2.2 Doctors UI characterization tests", () => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
     expect(screen.queryByText("Dr. Maria Santos")).not.toBeInTheDocument();
+    expect(screen.getByText("Total doctors").parentElement).toHaveTextContent("0");
+    expect(screen.getByText("Active doctors").parentElement).toHaveTextContent("0");
+    expect(screen.getByText("Specialties").parentElement).toHaveTextContent("0");
     expect(
       screen.getAllByRole("status").find((el) => el.textContent?.includes("Doctor deleted successfully.")),
     ).toBeTruthy();
@@ -506,6 +515,9 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
     render(<DoctorsPage />);
     await screen.findByText("Dr. Maria Santos", {}, { timeout: 3000 });
+    expect(screen.getByText("Total doctors").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Active doctors").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Specialties").parentElement).toHaveTextContent("1");
 
     await user.click(screen.getByRole("button", { name: "Delete Dr. Maria Santos" }));
     await user.click(screen.getByRole("button", { name: "Delete doctor" }));
@@ -595,13 +607,12 @@ describe("F2.2 Doctors UI characterization tests", () => {
     await user.click(screen.getByRole("button", { name: /\+ Add new working hours/i }));
     expect(screen.getByText("Working hours 2")).toBeInTheDocument();
 
-    const rule2Card = screen.getByText("Working hours 2").parentElement!.parentElement!;
-    await user.click(within(rule2Card).getByLabelText("Wed"));
-    await user.click(within(rule2Card).getByLabelText("Fri"));
-    fireEvent.change(within(rule2Card).getByLabelText("Start time"), {
+    await user.click(screen.getAllByLabelText("Wed")[1]);
+    await user.click(screen.getAllByLabelText("Fri")[1]);
+    fireEvent.change(screen.getAllByLabelText("Start time")[1], {
       target: { value: "13:00" },
     });
-    fireEvent.change(within(rule2Card).getByLabelText("End time"), {
+    fireEvent.change(screen.getAllByLabelText("End time")[1], {
       target: { value: "17:00" },
     });
 
@@ -619,11 +630,10 @@ describe("F2.2 Doctors UI characterization tests", () => {
     render(<EditDoctorPage />);
     await screen.findByText("Working hours 1", {}, { timeout: 3000 });
 
-    const rule1Card = screen.getByText("Working hours 1").parentElement!.parentElement!;
-    fireEvent.change(within(rule1Card).getByLabelText("Start time"), {
+    fireEvent.change(screen.getByLabelText("Start time"), {
       target: { value: "17:00" },
     });
-    fireEvent.change(within(rule1Card).getByLabelText("End time"), {
+    fireEvent.change(screen.getByLabelText("End time"), {
       target: { value: "09:00" },
     });
     await user.click(screen.getByRole("button", { name: /Save changes/i }));
@@ -783,6 +793,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
     fireEvent.change(rateInput, { target: { value: "-10" } });
     fireEvent.change(durationInput, { target: { value: "15.5" } });
 
+    // Native HTML5 min="0"/step="1" blocks userEvent.click before handleSave runs
     const formEl = container.querySelector("form")!;
     fireEvent.submit(formEl);
 

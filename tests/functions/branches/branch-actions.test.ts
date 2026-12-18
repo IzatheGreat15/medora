@@ -418,6 +418,16 @@ describe("F2.1 Branches server action characterization tests", () => {
     );
     await expect(getBranches()).rejects.toThrow("Unable to load branches.");
 
+    vi.mocked(getCurrentStaff).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+    await expect(getBranches()).rejects.toThrow("NEXT_REDIRECT");
+
+    mockPlatformAdminContext();
+    installInMemorySupabase({ branches: [] });
+    await expect(getBranches()).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
+
+    mockStaffContext();
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, [], ROLE_VIEW_ONLY),
       branches: [],
@@ -651,12 +661,13 @@ describe("F2.1 Branches server action characterization tests", () => {
   ])(
     "S2.1.3:T2 [NG] — updateBranch rejects invalid input ($label)",
     async ({ branchId, input, expected }) => {
-      installInMemorySupabase({
+      const db = installInMemorySupabase({
         ...makePermissionTables(STAFF_A, CLINIC_A, ["branch.update"]),
         branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, name: "Keep" }],
       });
 
       await expect(updateBranch(branchId, input)).rejects.toThrow(expected);
+      expect(db.tables.branches[0].name).toBe("Keep");
     },
   );
 
@@ -703,7 +714,7 @@ describe("F2.1 Branches server action characterization tests", () => {
     );
   });
 
-  it("S2.1.3:T4 [NG] — NG-Auth rejects unauthenticated and staff lacking branch.update", async () => {
+  it("S2.1.3:T4 [NG] — NG-Auth rejects unauthenticated, platform_admin, and staff lacking branch.update", async () => {
     const db = installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["branch.view"], ROLE_VIEW_ONLY),
       branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, name: "Original" }],
@@ -723,6 +734,11 @@ describe("F2.1 Branches server action characterization tests", () => {
 
     vi.mocked(getCurrentStaff).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
     await expect(updateBranch(BRANCH_A1, input)).rejects.toThrow("NEXT_REDIRECT");
+
+    mockPlatformAdminContext();
+    await expect(updateBranch(BRANCH_A1, input)).rejects.toThrow(
+      "You are not authorized to perform this action.",
+    );
 
     expect(db.tables.branches[0].name).toBe("Original");
   });
@@ -805,7 +821,7 @@ describe("F2.1 Branches server action characterization tests", () => {
   });
 
   it("S2.1.4:T2 [NG] — createBranch and updateBranch reject unsupported status values", async () => {
-    installInMemorySupabase({
+    const db = installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["branch.create", "branch.update"]),
       branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, status: "Active" }],
     });
@@ -832,6 +848,8 @@ describe("F2.1 Branches server action characterization tests", () => {
         status: badStatus,
       }),
     ).rejects.toThrow("Invalid branch status.");
+    expect(db.tables.branches).toHaveLength(1);
+    expect(db.tables.branches[0].status).toBe("Active");
   });
 
   it("S2.1.4:T3 [NG] — NG-Auth and NG-Tenant block unauthorized branch status changes", async () => {

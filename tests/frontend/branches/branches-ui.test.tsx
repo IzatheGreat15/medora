@@ -491,6 +491,13 @@ describe("F2.1 Branches frontend characterization tests", () => {
     await user.clear(nameInput);
     await user.type(nameInput, "Makati Updated");
 
+    fireEvent.change(screen.getByLabelText("Tuesday opening time"), {
+      target: { value: "09:30" },
+    });
+    fireEvent.change(screen.getByLabelText("Tuesday closing time"), {
+      target: { value: "18:30" },
+    });
+
     await user.click(screen.getByRole("button", { name: /Save changes/i }));
     expect(screen.getByRole("button", { name: /Saving/i })).toBeDisabled();
 
@@ -505,6 +512,16 @@ describe("F2.1 Branches frontend characterization tests", () => {
     });
     expect(within(toast).getByText("Success")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save changes/i })).toBeEnabled();
+    expect(actions.updateBranch).toHaveBeenCalledWith(
+      "branch-1",
+      expect.objectContaining({
+        name: "Makati Updated",
+        openingHours: expect.objectContaining({
+          Monday: expect.objectContaining({ open: false }),
+          Tuesday: { open: true, start: "09:30", end: "18:30" },
+        }),
+      }),
+    );
 
     // Manual dismiss
     await user.click(screen.getByRole("button", { name: /Dismiss notification/i }));

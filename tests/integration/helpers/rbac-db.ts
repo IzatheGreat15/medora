@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import type { PermissionKey } from "@/lib/auth/permissions";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getFutureManilaDate, removeClinicFixtures } from "@/tests/e2e/fixtures/supabase";
@@ -37,18 +38,7 @@ export type IntegrationRbacWorld = {
   existingRoleName: string;
   deletableRoleId: string;
   deletableRoleName: string;
-  staffContext: {
-    user: { id: string; email: string };
-    staff: {
-      id: string;
-      clinic_id: string;
-      clinic_name: string;
-      first_name: string;
-      last_name: string;
-      role: "clinic_user";
-      clinic_role: "staff";
-    };
-  };
+  staffContext: Awaited<ReturnType<typeof getCurrentStaff>>;
   setStaffPermissions: (permissions: PermissionKey[]) => Promise<void>;
   cleanup: () => Promise<void>;
 };
@@ -328,7 +318,14 @@ export async function createIntegrationRbacWorld(): Promise<IntegrationRbacWorld
       deletableRoleId,
       deletableRoleName,
       staffContext: {
-        user: { id: staffId, email: staffEmail },
+        user: {
+          id: staffId,
+          email: staffEmail,
+          app_metadata: {},
+          user_metadata: {},
+          aud: "authenticated",
+          created_at: "2026-12-01T00:00:00Z",
+        },
         staff: {
           id: staffId,
           clinic_id: clinicId,

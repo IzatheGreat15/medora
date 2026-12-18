@@ -143,9 +143,10 @@ describe("F2.3 Services UI characterization tests", () => {
 
     await user.type(nameInput, "   ");
     await user.type(rateInput, "500");
-    fireEvent.submit(formEl);
+    await user.click(within(dialog).getByRole("button", { name: /^Add service$/i }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Please enter a service name.");
 
+    // Bypass HTML5 maxLength / max="1440" / min="0" constraints to test JS fallback validation
     fireEvent.change(nameInput, { target: { value: "S".repeat(101) } });
     fireEvent.submit(formEl);
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
@@ -362,7 +363,7 @@ describe("F2.3 Services UI characterization tests", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /^Activate Primary Consult$/i })).toBeEnabled();
     });
-    const row1 = screen.getByText("Primary Consult").closest("tr")!;
+    const row1 = screen.getByRole("row", { name: /Primary Consult/i });
     expect(within(row1).getByText("Inactive")).toBeInTheDocument();
     expect(screen.getByText("Active services").parentElement).toHaveTextContent("1");
     expect(
