@@ -87,7 +87,7 @@ jobs:
       - name: Run DB integration tests
         env:
           RUN_SUPABASE_INTEGRATION: "1"
-        run: pnpm test:integration --passWithNoTests
+        run: pnpm test:integration
 
       - name: Build Next.js production app
         run: pnpm build

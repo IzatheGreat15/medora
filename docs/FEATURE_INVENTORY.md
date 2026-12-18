@@ -224,6 +224,7 @@ Clinic staff use operational summaries and trends to understand clinic activity.
 | S7.1.3 | View active doctor count | As clinic staff, I can see how many doctors are active, so that I can understand current staffing capacity. | — | — |
 | S7.1.4 | View completed appointments this month | As clinic staff, I can see the number of appointments completed this month, so that I can monitor recent clinic activity. | — | — |
 | S7.1.5 | View doctor duty status by branch | As clinic staff, I can see which doctors are on or off duty at each branch, so that I can understand current availability. | — | — |
+| S7.1.6 | Permission-aware dashboard workspace | As clinic staff, I see only sidebar modules and dashboard data authorized by my effective clinic permissions, so that restricted workspace information is hidden. | [S7.1.6 permission-aware dashboard](./specs/7_analytics_and_dashboard/7.1_dashboard_overview/7.1.6_permission-aware-dashboard.md) | [Frontend](../tests/frontend/dashboard/sidebar-rbac.test.tsx) · [Function](../tests/functions/dashboard/get-dashboard-data.test.ts) |
 
 The summary card tracks appointments for the current month while the Today's Appointments section displays today's schedule and count.
 
@@ -272,6 +273,12 @@ Clinic administrators create custom clinic-scoped roles from an extensible, hard
 | S9.2.1 | Enforce doctor & service permissions | As a clinic system, I enforce `doctor.*` and `service.*` RBAC permissions on clinic doctor and service actions, so that staff can only view or modify doctors and services granted by their clinic roles. | [9.2.1_enforce_doctor_and_service_permissions.md](./specs/9_rbac/9.2_clinic_wide_object_enforcement/9.2.1_enforce_doctor_and_service_permissions.md) | [Function](../tests/functions/clinic-wide-object-enforcement/doctor-service-rbac.test.ts) · [Integration](../tests/integration/clinic-wide-object-enforcement/doctor-service-rbac.integration.test.ts) · [E2E](../tests/e2e/clinic-wide-object-enforcement/doctor-service-rbac.spec.ts) |
 | S9.2.2 | Enforce booking permissions | As a clinic system, I enforce `booking.*` RBAC permissions on clinic booking management actions, so that staff can only view, create, edit, approve, or decline bookings granted by their clinic roles. | [9.2.2_enforce_booking_permissions.md](./specs/9_rbac/9.2_clinic_wide_object_enforcement/9.2.2_enforce_booking_permissions.md) | [Function](../tests/functions/clinic-wide-object-enforcement/booking-rbac.test.ts) · [Integration](../tests/integration/clinic-wide-object-enforcement/booking-rbac.integration.test.ts) · [E2E](../tests/e2e/clinic-wide-object-enforcement/booking-rbac.spec.ts) |
 | S9.2.3 | Enforce settings, staff, role & email template permissions | As a clinic system, I enforce `staff.*`, `role.*`, `email_template.*`, and `clinic_settings.*` permissions across clinic settings modules, so that administrative configuration is protected by RBAC. | [9.2.3_enforce_settings_staff_role_and_email_permissions.md](./specs/9_rbac/9.2_clinic_wide_object_enforcement/9.2.3_enforce_settings_staff_role_and_email_permissions.md) | [Function](../tests/functions/clinic-wide-object-enforcement/settings-rbac.test.ts) · [Integration](../tests/integration/clinic-wide-object-enforcement/settings-rbac.integration.test.ts) · [E2E](../tests/e2e/clinic-wide-object-enforcement/settings-rbac.spec.ts) |
+
+### E11+ forward-compatible RBAC expansion
+
+- `staff.clinic_role` remains the narrow legacy role hint (`owner`, `manager`, `staff`) for owner fast-path behavior and clinic UI; custom authorization is driven by `public.staff_roles` and `PERMISSION_REGISTRY`.
+- E11+ clinical permissions may extend `PERMISSION_REGISTRY` and the existing role preset model without converting it back to a hardcoded role enum.
+- Forward-compatible presets include Clinic Manager, Front Desk, and Dentist; clinics may still create arbitrary custom roles with valid registry keys.
 
 ---
 

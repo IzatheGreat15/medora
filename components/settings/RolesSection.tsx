@@ -16,6 +16,7 @@ import {
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import Toast, { type ToastType } from "@/components/shared/Toast";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
+import { ROLE_PRESETS } from "@/lib/auth/role-presets";
 
 export default function RolesSection() {
   const { hasPermission } = usePermissions();
@@ -395,6 +396,41 @@ export default function RolesSection() {
                     </p>
                   )}
                 </div>
+
+                {!editingRole && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="rolePresetInput"
+                      className="block text-sm font-medium text-[#173F35]"
+                    >
+                      Starter preset
+                    </label>
+                    <select
+                      id="rolePresetInput"
+                      value=""
+                      onChange={(event) => {
+                        const preset = ROLE_PRESETS.find(
+                          (item) => item.name === event.target.value,
+                        );
+                        if (!preset) return;
+                        setRoleName(preset.name);
+                        setSelectedPermissions(
+                          new Set<PermissionKey>(preset.permissions),
+                        );
+                        setFormError(null);
+                      }}
+                      disabled={isSaving}
+                      className="h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none transition focus:border-[#82A995] focus:ring-2 focus:ring-[#DDF3E7]"
+                    >
+                      <option value="">Choose a preset (optional)</option>
+                      {ROLE_PRESETS.map((preset) => (
+                        <option key={preset.name} value={preset.name}>
+                          {preset.name} - {preset.description}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="space-y-3">
                   <h3 className="text-sm font-semibold text-[#173F35]">

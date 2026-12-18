@@ -115,7 +115,7 @@ describe("getDashboardData", () => {
     vi.useRealTimers();
   });
 
-  it("counts all pending bookings regardless of date including future dates and counts monthly appointments for the full month", async () => {
+  it("S7.1.6:T3 [OK] — counts all pending bookings with clinic scope and permission-gated dashboard queries", async () => {
     const db = createDashboardSupabaseDouble({
       bookings: [
         {
