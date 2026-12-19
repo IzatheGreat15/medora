@@ -12,16 +12,22 @@ import {
 import { createSupabaseAdmin } from "../supabase/admin";
 
 /**
- * Evaluates a staff member's effective clinic permissions as the unique union
- * across all roles assigned to them within their clinic_id.
+ * Evaluates a staff member's effective permissions as the unique union across
+ * all roles assigned to them within their clinic_id. Platform admins and
+ * clinic owners implicitly receive all registered permissions.
  */
 export async function getEffectivePermissions(
   staffId: string,
-  clinicId: string,
-  clinicRole?: "owner" | "manager" | "staff",
+  clinicId: string | null,
+  clinicRole?: "owner" | "manager" | "staff" | null,
+  staffRole?: "clinic_user" | "platform_admin",
 ): Promise<Set<PermissionKey>> {
-  if (clinicRole === "owner") {
+  if (staffRole === "platform_admin" || clinicRole === "owner") {
     return new Set(ALL_PERMISSION_KEYS);
+  }
+
+  if (!clinicId) {
+    return new Set<PermissionKey>();
   }
 
   const admin = createSupabaseAdmin();
@@ -101,6 +107,7 @@ export async function requirePermission(
     staff.id,
     staff.clinic_id,
     staff.clinic_role,
+    staff.role,
   );
 
   if (!effectivePermissions.has(permission)) {
@@ -146,6 +153,7 @@ export async function checkPagePermission(
     staff.id,
     clinicId,
     staff.clinic_role,
+    staff.role,
   );
 
   if (!permissions.has(permission)) {
