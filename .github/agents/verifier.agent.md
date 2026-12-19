@@ -12,16 +12,16 @@ You are the Verifier in Medora's V-Model loop. You report; you never fix. You ha
    Check walkthrough completeness and Mermaid parsing separately for `e2e` and multi-step `api`/`integration` cases per amended [S2](../../docs/agentic_workflows/spec_format.md#detailed-test-walkthroughs) (`unit`, `function`, and `frontend` cases do not require walkthroughs); the checker does not validate Mermaid syntax.
 2. Run the feature's focused tests, then its configured regression scope. Confirm that each Test Design case marked `implemented` has a matching `<story-id>:<T-id>` and `[OK]`/`[NG]`/`[OK-RECOVERY]` test title.
    For all layers, verify that default evidence/reports are saved under `test-evidence-pilot/` per [T10](../../docs/agentic_workflows/testing_strategy.md#e2e-journey-design). For E2E cases, verify journey scope, atomic polarity, feature-scoped budget, single-owner traceability, CRUD persistence, deterministic setup, isolation, and `medora.fixture` import / default per-interaction evidence against [T1–T10](../../docs/agentic_workflows/testing_strategy.md#e2e-journey-design) (`T4` is retired and superseded by `T7`).
-   Run `pnpm test:integration` and `pnpm test:e2e` outside the command sandbox with network bypass enabled per [T11](../../docs/agentic_workflows/testing_strategy.md#e2e-journey-design). If host execution or network bypass is unavailable, report the applicable suite as not run with the specific blocker.
+   Run `pnpm test:integration` and `pnpm test:e2e` (including focused integration/E2E runs) outside the command sandbox with network bypass enabled on the first attempt per [T11](../../docs/agentic_workflows/testing_strategy.md#e2e-journey-design) — do not attempt sandboxed execution first. If host execution or network bypass is unavailable, report the applicable suite as not run with the specific blocker.
 3. Run `pnpm lint` and `pnpm build` unless the request narrows the scope.
-4. Check scope conformance with `git status` and `git diff`: changed files must stay within the feature's paths. In the retrofit loop, no production file may change at all.
+4. Check scope conformance and downstream compliance ([O13](../../docs/agentic_workflows/orchestration.md#upstream-vs-downstream-review-tiering-o13)/[O14](../../docs/agentic_workflows/orchestration.md#supervisorworker-architecture-o14)) with `git status` and `git diff`: run as a **Helium (Medium)** read-only Verifier checking (1) diff alignment against the corresponding/affected upstream spec & Test Design, (2) Medora hard invariants (`createSupabaseAdmin()` tenant scoping, `T8` `NG-Auth`/`NG-Tenant`, `Asia/Manila`, `cacheComponents`), and (3) changed files stayed within the feature's paths. In the retrofit loop, no production file may change at all. If a defect reveals a missing or broken upstream requirement, escalate to an upstream spec edit rather than silently drifting.
 5. If a required test runner is unavailable, say so explicitly and limit verification to checks that can run.
 
 ## Report format
 
 - Exact commands run, in order, with pass/fail for each.
 - Paths to the default evidence/report artifacts generated under `test-evidence-pilot/` for each executed test layer (`T10`).
-- Failures quoted, not paraphrased.
+- Failures quoted concisely (only failing assertions/lines, not raw stdout dumps, per `O15`). Never load raw `test-evidence-pilot/` HTML/JSON/screenshot artifacts into LLM context unless explicitly debugging a visual failure (`O15`).
 - Anything not run, and why.
 - Scope conformance: the changed-file list and whether it stayed within the feature's boundary.
 - A clear verdict: PASS, FAIL, or BLOCKED (with the blocker, e.g., missing test runner).

@@ -123,13 +123,13 @@ handoffs:
 
 Chain Architect → Test Author → Coder → Verifier this way, keeping `send: false` on every handoff (`send: true` would auto-submit the next prompt and remove the human gate). Hold these checkpoints:
 
-- **Gate 1 — approve the story spec** before handing off to Test Author. Confirm the Architect completed the required pre-Gate-1 read-only specialist review ([O13](./orchestration.md#specialist-pre-gate-review-o13)) and resolved Critical/High findings. The behavior contract is durable; the Test Author does not edit it.
-- **Gate 2 — approve the detailed Test Design** before test code is written. Confirm the Test Author completed the required pre-Gate-2 specialist review ([O13](./orchestration.md#specialist-pre-gate-review-o13)) (Software Quality / SDET Reviewer, plus UX Expert for UI/E2E journeys), verify each behavior maps to atomic `OK`/`NG` test cases or an explicit approved exclusion, and check applicable E2E/CRUD cases against [T1–T10](./testing_strategy.md#e2e-journey-design) (`T4` retired).
+- **Gate 1 — approve the story spec** before handing off to Test Author. Confirm the Architect completed the tiered pre-Gate-1 review ([O13](./orchestration.md#upstream-vs-downstream-review-tiering-o13)): 1 combined `Neon (High)` read-only reviewer using isolated sequential passes (Security/Tenancy → Domain → UX, explicit verdict per pass; optional max 2-way split on rare security+UI mega-specs) for substantive specs, or inline self-check for minor clarifications/typos, with Critical/High findings resolved. The behavior contract is durable; the Test Author does not edit it.
+- **Gate 2 — approve the detailed Test Design** before test code is written. Confirm the Test Author completed the tiered pre-Gate-2 review ([O13](./orchestration.md#upstream-vs-downstream-review-tiering-o13)): 1 combined `Neon (Medium)` read-only reviewer using isolated sequential passes (SDET → UX, explicit verdict per pass) plus `pnpm test:design` for substantive Test Designs, or inline self-check for minor fixes. Verify each behavior maps to atomic `OK`/`NG` test cases or an explicit approved exclusion, and check applicable E2E/CRUD cases against [T1–T10](./testing_strategy.md#e2e-journey-design) (`T4` retired).
 - **Gate 3 — approve the tests** before handing off to Coder. Confirm IDs match and forward tests fail for the right reason, not because of a broken harness.
-- **Gate 4 — approve the implementation** before handing off to Verifier.
+- **Gate 4 — approve the implementation** before handing off to Verifier. Under [O14](./orchestration.md#supervisorworker-architecture-o14), `Neon` plans and reviews while a single sequential `Helium (Medium)` worker edits code and runs focused tests (2-failure circuit breaker).
 - **Gate 5 — approve the verification report** before merging.
 
-Treat files as the loop's durable state: the story spec at the canonical epic/feature/story path, the test files, and the Verifier's report survive even if the chat is closed. The conversation context a handoff carries is a convenience, not the record.
+Treat files as the loop's durable state: the story spec at the canonical epic/feature/story path, the test files, and the Verifier's report survive even if the chat is closed. The conversation context a handoff carries is a convenience, not the record. Per [O15](./orchestration.md#context--read-budget-hygiene-o15), reset the session or run `/compact` at gate boundaries (Gate 1 → Gate 2 → Implementation → Verification).
 
 Two platform limits to plan around: custom-agent handoffs currently work only in VS Code's **Local** harness, and the Copilot cloud agent on GitHub.com ignores the `handoffs` property. In cloud sessions, run the same four roles by selecting each agent manually at each gate.
 
@@ -141,8 +141,8 @@ Because the booking features already exist, run the retrofit pilot from [retrofi
 2. Review and approve the story spec at Gate 1.
 3. Ask Test Author to draft the linked Test Design. Review its cases and approve it at Gate 2 before asking for test code.
 4. Ask Test Author to add focused tests using the configured runner and include `<story-id>:<T-id>` markers. A failing test is an expected red-phase result; do not require a production stub that returns `null`, throws `NotImplementedError`, or otherwise changes production behavior only to satisfy the test harness.
-5. Ask Coder to implement the behavior without expanding the scope.
-6. Ask Verifier to run `pnpm test:design`, focused tests, the selected booking regression command, and applicable lint/build checks. Have it list any command it could not run and why.
+5. Ask Coder to implement the behavior without expanding the scope, running only focused tests during inner edit loops (`O14`, `O15`).
+6. Ask Verifier (`Helium Medium`) to run `pnpm test:design`, focused tests, the selected booking regression command, and applicable lint/build checks in one final pass (`O13`, `O15`). Have it list any command it could not run and why.
 7. Inspect the changed-file list and Copilot References. Confirm that any applicable path-scoped exception was applied, if one exists, and unrelated feature areas were not changed.
 
 Add another scoped instruction only when the pilot reveals a concrete feature-specific rule that cannot be handled by the shared guidance.

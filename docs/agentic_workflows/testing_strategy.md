@@ -49,7 +49,7 @@ Do not force every layer onto each story:
   - **Vitest `integration` (`vitest.integration.config.mts` via `pnpm test:integration`):** writes JSON (`test-evidence-pilot/vitest-integration/results.json`), JUnit XML (`test-evidence-pilot/vitest-integration/junit.xml`), and a self-contained HTML report (`test-evidence-pilot/vitest-integration/report.html`) in a separate directory so integration runs do not overwrite lower-layer reports.
   - **Playwright `api` & `e2e` (`playwright.config.ts` via `pnpm test:api`, `pnpm test:e2e`):** writes JSON results (`test-evidence-pilot/playwright-results/results.json`) and an interactive HTML report (`test-evidence-pilot/playwright-report/index.html`). In addition, every E2E spec under `tests/e2e/**/*.spec.ts` MUST import `test` from `tests/e2e/fixtures/medora.fixture.ts` (never directly from `@playwright/test`), enforced statically by `pnpm test:design`. Running `pnpm test:e2e` unconditionally instruments `Page` navigations/interactions and `Locator` UI interactions via `tests/e2e/fixtures/evidence.ts` (`instrumentPageForEvidence`) to save numbered full-page PNGs (`<NN>-<slug>.png`) after each interaction, alongside `test-finished-1.png` and `trace.zip`.
   - Evidence runs MUST uphold `T9` zero-leak isolation (`E2E_TEST_DATABASE=1`, `EMAIL_TRANSPORT=sink`, `GMAIL_REFRESH_TOKEN` cleared/stripped); never point Playwright or integration tests at an unisolated server or database carrying live credentials.
-- **T11 — Networked Integration & E2E Execution.** Run `pnpm test:integration` and `pnpm test:e2e` outside the command sandbox with network bypass enabled. These commands require host-network access to local or dedicated test services and browser infrastructure; do not treat a sandboxed run as valid verification. If host execution or network bypass is unavailable, report the applicable command as not run with the specific blocker.
+- **T11 — Networked Integration & E2E Execution.** Run `pnpm test:integration` and `pnpm test:e2e` (including focused single-file integration or E2E runs) outside the command sandbox with network bypass enabled **on the first attempt** — do not try running them inside the sandbox first. These commands require host-network access to local or dedicated test services and browser infrastructure; do not treat a sandboxed run as valid verification. If host execution or network bypass is unavailable, report the applicable command as not run with the specific blocker.
 
 ## Commands
 
@@ -58,9 +58,9 @@ Do not force every layer onto each story:
 | `pnpm test` | Vitest `unit` + `function` + `frontend` tests with default JSON, JUnit XML, and HTML reports (`T10`) |
 | `pnpm test:unit` | Vitest `unit` + `function` tests (`node` runtime) with default JSON, JUnit XML, and HTML reports (`T10`) |
 | `pnpm test:frontend` | Vitest `frontend` tests (`jsdom` + RTL) with default JSON, JUnit XML, and HTML reports (`T10`) |
-| `pnpm test:integration` | Vitest `integration` tests against local Supabase Postgres with default JSON, JUnit XML, and HTML reports (`T10`); must run outside the command sandbox with network bypass (`T11`) |
+| `pnpm test:integration` | Vitest `integration` tests against local Supabase Postgres with default JSON, JUnit XML, and HTML reports (`T10`); must run outside the command sandbox with network bypass on the first attempt (`T11`) |
 | `pnpm test:api` | Playwright API project (`tests/api/`) with default JSON and HTML reports (`T10`) |
-| `pnpm test:e2e` | Playwright E2E project (`tests/e2e/`) with default per-interaction screenshots, `trace.zip`, JSON, and HTML report (`T10`); must run outside the command sandbox with network bypass (`T11`) |
+| `pnpm test:e2e` | Playwright E2E project (`tests/e2e/`) with default per-interaction screenshots, `trace.zip`, JSON, and HTML report (`T10`); must run outside the command sandbox with network bypass on the first attempt (`T11`) |
 | `pnpm test:design` | Static AST Test Design checker (links, 7-column schema, polarity, single-owner E2E, `medora.fixture` E2E import (`T10`), non-empty test bodies, `paths` existence, freshness; Forward Gate 3 compatible) |
 | `pnpm test:design:stamp` | Refreshes contract fingerprints; changed approved designs return to draft |
 | `pnpm lint` | ESLint |
@@ -75,7 +75,7 @@ Static design validation (`pnpm test:design`) is intentionally decoupled from ru
 - **Frontend (`jsdom`):** mock Server Actions and network boundaries; interact via `userEvent` and semantic RTL queries.
 - **Email and other external effects:** set `EMAIL_TRANSPORT=sink` (or replace senders/providers with test doubles); assert calls/payloads without sending real messages.
 - **Integration / API / E2E:** use local Supabase (`supabase start`) or a dedicated test Supabase project with ephemeral per-test fixtures (`T9`) and `EMAIL_TRANSPORT=sink`. Never use production credentials or data.
-- **Integration / E2E execution environment:** run these suites on the host outside the command sandbox and with network bypass enabled (`T11`); otherwise report them as not run.
+- **Integration / E2E execution environment:** run these suites on the host outside the command sandbox with network bypass enabled on the first attempt (`T11`) — do not try sandboxed execution first; otherwise report them as not run.
 - For any story, record required fixtures and external-service doubles in the linked Test Design.
 
 ## Writing and reviewing tests
@@ -91,6 +91,13 @@ The checker verifies links, IDs, declared coverage, and freshness; it cannot jud
 ## Environment decision still open
 
 Before requiring API/E2E in CI, decide how to provide an isolated Supabase test environment, how email is captured or disabled, and whether E2E is required or informational. Until then, report API/E2E as not run when their prerequisites are unavailable; do not silently substitute production services.
+
+## Amendment record — 2026-12-19 (First-attempt unsandboxed networked integration & E2E execution, T11)
+
+- **Rules affected:** Amended `T11`, `## Commands`, and `## Isolation` in [testing_strategy.md](./testing_strategy.md); coordinated across `AGENTS.md`, `.github/copilot-instructions.md`, `.github/agents/test-author.agent.md`, `.github/agents/verifier.agent.md`, and `.github/agents/coder.agent.md` under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
+- **Reason:** Existing `T11` required unsandboxed execution with network bypass but did not explicitly forbid trying the sandbox first, leaving room for harnesses with a default try-sandboxed-first policy to waste a first attempt inside the sandbox; focused runs in `coder.agent.md` also lacked a `T11` reference.
+- **Impact:** `pnpm test:integration` and `pnpm test:e2e` (including focused single-file integration or E2E runs) must execute outside the command sandbox with network bypass enabled on the first attempt — never attempting sandboxed execution first.
+- **Consistency check:** PASS: `pnpm test:design` passed (`22/22` tests plus static Test Design validation); `T11` is defined once in the statute and mirrored consistently across all six affected files (`testing_strategy.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/agents/test-author.agent.md`, `.github/agents/verifier.agent.md`, and `.github/agents/coder.agent.md`), all relative links and heading fragments (`#e2e-journey-design`, `#3-amendment-process-g5g9`, `#5-consistency-check-g13`) resolve, and canonical test vocabularies remain unchanged.
 
 ## Amendment record — 2026-12-18 (Networked integration & E2E execution, T11)
 

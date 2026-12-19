@@ -25,12 +25,12 @@ Defines where agents may parallelize work with subagents, how subagent output is
 
 | Phase | Parallel fan-out | Subagent capability | Merge owner |
 |---|---|---|---|
-| Architect (design spec) | ✅ encouraged for multi-module features; ✅ required pre-Gate-1 specialist review (`O13`) | read-only research → scratch; read-only specialist review; isolated story edits only for the `S1` Epic 1 diagram rollout (O5–O6) | Architect |
-| Verifier | ✅ allowed | read-only review (correctness / coverage / scope) | Verifier |
-| Test Author | ✅ required pre-Gate-2 specialist review (`O13`); ⚠️ rare for test authoring | read-only specialist review on Test Designs; independent, non-overlapping test files only | Test Author |
-| Coder (implementation) | ❌ no | — | — |
+| Architect (design spec) | ✅ encouraged for multi-module features; ✅ tiered pre-Gate-1 review (`O13`) | read-only research (`Helium Low` per `O11`/`O14`); 1 combined sequential-pass `Neon (High)` read-only reviewer for substantive specs (or max 2-way split on rare security+UI mega-specs per `O13`); isolated story edits only for the `S1` Epic 1 diagram rollout (O5–O6) | Architect |
+| Verifier | ✅ allowed | read-only compliance & alignment review (`Helium Medium` per `O13`/`O14`) | Verifier |
+| Test Author | ✅ tiered pre-Gate-2 review (`O13`); ⚠️ rare for test authoring | 1 combined `Neon (Medium)` read-only reviewer for substantive Test Designs; independent, non-overlapping test files only (`Helium Medium` worker per `O14`) | Test Author |
+| Coder (implementation) | ❌ no parallel writers (`O8`/`O9`); ✅ single-writer Supervisor–Worker (`O14`) | `Neon` plans → 1 `Helium (Medium)` worker executes sequentially; never parallel prod-code writers | Neon Supervisor |
 
-Rationale: research and review are read-only and safe to parallelize; implementation is edit-heavy and subagent edits to a shared tree can collide ("separate contexts don't guarantee separate files"). Coder stays single-threaded.
+Rationale: research and review are read-only and safe to parallelize; implementation is edit-heavy and parallel edits to a shared tree can collide ("separate contexts don't guarantee separate files"). Coder allows only a single sequential `Helium` worker under a `Neon` Supervisor (`O14`).
 
 ## File isolation (O8–O9)
 
@@ -40,18 +40,50 @@ Rationale: research and review are read-only and safe to parallelize; implementa
 ## Recursion limits (O10–O11)
 
 - **O10** Fan-out depth is capped at **one level**: a top-level phase agent may spawn subagents, but subagents must not spawn further subagents. No recursive divide-and-conquer trees.
-- **O11** Parallel fan-out is bounded by cost: each subagent makes its own model requests, so a smaller main context does not mean lower total usage. Fan out only when subtasks are genuinely independent and the merge adds value, and prefer lightweight/non-Carbon models for subagents where configurable.
+- **O11** **Mandatory model/effort tiering (cost bound):** Each subagent makes its own model requests, so fan out only when subtasks are genuinely independent and the merge adds value. Route work by tier:
+  - Read-only research, file audits, mechanical checks → **Helium (Low)** (bare minimum subagents, default 1).
+  - Routine implementation, test authoring, and verification runs → **Helium (Medium)**.
+  - Planning, architecture, upstream reviews, and complex debugging → **Neon** (per `O13`/`O14`).
 
 ## Traceability (O12)
 
 - **O12** When fan-out is used, the merged deliverable notes it in one line — e.g., the spec's Overview or the Verification scope records "merged from N research subagents (modules: …)". Raw subagent output is ephemeral; the durable record is the merged, human-approved artifact.
 
-## Specialist pre-gate review (O13)
+## Upstream vs. downstream review tiering (O13)
 
-- **O13** Before submitting a **story spec / design doc** (`docs/specs/**`) for human **Gate 1** approval or a **Test Design companion** (`docs/test_designs/**`) for human **Gate 2** approval, the owning phase agent MUST run a **read-only specialist review pass** (parallel read-only subagents in the Local harness, or sequential specialist self-review where subagent fan-out is unavailable per `O3`) and resolve any Critical or High findings before presenting the artifact for human approval:
-  - **Pre-Gate-1 (Architect — `docs/specs/**`):** Engage specialists matching the feature's risk surface — e.g., **UX Expert** for user-facing journeys, wizard/form steps, error/empty states, and accessibility; **Security / Tenant Reviewer** for auth, RBAC, `clinic_id` isolation, and `createSupabaseAdmin()` boundaries; **Domain / Architecture Reviewer** for state machines, async side effects, and `Asia/Manila` date/time rules.
-  - **Pre-Gate-2 (Test Author — `docs/test_designs/**`):** Engage a **Software Quality / SDET Reviewer** (verifying 6-layer allocation, atomic polarity `T5`, feature-scoped E2E budget `T6`, single-owner traceability `T7`, CRUD persistence and `NG-Auth`/`NG-Tenant` coverage `T8`, ephemeral isolation `T9`, and evidence readiness `T10`) plus a **UX Expert** whenever UI or E2E journeys are in scope (verifying every relevant user action, state, and accessible semantic is covered without superfluous or brittle cases).
-  - Specialist reviewers use `read` and `search` only — they never edit specs, Test Designs, or code. The owning agent records a one-line specialist review note (specialists consulted and confirmation that Critical/High findings were resolved) per `O12`.
+- **O13** Reviews are tiered by artifact layer so upstream decisions get deep scrutiny without paying for redundant downstream re-reviews. Resolve any Critical or High findings before presenting an artifact for human approval:
+  - **Upstream Specs (`docs/specs/**` — Gate 1):**
+    - *Substantive changes* (new Epics/Features/Stories, or contract/security/state edits) → **1 combined Neon (High)** read-only reviewer reading only the target spec and directly relevant source code — never full statutes. Mandate **isolated sequential passes** inside the reviewer prompt: complete **Pass 1: Security & Tenancy (adversarial)** before **Pass 2: Domain & Architecture**, then **Pass 3: UX & States**, requiring an explicit verdict per pass (so UX nitpicks cannot crowd out security checks).
+    - *Rare mega-spec 2-way split escape hatch:* If a single epic combines both heavy security/tenancy (e.g., RBAC/RLS/billing) and a complex multi-screen UI, split into **at most 2** read-only reviewers — `Neon (High)` for Security/Domain + `Helium (High)` (or `Neon Medium`) for UX — instead of 3 parallel `Neon (High)` agents.
+    - *Minor clarifications or typos* → inline self-check (**0 subagents**).
+  - **Test Designs (`docs/test_designs/**` — Gate 2):**
+    - *Substantive Test Designs* → **1 combined Neon (Medium)** read-only reviewer plus `pnpm test:design`, using **isolated sequential passes** with an explicit verdict per pass: **Pass 1: SDET** (`T1–T10`, layer allocation, atomic polarity `T5`, budget `T6`, traceability `T7`, CRUD + `NG-Auth`/`NG-Tenant` `T8`, isolation `T9`, evidence `T10`) before **Pass 2: UX** (user actions, states, accessible semantics when UI/E2E are in scope).
+    - *Minor fixes* → inline self-check (**0 subagents**).
+  - **Downstream Artifacts (app code, test code, bug fixes):** No architectural/UX re-review. They undergo **compliance & alignment verification** via a **Helium (Medium)** Verifier checking: (1) diff alignment against the corresponding/affected upstream spec & Test Design, (2) Medora hard invariants (`createSupabaseAdmin()` tenant scoping, `T8` `NG-Auth`/`NG-Tenant`, `Asia/Manila`, `cacheComponents`), and (3) automated test/lint/build pass.
+  - **Spec-drift escalation:** If a downstream fix reveals a missing or broken upstream requirement, escalate to an upstream spec edit (triggering upstream review) rather than silently drifting.
+  - Reviewers use `read` and `search` only — they never edit specs, Test Designs, or code. When a reviewer subagent runs, record a one-line note (tier/reviewer consulted and confirmation that Critical/High findings were resolved) per `O12`.
+
+## Supervisor–Worker architecture (O14)
+
+- **O14** Use a single-writer **Supervisor–Worker** split to concentrate reasoning spend on planning and review while delegating execution cleanly:
+  - **Supervisor (`Neon`):** Defaults to **Neon (Medium)** for planning, architecture, and reviewing compact worker outputs (**Neon High** for complex epics/architecture). Avoids bulk file reading and repetitive edit/test loops.
+  - **Worker (`Helium`):** Uses **Helium (Low)** for codebase research and file reads (returning compact summaries) and **Helium (Medium)** for sequential code/test edits and verification runs.
+  - **Circuit breaker:** If a `Helium` worker fails on the **same error 2 times**, stop retrying and escalate a concise failure brief (failing assertion + minimal context) to the `Neon` Supervisor.
+
+## Context & read-budget hygiene (O15)
+
+- **O15** Keep context small across every phase:
+  - Read large statutes/specs (`testing_strategy.md`, `spec_format.md`, `workable_implementation.md`) by specific heading or line range — never full 20+ KB files unless amending them.
+  - Reset the session or run `/compact` at V-Model gate boundaries (Gate 1 → Gate 2 → Implementation → Verification).
+  - Run focused test files during inner edit loops; defer full regression + `pnpm lint` + `pnpm build` to a single final Verifier pass.
+  - Keep command/diff summaries terse (quote only failing assertions/lines, not raw stdout dumps).
+  - Never load raw `test-evidence-pilot/` HTML/JSON/screenshot artifacts into LLM context unless explicitly debugging a visual failure.
+
+## Amendment record — 2026-12-19 (Cost optimization, Supervisor–Worker, O13–O15)
+
+- **Rules affected:** Amended `O7`, `O11`, and `O13`, and added `O14` and `O15` in [orchestration.md](./orchestration.md); coordinated with [INDEX.md](./INDEX.md), [workable_implementation.md](./workable_implementation.md), [AGENTS.md](../../AGENTS.md), [.github/copilot-instructions.md](../../.github/copilot-instructions.md), and all four `.github/agents/*.agent.md` profiles under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
+- **Reason:** Reduce token and latency spend by consolidating pre-gate reviews into single combined `Neon` reviewers, mandating `Neon`/`Helium` model-effort tiering, introducing a single-writer Supervisor–Worker model with a 2-failure circuit breaker, and bounding context reads.
+- **Impact:** Human gates (`send: false`), `O8`/`O9` no-parallel-production-writer rules, `S1`/`S2` diagram requirements, and canonical statuses remain unchanged.
 
 ## Amendment record — 2026-12-18 (Specialist pre-gate reviews, O13)
 

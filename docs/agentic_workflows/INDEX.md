@@ -11,7 +11,7 @@ Read this first. It is the human- and AI-readable map of how Medora's agentic wo
 | [retrofit_existing_features.md](./retrofit_existing_features.md) | Statute | `R` | The retrofit loop for existing features |
 | [spec_format.md](./spec_format.md) | Statute | `S` | Story specs, linked Test Design companions, `R/B/T/V` traceability, coverage and freshness rules |
 | [testing_strategy.md](./testing_strategy.md) | Statute | `T` | The four test types, tools, isolation, commands |
-| [orchestration.md](./orchestration.md) | Statute | `O` | Parallel subagent fan-out within phases, isolation, recursion limits |
+| [orchestration.md](./orchestration.md) | Statute | `O` | Fan-out/isolation (`O1–O10`, `O12`), mandatory model tiering (`O11`), upstream/downstream review tiering (`O13`), Supervisor–Worker (`O14`), context hygiene (`O15`) |
 | [story_breakdown.md](./story_breakdown.md) | Statute | `SB` | Feature archetypes + story-sizing rules for small, traceable stories |
 
 ## Operational enforcement (AI-facing)
