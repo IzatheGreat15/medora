@@ -12,6 +12,7 @@ import type {
   SendEmailResult,
 } from "./types";
 import { processEmailQueue } from "./process-email-queue";
+import { redactSensitiveEmailContent } from "./redact-sensitive-email";
 
 export async function sendEmail({
   templateId,
@@ -79,6 +80,15 @@ export async function sendEmail({
       template,
       finalVariables
     );
+    const setPasswordUrl =
+      typeof finalVariables.set_password_url === "string"
+        ? finalVariables.set_password_url
+        : null;
+    const redacted = redactSensitiveEmailContent(
+      rendered.bodyHtml,
+      rendered.bodyText,
+      setPasswordUrl ? [setPasswordUrl] : [],
+    );
 
     // Queue email.
     const { data: emailRecord, error: insertError } =
@@ -89,8 +99,8 @@ export async function sendEmail({
           recipient_email: to,
           recipient_name: recipientName,
           subject: rendered.subject,
-          body_html: rendered.bodyHtml,
-          body_text: rendered.bodyText,
+          body_html: redacted.bodyHtml,
+          body_text: redacted.bodyText,
           email_type: template.code,
           status: "queued",
           provider: "gmail",

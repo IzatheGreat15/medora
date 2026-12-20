@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { cookies } from "next/headers";
 
 import { requireClinicUser } from "@/lib/auth/require-clinic-user";
+import { getEffectivePermissions } from "@/lib/auth/require-permission";
 import DashboardLayoutClient from "@/components/dashboard/DashboardLayoutClient";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -16,7 +17,7 @@ async function AuthenticatedDashboard({
 }) {
   await connection();
 
-  const { staff } = await requireClinicUser();
+  const { staff, clinicId } = await requireClinicUser();
   const cookieStore = await cookies();
   const selectedClinicId =
     cookieStore.get(CLINIC_ACCESS_COOKIE)?.value ?? null;
@@ -33,9 +34,15 @@ async function AuthenticatedDashboard({
       name: clinic.name,
     }));
   }
+  const effectivePermissions = await getEffectivePermissions(
+    staff.id,
+    clinicId,
+    staff.clinic_role,
+  );
 
   return (
     <DashboardLayoutClient
+      key={staff.id}
       staff={{
         id: staff.id,
         first_name: staff.first_name,
@@ -48,6 +55,7 @@ async function AuthenticatedDashboard({
       isPlatformAdmin={Boolean(selectedClinicId)}
       clinics={clinics}
       selectedClinicId={selectedClinicId}
+      permissions={Array.from(effectivePermissions)}
     >
       {children}
     </DashboardLayoutClient>

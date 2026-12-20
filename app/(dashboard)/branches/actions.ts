@@ -1,10 +1,9 @@
 
 "use server";
 
-import { getCurrentStaff } from "@/lib/auth/get-current-staff";
+import { requirePermission } from "@/lib/auth/require-permission";
 import { createRecord } from "@/lib/db/audited-mutations";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { getClinicContext } from "../bookings/actions";
 import { DoctorTableItem } from "@/components/doctor/DoctorsTable";
 
 export type BranchStatus = "Active" | "Inactive";
@@ -42,23 +41,8 @@ type BranchInput = {
   >;
 };
 
-async function requireClinicStaff() {
-  const { user, staff } = await getCurrentStaff();
-
-  if (
-    !user ||
-    staff.role !== "clinic_user" ||
-    !staff.clinic_id ||
-    !["owner", "manager", "staff"].includes(staff.clinic_role)
-  ) {
-    throw new Error("You are not authorized to manage branches.");
-  }
-
-  return staff;
-}
-
 export async function getBranches(): Promise<Branch[]> {
-  const staff = await requireClinicStaff();
+  const { staff } = await requirePermission("branch.view");
   const supabase = createSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -103,7 +87,7 @@ export async function getBranches(): Promise<Branch[]> {
 }
 
 export async function createBranch(input: BranchInput) {
-  const staff = await requireClinicStaff();
+  const { staff } = await requirePermission("branch.create");
 
   // Only allow the fields supported by the form.
   const name = input.name.trim();
@@ -166,7 +150,7 @@ export async function createBranch(input: BranchInput) {
 export async function getBranchById(
   branchId: string
 ): Promise<Branch & { doctorList: DoctorTableItem[] }> {
-  const staff = await requireClinicStaff();
+  const { staff } = await requirePermission("branch.view");
 
   if (!branchId || typeof branchId !== "string") {
     throw new Error("Invalid branch ID.");
@@ -253,7 +237,7 @@ export async function updateBranch(
   branchId: string,
   input: BranchInput
 ): Promise<{ success: true }> {
-  const staff = await requireClinicStaff();
+  const { staff } = await requirePermission("branch.update");
 
   if (!branchId || typeof branchId !== "string") {
     throw new Error("Invalid branch ID.");
@@ -323,7 +307,7 @@ export async function updateBranch(
 }
 
 export async function deleteBranch(branchId: string) {
-  const staff = await requireClinicStaff();
+  const { staff } = await requirePermission("branch.delete");
 
   if (!branchId || typeof branchId !== "string") {
     throw new Error("Invalid branch ID.");
@@ -365,7 +349,7 @@ export async function deleteBranch(branchId: string) {
 }
 
 export async function getBranchLimit(): Promise<number> {
-  const { supabase, clinicId } = await getClinicContext();
+  const { admin: supabase, clinicId } = await requirePermission("branch.view");
 
   const { data: clinic, error: clinicError } = await supabase
     .from("clinics")

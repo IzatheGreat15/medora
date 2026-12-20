@@ -1,4 +1,5 @@
 
+import RequirePagePermission from "@/components/auth/RequirePagePermission";
 import EmailTemplatesSection from "@/components/settings/email-templates/EmailTemplatesSection";
 
 export const metadata = {
@@ -8,6 +9,8 @@ export const metadata = {
 
 export default function EmailTemplatesPage() {
   return (
-    <EmailTemplatesSection />
+    <RequirePagePermission permission="email_template.view">
+      <EmailTemplatesSection />
+    </RequirePagePermission>
   );
 }

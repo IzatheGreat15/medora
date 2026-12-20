@@ -1,6 +1,7 @@
 
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   CalendarDays,
@@ -12,6 +13,7 @@ import {
   MapPin,
   Stethoscope,
   ChevronRight,
+  ShieldCheck,
 } from "lucide-react";
 
 import AppointmentTrendsChart from "@/components/dashboard/charts/AppointmentTrendsChart";
@@ -20,6 +22,7 @@ import PopularServicesChart from "@/components/dashboard/charts/PopularServicesC
 import BranchPerformanceChart from "@/components/dashboard/charts/BranchPerformanceChart";
 import StatCard from "@/components/dashboard/charts/StatCard";
 
+import { usePermissions } from "@/components/providers/PermissionsProvider";
 import type { DashboardStaff } from "./DashboardLayoutClient";
 import type { DashboardData } from "@/lib/dashboard/get-dashboard-data";
 import CustomSelect from "@/components/shared/CustomSelect";
@@ -35,8 +38,8 @@ type DisplayStatus =
   | "Confirmed"
   | "Pending"
   | "Completed"
-  | "Rejected"
-  | "Cancelled";
+  | "Rejected (by the clinic)"
+  | "Cancelled (by the patient)";
 
 type DateRange = "7d" | "30d" | "90d";
 
@@ -53,8 +56,8 @@ const statusStyles: Record<DisplayStatus, string> = {
   Confirmed: "border-[#B9DCC8] bg-[#DDF3E7] text-[#176B55]",
   Pending: "border-amber-200 bg-amber-50 text-amber-700",
   Completed: "border-sky-200 bg-sky-50 text-sky-700",
-  Rejected: "border-rose-200 bg-rose-50 text-rose-700",
-  Cancelled: "border-slate-200 bg-slate-100 text-slate-600",
+  "Rejected (by the clinic)": "border-rose-200 bg-rose-50 text-rose-700",
+  "Cancelled (by the patient)": "border-slate-200 bg-slate-100 text-slate-600",
 };
 
 const dutyStyles: Record<DoctorDuty["status"], string> = {
@@ -67,9 +70,9 @@ function getDisplayStatus(status: AppointmentStatus): DisplayStatus {
     case "Approved":
       return "Confirmed";
     case "Rejected":
-      return "Rejected";
+      return "Rejected (by the clinic)";
     case "Cancelled":
-      return "Cancelled";
+      return "Cancelled (by the patient)";
     default:
       return status;
   }
@@ -78,8 +81,7 @@ function getDisplayStatus(status: AppointmentStatus): DisplayStatus {
 function formatTime(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
 
-  const date = new Date();
-  date.setHours(hours, minutes, 0, 0);
+  const date = new Date(2000, 0, 1, hours, minutes);
 
   return date.toLocaleTimeString("en-PH", {
     hour: "numeric",
@@ -103,40 +105,60 @@ function getDateDaysAgo(days: number, today: string) {
 export default function DashboardPageContent({
   staff,
   data,
+  canViewBookings: canViewBookingsProp,
+  canViewDoctors: canViewDoctorsProp,
 }: {
   staff: DashboardStaff;
   data: DashboardData;
+  canViewBookings?: boolean;
+  canViewDoctors?: boolean;
 }) {
+  const { hasPermission } = usePermissions();
+  const canViewBookings = canViewBookingsProp ?? hasPermission("booking.view");
+  const canViewDoctors = canViewDoctorsProp ?? hasPermission("doctor.view");
+
   const [dateRange, setDateRange] = useState<DateRange>("30d");
   const [appointmentFilter, setAppointmentFilter] = useState("All");
   const [branchFilter, setBranchFilter] = useState("All branches");
 
   const stats = [
-    {
-      label: "Appointments today",
-      value: String(data.stats.appointmentsToday),
-      note: "Today's scheduled visits",
-      icon: CalendarDays,
-    },
-    {
-      label: "Awaiting approval",
-      value: String(data.stats.awaitingApproval),
-      note: "Requests to review",
-      icon: Clock3,
-      color: "bg-amber-50 text-amber-700",
-    },
-    {
-      label: "Doctors",
-      value: String(data.stats.doctors),
-      note: "Across your branches",
-      icon: Users,
-    },
-    {
-      label: "Completed this month",
-      value: String(data.stats.completedThisMonth),
-      note: "Monthly appointment count",
-      icon: TrendingUp,
-    },
+    ...(canViewBookings
+      ? [
+          {
+            label: "Appointments for the Month",
+            value: String(data.stats.appointmentsForMonth),
+            note: "This month's scheduled visits",
+            icon: CalendarDays,
+          },
+          {
+            label: "Awaiting approval",
+            value: String(data.stats.awaitingApproval),
+            note: "Requests to review",
+            icon: Clock3,
+            color: "bg-amber-50 text-amber-700",
+          },
+        ]
+      : []),
+    ...(canViewDoctors
+      ? [
+          {
+            label: "Doctors",
+            value: String(data.stats.doctors),
+            note: "Across your branches",
+            icon: Users,
+          },
+        ]
+      : []),
+    ...(canViewBookings
+      ? [
+          {
+            label: "Completed this month",
+            value: String(data.stats.completedThisMonth),
+            note: "Monthly appointment count",
+            icon: TrendingUp,
+          },
+        ]
+      : []),
   ];
 
   const visibleAppointments = useMemo(() => {
@@ -217,8 +239,8 @@ export default function DashboardPageContent({
       "Confirmed",
       "Pending",
       "Completed",
-      "Rejected",
-      "Cancelled",
+      "Rejected (by the clinic)",
+      "Cancelled (by the patient)",
     ];
 
     return statuses.map((status) => ({
@@ -244,7 +266,11 @@ export default function DashboardPageContent({
         service,
         appointments,
       }))
-      .sort((a, b) => b.appointments - a.appointments)
+      .sort(
+        (a, b) =>
+          b.appointments - a.appointments ||
+          a.service.localeCompare(b.service),
+      )
       .slice(0, 5);
   }, [analyticsData]);
 
@@ -288,27 +314,43 @@ export default function DashboardPageContent({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            window.location.href = "/bookings";
-          }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#173F35]"
-        >
-          <CalendarCheck size={17} />
-          View bookings
-        </button>
+        {canViewBookings && (
+          <Link
+            href="/bookings"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#176B55] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#173F35]"
+          >
+            <CalendarCheck size={17} aria-hidden="true" />
+            View bookings
+          </Link>
+        )}
       </div>
 
       {/* KPI cards */}
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {stats.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
-        ))}
-      </section>
+      {stats.length > 0 && (
+        <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {stats.map((stat) => (
+            <StatCard key={stat.label} {...stat} />
+          ))}
+        </section>
+      )}
+
+      {!canViewBookings && !canViewDoctors && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#DDF3E7] text-[#176B55]">
+            <ShieldCheck size={22} aria-hidden="true" />
+          </div>
+          <h2 className="mt-4 text-lg font-semibold text-[#173F35]">
+            Clinic workspace ready
+          </h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Use the navigation menu to open the modules assigned to your role.
+          </p>
+        </section>
+      )}
 
       <div className="w-full flex flex-col gap-5">
         {/* Today's appointments */}
+        {canViewBookings && (
         <section className="overflow-hidden rounded-2xl border w-full border-slate-200 bg-white">
           <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div>
@@ -351,8 +393,8 @@ export default function DashboardPageContent({
                 <option value="Pending">Pending</option>
                 <option value="Confirmed">Confirmed</option>
                 <option value="Completed">Completed</option>
-                <option value="Rejected">Rejected</option>
-                <option value="Cancelled">Cancelled</option>
+                <option value="Rejected (by the clinic)">Rejected (by the clinic)</option>
+                <option value="Cancelled (by the patient)">Cancelled (by the patient)</option>
               </CustomSelect>
             </div>
           </div>
@@ -432,20 +474,19 @@ export default function DashboardPageContent({
           )}
 
           <div className="flex justify-end border-t border-slate-100 px-5 py-4 sm:px-6">
-            <button
-              type="button"
-              onClick={() => {
-                window.location.href = "/bookings";
-              }}
+            <Link
+              href="/bookings"
               className="inline-flex items-center gap-2 text-sm font-semibold text-[#176B55] transition hover:text-[#173F35]"
             >
               Manage all bookings
-              <ChevronRight size={16} />
-            </button>
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
           </div>
-        </section>
+      </section>
+        )}
 
         {/* Doctors on duty */}
+        {canViewDoctors && (
         <section className="space-y-4 w-full">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -544,8 +585,11 @@ export default function DashboardPageContent({
             </div>
           )}
         </section>
+        )}
       </div>
 
+      {canViewBookings && (
+        <>
       {/* Analytics heading */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -601,6 +645,8 @@ export default function DashboardPageContent({
           </p>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

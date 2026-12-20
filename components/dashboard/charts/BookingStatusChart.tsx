@@ -21,7 +21,9 @@ const statusColors: Record<string, string> = {
   Pending: "#E9A23B",
   Completed: "#5B9BD5",
   Rejected: "#D97777",
+  "Rejected (by the clinic)": "#D97777",
   Cancelled: "#94A3B8",
+  "Cancelled (by the patient)": "#94A3B8",
 };
 
 export default function BookingStatusChart({
@@ -99,7 +101,7 @@ export default function BookingStatusChart({
                         statusColors[item.name] ?? "#94A3B8",
                     }}
                   />
-                  <span className="truncate text-sm text-slate-600">
+                  <span className="text-sm text-slate-600">
                     {item.name}
                   </span>
                 </div>

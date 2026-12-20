@@ -22,6 +22,13 @@ export async function sendGmail({
   html,
   replyTo,
 }: SendGmailOptions) {
+  if (process.env.EMAIL_TRANSPORT === "sink") {
+    return {
+      success: true,
+      messageId: `sink-${Date.now()}`,
+    };
+  }
+
   const {
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,

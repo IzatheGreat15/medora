@@ -17,9 +17,11 @@ import {
   Pencil,
 } from "lucide-react";
 import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
+import { usePermissions } from "@/components/providers/PermissionsProvider";
 
 type SelectedBookingDrawerProps = {
   booking: DashboardBooking;
+  canUpdate?: boolean;
   isUpdatingStatus: boolean;
   onClose: () => void;
   onEdit: (booking: DashboardBooking) => void;
@@ -102,11 +104,14 @@ function DetailRow({
 
 export default function SelectedBookingDrawer({
   booking,
+  canUpdate,
   isUpdatingStatus,
   onClose,
   onEdit,
   onUpdateStatus,
 }: SelectedBookingDrawerProps) {
+  const { hasPermission } = usePermissions();
+  const canUpdateBooking = canUpdate ?? hasPermission("booking.update");
   const [showDeclineModal, setShowDeclineModal] = useState(false);
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [clinicRejectReason, setClinicRejectReason] = useState("");
@@ -294,7 +299,7 @@ export default function SelectedBookingDrawer({
 
         {/* Footer actions */}
         <div className="border-t border-slate-100 bg-white px-6 py-5">
-          {booking.status === "Pending" ? (
+          {booking.status === "Pending" && canUpdateBooking ? (
             <div className="flex flex-col gap-3">
               <div className="flex flex-col-reverse gap-3 sm:flex-row">
                 {/* Reject */}
@@ -344,9 +349,17 @@ export default function SelectedBookingDrawer({
             </button>
           )}
 
-          <p className="mt-3 text-center text-xs text-slate-400">
-            Booking changes are saved to your clinic.
-          </p>
+          {canUpdateBooking ? (
+            booking.status === "Pending" && (
+              <p className="mt-3 text-center text-xs text-slate-400">
+                Booking changes are saved to your clinic.
+              </p>
+            )
+          ) : (
+            <p className="mt-3 text-center text-xs text-slate-400">
+              You have view-only access to bookings.
+            </p>
+          )}
         </div>
       </aside>
 

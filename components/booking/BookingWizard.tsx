@@ -352,7 +352,8 @@ export default function BookingWizard({
           <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-500 sm:text-base">
             Thank you for booking with {options.clinicName}. Your
             appointment request has been submitted and is awaiting
-            confirmation from the clinic.
+            confirmation from the clinic. Please check your email for
+            more details.
           </p>
 
           <div className="mt-7 space-y-4 rounded-2xl border border-slate-100 bg-[#F7F9F6] p-5 text-left">
@@ -587,8 +588,16 @@ export default function BookingWizard({
 
       {showExistingBookingModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-gray-900">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="existing-booking-modal-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="existing-booking-modal-title"
+              className="text-lg font-semibold text-gray-900"
+            >
               Existing Appointment Found
             </h2>
 

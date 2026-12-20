@@ -1,13 +1,23 @@
 
 "use server";
 
-import { createClient } from "@supabase/supabase-js";
-import { getCurrentStaff } from "@/lib/auth/get-current-staff";
+import { revalidatePath } from "next/cache";
+import { isValidPermissionKey } from "@/lib/auth/permissions";
+import {
+    getEffectivePermissions,
+    requirePermission,
+} from "@/lib/auth/require-permission";
+import type { DashboardStaff } from "@/lib/auth/types";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
 
 type StaffStatus = "Active" | "Inactive";
+
+export type StaffRoleSummary = {
+    id: string;
+    name: string;
+};
 
 export type ClinicStaffMember = {
     id: string;
@@ -17,6 +27,7 @@ export type ClinicStaffMember = {
     email: string;
     status: StaffStatus;
     clinic_role: "owner" | "manager" | "staff";
+    roles: StaffRoleSummary[];
 };
 
 export type ClinicSubscription = {
@@ -36,20 +47,6 @@ export type ClinicSubscription = {
     } | null;
 };
 
-async function getClinicContext() {
-    const { staff } = await getCurrentStaff();
-
-    if (staff.role !== "clinic_user" || !staff.clinic_id) {
-        throw new Error("You are not authorized to manage clinic staff.");
-    }
-
-    return {
-        admin: createSupabaseAdmin(),
-        clinicId: staff.clinic_id,
-        currentUserId: staff.id,
-    };
-}
-
 function getFullName(firstName: string, lastName: string) {
     return `${firstName} ${lastName}`.trim();
 }
@@ -68,11 +65,99 @@ function isUserBanned(bannedUntil?: string | null) {
     return new Date(bannedUntil).getTime() > Date.now();
 }
 
+async function validateClinicRoleIds(
+    admin: ReturnType<typeof createSupabaseAdmin>,
+    clinicId: string,
+    roleIds: string[],
+): Promise<string[]> {
+    const uniqueRoleIds = Array.from(
+        new Set(roleIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)),
+    );
+
+    if (uniqueRoleIds.length === 0) {
+        return [];
+    }
+
+    const { data: matchingRoles, error } = await admin
+        .from("roles")
+        .select("id")
+        .eq("clinic_id", clinicId)
+        .in("id", uniqueRoleIds);
+
+    if (error) {
+        throw new Error(error.message);
+    }
+
+    if ((matchingRoles ?? []).length !== uniqueRoleIds.length) {
+        throw new Error("One or more selected roles are invalid for this clinic.");
+    }
+
+    return uniqueRoleIds;
+}
+
+/**
+ * Ensures non-owner staff assigning roles hold `role.view` and every
+ * permission granted by the requested clinic roles.
+ */
+async function assertCallerCanAssignRoles(
+    admin: ReturnType<typeof createSupabaseAdmin>,
+    clinicId: string,
+    staff: DashboardStaff,
+    roleIds: string[],
+) {
+    if (staff.clinic_role === "owner") {
+        return;
+    }
+
+    const effectivePermissions = await getEffectivePermissions(
+        staff.id,
+        clinicId,
+        staff.clinic_role,
+    );
+
+    if (!effectivePermissions.has("role.view")) {
+        throw new Error(
+            'You do not have permission ("role.view") to assign roles.',
+        );
+    }
+
+    if (roleIds.length === 0) {
+        return;
+    }
+
+    const { data: requestedRolePermissions, error: rolePermsError } = await admin
+        .from("role_permissions")
+        .select("permission_key")
+        .in("role_id", roleIds);
+
+    if (rolePermsError) {
+        throw new Error(rolePermsError.message);
+    }
+
+    const disallowedPermissions = Array.from(
+        new Set(
+            (requestedRolePermissions ?? [])
+                .map((row) => row.permission_key)
+                .filter(
+                    (key): key is string =>
+                        typeof key === "string" &&
+                        (!isValidPermissionKey(key) || !effectivePermissions.has(key)),
+                ),
+        ),
+    );
+
+    if (disallowedPermissions.length > 0) {
+        throw new Error(
+            `You cannot assign roles that grant permissions you do not hold (${disallowedPermissions.join(", ")}).`,
+        );
+    }
+}
+
 /**
  * READ
  */
 export async function getClinicStaff(): Promise<ClinicStaffMember[]> {
-    const { admin, clinicId } = await getClinicContext();
+    const { admin, clinicId } = await requirePermission("staff.view");
 
     const { data: staffMembers, error } = await admin
         .from("staff")
@@ -85,9 +170,34 @@ export async function getClinicStaff(): Promise<ClinicStaffMember[]> {
         throw new Error(error.message);
     }
 
+    const staffList = staffMembers ?? [];
+    const staffIds = staffList.map((m) => m.id);
+
+    const roleMap = new Map<string, string>();
+    const staffRolesByStaff = new Map<string, StaffRoleSummary[]>();
+
+    if (staffIds.length > 0) {
+        const [{ data: clinicRoles }, { data: staffRoleRows }] = await Promise.all([
+            admin.from("roles").select("id, name").eq("clinic_id", clinicId),
+            admin.from("staff_roles").select("staff_id, role_id").in("staff_id", staffIds),
+        ]);
+
+        for (const r of clinicRoles ?? []) {
+            roleMap.set(r.id, r.name);
+        }
+
+        for (const link of staffRoleRows ?? []) {
+            const roleName = roleMap.get(link.role_id);
+            if (!roleName) continue;
+            const list = staffRolesByStaff.get(link.staff_id) ?? [];
+            list.push({ id: link.role_id, name: roleName });
+            staffRolesByStaff.set(link.staff_id, list);
+        }
+    }
+
     const results: ClinicStaffMember[] = [];
 
-    for (const member of staffMembers ?? []) {
+    for (const member of staffList) {
         const { data, error: authError } =
             await admin.auth.admin.getUserById(member.id);
 
@@ -109,6 +219,7 @@ export async function getClinicStaff(): Promise<ClinicStaffMember[]> {
                 ? "Inactive"
                 : "Active",
             clinic_role: member.clinic_role,
+            roles: staffRolesByStaff.get(member.id) ?? [],
         });
     }
 
@@ -121,9 +232,11 @@ export async function getClinicStaff(): Promise<ClinicStaffMember[]> {
 export async function createClinicStaff(input: {
     name: string;
     email: string;
+    roleIds?: string[];
 }) {
-    const { admin, clinicId, currentUserId } =
-        await getClinicContext();
+    const { admin, clinicId, staff } =
+        await requirePermission("staff.create");
+    const currentUserId = staff.id;
 
     const name = input.name.trim();
     const email = input.email.trim().toLowerCase();
@@ -136,6 +249,16 @@ export async function createClinicStaff(input: {
 
     if (!firstName) {
         throw new Error("Please enter a valid name.");
+    }
+
+    const validRoleIds = await validateClinicRoleIds(
+        admin,
+        clinicId,
+        input.roleIds ?? [],
+    );
+
+    if (validRoleIds.length > 0) {
+        await assertCallerCanAssignRoles(admin, clinicId, staff, validRoleIds);
     }
 
     const temporaryPassword = `${crypto.randomUUID()}-Aa1!`;
@@ -177,6 +300,22 @@ export async function createClinicStaff(input: {
     if (staffError) {
         await admin.auth.admin.deleteUser(userId);
         throw new Error(staffError.message);
+    }
+
+    if (validRoleIds.length > 0) {
+        const { error: roleAssignError } = await admin
+            .from("staff_roles")
+            .insert(
+                validRoleIds.map((roleId) => ({
+                    staff_id: userId,
+                    role_id: roleId,
+                })),
+            );
+
+        if (roleAssignError) {
+            await admin.auth.admin.deleteUser(userId);
+            throw new Error(roleAssignError.message);
+        }
     }
 
     try {
@@ -224,9 +363,11 @@ export async function updateClinicStaff(input: {
     id: string;
     name: string;
     email: string;
+    roleIds?: string[];
 }) {
-    const { admin, clinicId, currentUserId } =
-        await getClinicContext();
+    const { admin, clinicId, staff } =
+        await requirePermission("staff.update");
+    const currentUserId = staff.id;
 
     const name = input.name.trim();
     const email = input.email.trim().toLowerCase();
@@ -250,6 +391,19 @@ export async function updateClinicStaff(input: {
 
     if (member.clinic_role === "owner") {
         throw new Error("The clinic owner's account cannot be edited here.");
+    }
+
+    if (input.id === currentUserId) {
+        throw new Error("You cannot edit your own staff account here.");
+    }
+
+    const validRoleIds =
+        input.roleIds !== undefined
+            ? await validateClinicRoleIds(admin, clinicId, input.roleIds)
+            : null;
+
+    if (validRoleIds !== null) {
+        await assertCallerCanAssignRoles(admin, clinicId, staff, validRoleIds);
     }
 
     const { data: existingAuth, error: existingAuthError } =
@@ -298,6 +452,35 @@ export async function updateClinicStaff(input: {
         throw new Error(staffError.message);
     }
 
+    if (validRoleIds !== null) {
+        const { error: deleteRolesError } = await admin
+            .from("staff_roles")
+            .delete()
+            .eq("staff_id", input.id);
+
+        if (deleteRolesError) {
+            throw new Error(deleteRolesError.message);
+        }
+
+        if (validRoleIds.length > 0) {
+            const { error: insertRolesError } = await admin
+                .from("staff_roles")
+                .insert(
+                    validRoleIds.map((roleId) => ({
+                        staff_id: input.id,
+                        role_id: roleId,
+                    })),
+                );
+
+            if (insertRolesError) {
+                throw new Error(insertRolesError.message);
+            }
+        }
+    }
+
+    revalidatePath("/settings/staff");
+    revalidatePath("/", "layout");
+
     return {
         success: true,
         message: `${name}'s details were updated successfully.`,
@@ -311,11 +494,16 @@ export async function updateClinicStaffStatus(input: {
     id: string;
     status: StaffStatus;
 }) {
-    const { admin, clinicId, currentUserId } =
-        await getClinicContext();
+    const { admin, clinicId, staff } =
+        await requirePermission("staff.update");
+    const currentUserId = staff.id;
 
     if (!input.id) {
         throw new Error("Staff ID is required.");
+    }
+
+    if (input.status !== "Active" && input.status !== "Inactive") {
+        throw new Error("Invalid staff status.");
     }
 
     const { data: member, error: memberError } = await admin
@@ -359,6 +547,9 @@ export async function updateClinicStaffStatus(input: {
         throw new Error(staffError.message);
     }
 
+    revalidatePath("/settings/staff");
+    revalidatePath("/", "layout");
+
     return {
         success: true,
         message: `Staff member was ${input.status.toLowerCase()}.`,
@@ -369,8 +560,9 @@ export async function updateClinicStaffStatus(input: {
  * DELETE
  */
 export async function deleteClinicStaff(id: string) {
-    const { admin, clinicId, currentUserId } =
-        await getClinicContext();
+    const { admin, clinicId, staff } =
+        await requirePermission("staff.delete");
+    const currentUserId = staff.id;
 
     if (!id) {
         throw new Error("Staff ID is required.");
@@ -404,6 +596,9 @@ export async function deleteClinicStaff(id: string) {
         throw new Error(deleteError.message);
     }
 
+    revalidatePath("/settings/staff");
+    revalidatePath("/", "layout");
+
     return {
         success: true,
         message: "Staff member was deleted successfully.",
@@ -411,7 +606,7 @@ export async function deleteClinicStaff(id: string) {
 }
 
 export async function getClinicSubscription(): Promise<ClinicSubscription> {
-    const { admin, clinicId } = await getClinicContext();
+    const { admin, clinicId } = await requirePermission("clinic_settings.view");
 
     // 1. Get the clinic and its assigned subscription plan ID
     const { data: clinic, error: clinicError } = await admin
