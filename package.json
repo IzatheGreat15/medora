@@ -14,8 +14,10 @@
     "test:watch": "vitest",
     "test:api": "playwright test --project=api",
     "test:e2e": "playwright test --project=e2e",
-    "test:design": "node --test scripts/check-test-designs.test.mjs && node scripts/check-test-designs.mjs",
+    "test:design": "node --test scripts/check-test-designs.test.mjs scripts/check-skills.test.mjs && node scripts/check-test-designs.mjs && node scripts/check-skills.mjs",
     "test:design:stamp": "node scripts/check-test-designs.mjs --stamp",
+    "skills:sync": "node scripts/sync-skills.mjs",
+    "skills:check": "node --test scripts/check-skills.test.mjs && node scripts/check-skills.mjs",
     "postinstall": "node ./postinstall.js"
   },
   "dependencies": {
