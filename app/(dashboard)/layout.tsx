@@ -1,14 +1,11 @@
 
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { cookies } from "next/headers";
 
 import { requireClinicUser } from "@/lib/auth/require-clinic-user";
 import { getEffectivePermissions } from "@/lib/auth/require-permission";
 import DashboardLayoutClient from "@/components/dashboard/DashboardLayoutClient";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
-import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { CLINIC_ACCESS_COOKIE } from "@/lib/auth/clinic-access";
 
 async function AuthenticatedDashboard({
   children,
@@ -17,23 +14,10 @@ async function AuthenticatedDashboard({
 }) {
   await connection();
 
+  // requireClinicUser() only admits clinic users. Platform-admin override
+  // mode (signed clinic-context cookie) is wired in a later [M-08] step;
+  // never derive it from a cookie without verifying the caller's role.
   const { staff, clinicId } = await requireClinicUser();
-  const cookieStore = await cookies();
-  const selectedClinicId =
-    cookieStore.get(CLINIC_ACCESS_COOKIE)?.value ?? null;
-  let clinics: { id: string; name: string }[] = [];
-
-  if (selectedClinicId) {
-    const admin = createSupabaseAdmin();
-    const { data } = await admin
-      .from("clinics")
-      .select("id, name")
-      .order("name");
-    clinics = (data ?? []).map((clinic) => ({
-      id: clinic.id,
-      name: clinic.name,
-    }));
-  }
   const effectivePermissions = await getEffectivePermissions(
     staff.id,
     clinicId,
@@ -53,9 +37,9 @@ async function AuthenticatedDashboard({
         clinic_id: staff.clinic_id!,
         clinic_name: staff.clinic_name,
       }}
-      isPlatformAdmin={Boolean(selectedClinicId)}
-      clinics={clinics}
-      selectedClinicId={selectedClinicId}
+      isPlatformAdmin={false}
+      clinics={[]}
+      selectedClinicId={null}
       permissions={Array.from(effectivePermissions)}
     >
       {children}

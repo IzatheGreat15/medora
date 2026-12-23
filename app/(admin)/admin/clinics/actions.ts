@@ -1,21 +1,23 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { CLINIC_ACCESS_COOKIE } from "@/lib/auth/clinic-access";
+import {
+  clearAdminClinicContext,
+  setAdminClinicContext,
+} from "@/lib/auth/admin-clinic-context";
 import { requirePlatformAdmin } from "@/lib/auth/require-platform-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { isUuid } from "@/lib/uuid";
 
-export async function accessClinicAsAdmin(clinicId: string) {
-  await requirePlatformAdmin();
+async function switchClinicContext(clinicId: string) {
+  const { staff } = await requirePlatformAdmin();
 
-  if (!clinicId) {
-    throw new Error("A clinic is required.");
+  if (!isUuid(clinicId)) {
+    throw new Error("A valid clinic is required.");
   }
 
-  const admin = createSupabaseAdmin();
-  const { data: clinic, error } = await admin
+  const { data: clinic, error } = await createSupabaseAdmin()
     .from("clinics")
     .select("id")
     .eq("id", clinicId)
@@ -25,42 +27,19 @@ export async function accessClinicAsAdmin(clinicId: string) {
     throw new Error("The selected clinic could not be found.");
   }
 
-  const cookieStore = await cookies();
-  cookieStore.set(CLINIC_ACCESS_COOKIE, clinic.id, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 8,
-  });
+  await setAdminClinicContext(staff.id, clinic.id);
+}
 
+export async function accessClinicAsAdmin(clinicId: string) {
+  await switchClinicContext(clinicId);
   redirect("/dashboard");
 }
 
 export async function selectClinicAsAdmin(clinicId: string) {
+  await switchClinicContext(clinicId);
+}
+
+export async function exitClinicContext() {
   await requirePlatformAdmin();
-
-  if (!clinicId) {
-    throw new Error("A clinic is required.");
-  }
-
-  const admin = createSupabaseAdmin();
-  const { data: clinic, error } = await admin
-    .from("clinics")
-    .select("id")
-    .eq("id", clinicId)
-    .maybeSingle();
-
-  if (error || !clinic) {
-    throw new Error("The selected clinic could not be found.");
-  }
-
-  const cookieStore = await cookies();
-  cookieStore.set(CLINIC_ACCESS_COOKIE, clinic.id, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 8,
-  });
+  await clearAdminClinicContext();
 }
