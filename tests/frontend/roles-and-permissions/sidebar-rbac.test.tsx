@@ -111,16 +111,17 @@ describe("DashboardSidebar RBAC visibility", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("[OK] — renders Settings link without Expand Settings chevron when user only has clinic_settings.view", () => {
+  it("[OK] — renders Settings with its Clinic Settings child when user only has clinic_settings.view", () => {
     renderSidebar(["clinic_settings.view"]);
 
     expect(screen.getByRole("link", { name: /^Settings$/i })).toHaveAttribute(
       "href",
       "/settings",
     );
+    fireEvent.click(screen.getByRole("button", { name: /Expand Settings/i }));
     expect(
-      screen.queryByRole("button", { name: /Expand Settings/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /^Clinic Settings$/i }),
+    ).toHaveAttribute("href", "/settings");
   });
 
   it("[OK] — sets aria-current only on the active submenu link when visiting a child settings route", () => {
@@ -129,9 +130,13 @@ describe("DashboardSidebar RBAC visibility", () => {
 
     const settingsLink = screen.getByRole("link", { name: /^Settings$/i });
     const staffLink = screen.getByRole("link", { name: /^Staff$/i });
+    const clinicSettingsLink = screen.getByRole("link", {
+      name: /^Clinic Settings$/i,
+    });
 
     expect(settingsLink).not.toHaveAttribute("aria-current", "page");
     expect(staffLink).toHaveAttribute("aria-current", "page");
+    expect(clinicSettingsLink).not.toHaveAttribute("aria-current", "page");
   });
 
   it("[OK] — provides accessible icon labels in collapsed mode and expands sidebar when clicking a parent with children", () => {
@@ -155,6 +160,9 @@ describe("DashboardSidebar RBAC visibility", () => {
     expect(screen.getByRole("link", { name: /^Settings$/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Expand Settings$/i }));
+    expect(
+      screen.getByRole("link", { name: /^Clinic Settings$/i }),
+    ).toHaveAttribute("href", "/settings");
     expect(screen.getByRole("link", { name: /^Staff$/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Roles$/i })).toBeInTheDocument();
     expect(

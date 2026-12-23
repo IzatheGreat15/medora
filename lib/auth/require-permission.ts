@@ -19,8 +19,8 @@ import { createSupabaseAdmin } from "../supabase/admin";
 export async function getEffectivePermissions(
   staffId: string,
   clinicId: string | null,
-  clinicRole?: "owner" | "manager" | "staff" | null,
   staffRole?: "clinic_user" | "platform_admin",
+  clinicRole?: "owner" | "manager" | "staff" | null,
 ): Promise<Set<PermissionKey>> {
   if (staffRole === "platform_admin" || clinicRole === "owner") {
     return new Set(ALL_PERMISSION_KEYS);
@@ -106,8 +106,8 @@ export async function requirePermission(
   const effectivePermissions = await getEffectivePermissions(
     staff.id,
     staff.clinic_id,
-    staff.clinic_role,
     staff.role,
+    staff.clinic_role,
   );
 
   if (!effectivePermissions.has(permission)) {
@@ -152,8 +152,8 @@ export async function checkPagePermission(
   const permissions = await getEffectivePermissions(
     staff.id,
     clinicId,
-    staff.clinic_role,
     staff.role,
+    staff.clinic_role,
   );
 
   if (!permissions.has(permission)) {
