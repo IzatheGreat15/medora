@@ -79,6 +79,21 @@ Rationale: research and review are read-only and safe to parallelize; implementa
   - Keep command/diff summaries terse (quote only failing assertions/lines, not raw stdout dumps).
   - Never load raw `test-evidence-pilot/` HTML/JSON/screenshot artifacts into LLM context unless explicitly debugging a visual failure.
 
+## Agent Skills delivery (O16)
+
+- **O16** Recurring procedures are delivered as portable Agent Skills so agents load only what the current task needs:
+  - **Canonical location:** `.agents/skills/<name>/SKILL.md` (Antigravity, Codex). Generated copies in `.claude/skills/` (Claude Code; also read by GitHub Copilot) and `.github/skills/` (GitHub Copilot) are produced by `pnpm skills:sync` and never hand-edited. `CLAUDE.md` imports `AGENTS.md` for Claude Code.
+  - **Portable format:** frontmatter contains only `name` (matching the folder) and `description`; bodies stay under 200 lines; detail lives in `templates/`, `references/`, or `scripts/`.
+  - **Statutes remain authoritative (`G3`):** each skill condenses statute rules and lists the exact statute headings it derives from under `## Sources`. On conflict the statute wins; amend the statute first, then the skill (`G7`).
+  - **Deterministic checks over reading:** where a rule can be checked mechanically, the skill bundles a zero-dependency Node script (e.g. `check-test-files`, `check-tenancy`, `summarize-results`, `new-spec`) whose terse output replaces reading files or raw reports (`O15`).
+  - **Freshness gate:** `scripts/check-skills.mjs`, run by `pnpm test:design`, fails on non-portable frontmatter, missing source headings, missing referenced scripts, or mirror drift.
+
+## Amendment record — 2026-12-21 (Agent Skills, O16)
+
+- **Rules affected:** Added `O16` in [orchestration.md](./orchestration.md); coordinated with [INDEX.md](./INDEX.md) (human-approved per `G6`), [AGENTS.md](../../AGENTS.md), [.github/copilot-instructions.md](../../.github/copilot-instructions.md), all four `.github/agents/*.agent.md` profiles, new [CLAUDE.md](../../CLAUDE.md), `.agents/skills/medora-*`, and `package.json` (`test:design`, `skills:sync`, `skills:check`) under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).
+- **Reason:** Cut per-turn and per-gate token spend by moving procedures from always-loaded rules and full statute reads into on-demand skills that work across GitHub Copilot, Antigravity, Claude Code, and Codex, and by replacing manual inspection with bundled deterministic scripts.
+- **Impact:** `AGENTS.md` keeps hard invariants (governance, stack, tenancy, domain/isolation, `T5`, `T11`) and points to skills for `T10`/`O13–O15` procedure. `O13–O15`, human gates (`send: false`), and canonical statuses are unchanged. `GOVERNANCE.md` `G1`/`G4` updated with human approval (`G6`) to include `.agents/skills/` (and mirrors) and `CLAUDE.md` in the Operational layer.
+
 ## Amendment record — 2026-12-19 (Cost optimization, Supervisor–Worker, O13–O15)
 
 - **Rules affected:** Amended `O7`, `O11`, and `O13`, and added `O14` and `O15` in [orchestration.md](./orchestration.md); coordinated with [INDEX.md](./INDEX.md), [workable_implementation.md](./workable_implementation.md), [AGENTS.md](../../AGENTS.md), [.github/copilot-instructions.md](../../.github/copilot-instructions.md), and all four `.github/agents/*.agent.md` profiles under [G5–G9](./GOVERNANCE.md#3-amendment-process-g5g9) and [G13](./GOVERNANCE.md#5-consistency-check-g13).

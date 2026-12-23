@@ -22,7 +22,11 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 import { requireClinicUser } from "@/lib/auth/require-clinic-user";
 import { getCurrentStaff } from "@/lib/auth/get-current-staff";
-import { checkPagePermission } from "@/lib/auth/require-permission";
+import {
+  checkPagePermission,
+  getEffectivePermissions,
+} from "@/lib/auth/require-permission";
+import { ALL_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { updateClinicStaff } from "@/components/settings/actions";
 import { updateClinicRole } from "@/app/(dashboard)/settings/roles/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
@@ -93,6 +97,43 @@ describe("Server-side page RBAC guard & self-privilege checks", () => {
 
     expect(result.allowed).toBe(true);
     expect(result.permissions.has("role.view")).toBe(true);
+  });
+
+  it("[OK] — getEffectivePermissions grants platform_admin all registered RBAC permissions without clinic_id or staff_roles", async () => {
+    installInMemorySupabase({
+      roles: [],
+      role_permissions: [],
+      staff_roles: [],
+    });
+
+    const result = await getEffectivePermissions(
+      STAFF_A,
+      null,
+      null,
+      "platform_admin",
+    );
+
+    expect(result.size).toBe(ALL_PERMISSION_KEYS.size);
+    for (const key of ALL_PERMISSION_KEYS) {
+      expect(result.has(key)).toBe(true);
+    }
+  });
+
+  it("[NG] — getEffectivePermissions returns empty set when clinicId is null for non-platform_admin", async () => {
+    installInMemorySupabase({
+      roles: [],
+      role_permissions: [],
+      staff_roles: [],
+    });
+
+    const result = await getEffectivePermissions(
+      STAFF_A,
+      null,
+      "staff",
+      "clinic_user",
+    );
+
+    expect(result.size).toBe(0);
   });
 
   it("[NG] — checkPagePermission denies clinic staff lacking the required permission", async () => {
