@@ -60,8 +60,8 @@ type DoctorWithBranches = {
 };
 
 export async function getDoctors(): Promise<DoctorTableItem[]> {
-  const { clinicId } = await requirePermission("doctor.view");
-  const supabase = createSupabaseAdmin();
+  const { clinicId, staff } = await requirePermission("doctor.view");
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data, error } = await supabase
   .from("doctors")
@@ -103,8 +103,8 @@ export async function getDoctors(): Promise<DoctorTableItem[]> {
 }
 
 export async function getDoctorBranchOptions(): Promise<DoctorBranchOption[]> {
-  const { clinicId } = await requirePermission("doctor.view");
-  const supabase = createSupabaseAdmin();
+  const { clinicId, staff } = await requirePermission("doctor.view");
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data, error } = await supabase
     .from("branches")
@@ -123,7 +123,7 @@ export async function getDoctorBranchOptions(): Promise<DoctorBranchOption[]> {
 
 export async function createDoctor(input: CreateDoctorInput) {
   const { clinicId, staff } = await requirePermission("doctor.create");
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const name = input.name.trim();
   const specialty = input.specialty.trim();
@@ -207,8 +207,8 @@ export async function createDoctor(input: CreateDoctorInput) {
 }
 
 export async function deleteDoctor(doctorId: string) {
-  const { clinicId } = await requirePermission("doctor.delete");
-  const supabase = createSupabaseAdmin();
+  const { clinicId, staff } = await requirePermission("doctor.delete");
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   // Verify ownership before removing any records.
   const { data: doctor, error: doctorError } = await supabase
@@ -312,8 +312,8 @@ export async function getDoctorLimit(): Promise<number> {
 }
 
 export async function getDoctorSchedules(): Promise<DoctorScheduleItem[]> {
-  const { clinicId } = await requirePermission("doctor.view");
-  const supabase = createSupabaseAdmin();
+  const { clinicId, staff } = await requirePermission("doctor.view");
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data: assignments, error: assignmentsError } = await supabase
     .from("doctor_branches")

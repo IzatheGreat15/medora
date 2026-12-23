@@ -17,7 +17,8 @@ async function switchClinicContext(clinicId: string) {
     throw new Error("A valid clinic is required.");
   }
 
-  const { data: clinic, error } = await createSupabaseAdmin()
+  const admin = createSupabaseAdmin({ actorId: staff.id });
+  const { data: clinic, error } = await admin
     .from("clinics")
     .select("id")
     .eq("id", clinicId)
@@ -25,6 +26,23 @@ async function switchClinicContext(clinicId: string) {
 
   if (error || !clinic) {
     throw new Error("The selected clinic could not be found.");
+  }
+
+  // Switching changes no table row, so the audit trigger can't see it:
+  // record it explicitly. Fail closed: no audit entry, no access.
+  const { error: auditError } = await admin.from("audit_logs").insert({
+    clinic_id: clinic.id,
+    actor_staff_id: staff.id,
+    actor_role: "platform_admin",
+    action: "context_switch",
+    table_name: "clinics",
+    record_id: clinic.id,
+    via_admin_override: true,
+  });
+
+  if (auditError) {
+    console.error("Failed to record clinic context switch:", auditError);
+    throw new Error("Could not switch clinics. Please try again.");
   }
 
   await setAdminClinicContext(staff.id, clinic.id);

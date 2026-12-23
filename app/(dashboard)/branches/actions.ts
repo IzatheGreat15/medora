@@ -43,7 +43,7 @@ type BranchInput = {
 
 export async function getBranches(): Promise<Branch[]> {
   const { staff } = await requirePermission("branch.view");
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data, error } = await supabase
     .from("branches")
@@ -108,7 +108,7 @@ export async function createBranch(input: BranchInput) {
     throw new Error("Invalid branch status.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   // Ensure the branch code is unique within this clinic.
   const { data: existingBranch, error: lookupError } = await supabase
@@ -156,7 +156,7 @@ export async function getBranchById(
     throw new Error("Invalid branch ID.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data, error } = await supabase
     .from("branches")
@@ -260,7 +260,7 @@ export async function updateBranch(
     throw new Error("Invalid branch status.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data: existingBranch, error: lookupError } = await supabase
     .from("branches")
@@ -313,7 +313,7 @@ export async function deleteBranch(branchId: string) {
     throw new Error("Invalid branch ID.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   // Clinic scoping prevents deleting another clinic's branch.
   const { data: branch, error: lookupError } = await supabase

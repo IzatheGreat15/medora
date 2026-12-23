@@ -57,7 +57,7 @@ export async function GET() {
         const auth = await requirePlatformAdminApi();
         if (!auth.ok) return auth.response;
 
-        const admin = createSupabaseAdmin();
+        const admin = createSupabaseAdmin({ actorId: auth.staff.id });
 
         const [
             { data: clinics, error: clinicsError },
@@ -178,12 +178,14 @@ export async function GET() {
 export async function POST(request: NextRequest) {
     let clinicId: string | null = null;
     let invitedUserId: string | null = null;
+    let actorId: string | undefined;
 
     try {
         const auth = await requirePlatformAdminApi();
         if (!auth.ok) return auth.response;
         const { user, staff: platformAdmin } = auth;
-        const admin = createSupabaseAdmin();
+        actorId = platformAdmin.id;
+        const admin = createSupabaseAdmin({ actorId });
         const body = await request.json();
 
         const name = String(body.name ?? "").trim();
@@ -353,7 +355,7 @@ export async function POST(request: NextRequest) {
         console.error("POST clinic error:", error);
 
         // Best-effort cleanup if setup failed after creating the clinic.
-        const admin = createSupabaseAdmin();
+        const admin = createSupabaseAdmin(actorId ? { actorId } : undefined);
 
         if (invitedUserId) {
             await admin.auth.admin.deleteUser(invitedUserId);
@@ -381,7 +383,7 @@ export async function PATCH(request: NextRequest) {
         const auth = await requirePlatformAdminApi();
         if (!auth.ok) return auth.response;
         const { user } = auth;
-        const admin = createSupabaseAdmin();
+        const admin = createSupabaseAdmin({ actorId: auth.staff.id });
         const body = await request.json();
 
         const id = String(body.id ?? "");
@@ -489,7 +491,7 @@ export async function DELETE(request: NextRequest) {
         const auth = await requirePlatformAdminApi();
         if (!auth.ok) return auth.response;
         const { user } = auth;
-        const admin = createSupabaseAdmin();
+        const admin = createSupabaseAdmin({ actorId: auth.staff.id });
 
         const id = request.nextUrl.searchParams.get("id");
 

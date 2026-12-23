@@ -2,7 +2,6 @@
 "use server";
 
 import { requirePermission } from "@/lib/auth/require-permission";
-import { createSupabaseAdmin } from "@/lib/supabase/admin";
 export async function resetEmailTemplate(code: string) {
   try {
     const context = await requirePermission("email_template.update");
@@ -14,7 +13,7 @@ export async function resetEmailTemplate(code: string) {
       };
     }
 
-    const adminSupabase = createSupabaseAdmin();
+    const adminSupabase = context.admin;
 
     // Verify that the global default exists.
     const { data: defaultTemplate, error: defaultError } =

@@ -120,7 +120,8 @@ export async function requirePermission(
     user,
     staff,
     clinicId: staff.clinic_id,
-    admin: createSupabaseAdmin(),
+    // Writes through this client are attributed to the caller in audit_logs.
+    admin: createSupabaseAdmin({ actorId: staff.id }),
   };
 }
 

@@ -13,7 +13,7 @@ export async function cancelUpdatedBooking(bookingId: string) {
     };
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorKind: "public" });
 
   // Retrieve the booking.
   const { data: booking, error: fetchError } = await supabase

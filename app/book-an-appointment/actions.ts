@@ -288,7 +288,7 @@ export async function getPublicBookingOptions(
     fail("Please open the booking link provided by your clinic.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorKind: "public" });
 
   const { data: clinic, error: clinicError } = await supabase
     .from("clinics")
@@ -571,7 +571,7 @@ async function getAssignmentAndService(
     fail("This doctor does not offer the selected service at this branch.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorKind: "public" });
 
   const { data: assignment, error } = await supabase
     .from("doctor_branches")
@@ -723,7 +723,7 @@ export async function checkExistingPublicBooking(input: {
   email: string;
   date: string;
 }) {
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorKind: "public" });
 
   const { data, error } = await supabase
     .from("bookings")

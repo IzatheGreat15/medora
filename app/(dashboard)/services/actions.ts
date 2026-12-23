@@ -78,7 +78,7 @@ export async function getServices(): Promise<Service[]> {
     "service.view",
     "You are not authorized to manage services.",
   );
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data, error } = await supabase
     .from("services")
@@ -108,7 +108,7 @@ export async function createService(
     "You are not authorized to manage services.",
   );
   const values = validateServiceInput(input);
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data: existing, error: lookupError } = await supabase
     .from("services")
@@ -165,7 +165,7 @@ export async function updateService(
   }
 
   const values = validateServiceInput(input);
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data: existing, error: lookupError } = await supabase
     .from("services")
@@ -241,7 +241,7 @@ export async function setServiceStatus(
     throw new Error("Invalid service status.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data, error } = await supabase
     .from("services")
@@ -276,7 +276,7 @@ export async function deleteService(serviceId: string): Promise<void> {
     throw new Error("Invalid service ID.");
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data, error } = await supabase
     .from("services")

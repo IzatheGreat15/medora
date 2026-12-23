@@ -126,7 +126,7 @@ export async function GET() {
     const auth = await requirePlatformAdminApi();
     if (!auth.ok) return auth.response;
 
-    const supabase = createSupabaseAdmin();
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data, error } = await supabase
       .from("subscription_plans")
@@ -156,7 +156,7 @@ export async function POST(request: NextRequest) {
 
     const body = (await request.json()) as PlanInput;
     const plan = validatePlan(body);
-    const supabase = createSupabaseAdmin();
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data, error } = await supabase
       .from("subscription_plans")
@@ -215,7 +215,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const plan = validatePlan(body);
-    const supabase = createSupabaseAdmin();
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data, error } = await supabase
       .from("subscription_plans")
@@ -286,7 +286,7 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    const supabase = createSupabaseAdmin();
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data: clinicReference, error: referenceError } =
       await supabase
