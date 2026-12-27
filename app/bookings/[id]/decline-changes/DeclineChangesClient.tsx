@@ -23,11 +23,13 @@ interface Booking {
 interface Props {
   booking: Booking | null;
   initialError: string | null;
+  token?: string;
 }
 
 export default function DeclineChangesClient({
   booking,
   initialError,
+  token = "",
 }: Props) {
   const [cancelled, setCancelled] = useState(
     booking?.status === "Cancelled",
@@ -42,7 +44,7 @@ export default function DeclineChangesClient({
     setError(null);
 
     startTransition(async () => {
-      const result = await cancelUpdatedBooking(booking.id);
+      const result = await cancelUpdatedBooking(booking.id, token);
 
       if (!result.success) {
         setError(result.message || "Something went wrong.");

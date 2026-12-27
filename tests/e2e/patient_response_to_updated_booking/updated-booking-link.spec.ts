@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { createBookingActionToken } from "../../../lib/booking/action-token";
 import { expect, test } from "../fixtures/medora.fixture";
 import { getE2eAdminClient } from "../fixtures/supabase";
+
+function declineChangesUrl(fixture: { bookingId: string; clinicId: string }) {
+  const token = createBookingActionToken({
+    bookingId: fixture.bookingId,
+    clinicId: fixture.clinicId,
+  });
+  return `/bookings/${fixture.bookingId}/decline-changes?token=${token}`;
+}
 
 test("S1.3.1:T3 [NG] - malformed booking ID shows invalid-link alert without cancellation warning", async ({
   page,
@@ -23,7 +32,14 @@ test("S1.3.1:T4 [NG] - absent booking shows not-found alert without cancellation
   e2eDatabaseReady,
 }) => {
   expect(e2eDatabaseReady).toBe(true);
-  await page.goto(`/bookings/${randomUUID()}/decline-changes`);
+  const absentBookingId = randomUUID();
+  const absentToken = createBookingActionToken({
+    bookingId: absentBookingId,
+    clinicId: randomUUID(),
+  });
+  await page.goto(
+    `/bookings/${absentBookingId}/decline-changes?token=${absentToken}`,
+  );
 
   await expect(
     page
@@ -41,7 +57,7 @@ test("S1.3.1:T6 [OK] - cancelled booking shows confirmation and clinic booking l
 }) => {
   const fixture = await seedPatientResponseBooking("Cancelled", true);
 
-  await page.goto(`/bookings/${fixture.bookingId}/decline-changes`);
+  await page.goto(declineChangesUrl(fixture));
 
   await expect(
     page.getByText("Your appointment has been cancelled.", { exact: true }),
@@ -69,7 +85,7 @@ test("S1.3.1:T7 [NG] - pending updated booking cannot be cancelled through the l
 }) => {
   const fixture = await seedPatientResponseBooking("Pending", true);
 
-  await page.goto(`/bookings/${fixture.bookingId}/decline-changes`);
+  await page.goto(declineChangesUrl(fixture));
 
   await expect(
     page
@@ -94,7 +110,7 @@ test("S1.3.2:T11 [OK] - patient reviews and cancels eligible 2-service updated a
     servicesCount: 2,
   });
 
-  await page.goto(`/bookings/${fixture.bookingId}/decline-changes`);
+  await page.goto(declineChangesUrl(fixture));
 
   await expect(
     page.getByRole("heading", { name: "Appointment Details" }),
@@ -137,9 +153,9 @@ test("S1.3.2:T11 [OK] - patient reviews and cancels eligible 2-service updated a
 
   const { data: queuedEmails } = await db
     .from("emails")
-    .select("id")
+    .select("email_type")
     .eq("clinic_id", fixture.clinicId);
-  expect(queuedEmails ?? []).toHaveLength(0);
+  expect(queuedEmails ?? []).toEqual([{ email_type: "booking_cancelled" }]);
 
   await page.getByRole("link", { name: "Book Another Appointment" }).click();
   await expect(page).toHaveURL(
@@ -148,4 +164,39 @@ test("S1.3.2:T11 [OK] - patient reviews and cancels eligible 2-service updated a
   await expect(
     page.getByRole("heading", { name: "Choose a branch" }),
   ).toBeVisible();
+});
+
+test("S1.3.2:T17 [NG] - raw booking link without a signed token is rejected and the booking stays Approved", async ({
+  page,
+  seedPatientResponseBooking,
+}) => {
+  const fixture = await seedPatientResponseBooking("Approved", true);
+
+  await page.goto(`/bookings/${fixture.bookingId}/decline-changes`);
+
+  await expect(
+    page
+      .getByRole("alert")
+      .getByText("This appointment link is invalid or has expired.", {
+        exact: true,
+      }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Confirm Cancellation" }),
+  ).toHaveCount(0);
+  await expect(page.getByText("Patient: Alice E2E Patient")).toHaveCount(0);
+
+  const db = getE2eAdminClient();
+  const { data: persisted } = await db
+    .from("bookings")
+    .select("status")
+    .eq("id", fixture.bookingId)
+    .single();
+  expect(persisted?.status).toBe("Approved");
+
+  const { data: queuedEmails } = await db
+    .from("emails")
+    .select("id")
+    .eq("clinic_id", fixture.clinicId);
+  expect(queuedEmails ?? []).toHaveLength(0);
 });

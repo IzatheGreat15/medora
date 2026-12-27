@@ -17,6 +17,10 @@ vi.mock("@/lib/email", () => ({
 
 import { updateBookingStatus } from "@/app/(dashboard)/bookings/actions";
 import { cancelUpdatedBooking } from "@/app/bookings/[id]/decline-changes/actions";
+import {
+  createBookingActionToken,
+  verifyBookingActionToken,
+} from "@/lib/booking/action-token";
 import { resolveBookingVariables } from "@/lib/email/resolvers/booking";
 import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -26,6 +30,14 @@ import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
 
 const bookingId = "123e4567-e89b-12d3-a456-426614174000";
 const clinicId = "clinic-test";
+const TOKEN_SECRET = "unit-test-booking-token-secret";
+
+function token(overrides: { bookingId?: string; clinicId?: string } = {}) {
+  return createBookingActionToken({
+    bookingId: overrides.bookingId ?? bookingId,
+    clinicId: overrides.clinicId ?? clinicId,
+  });
+}
 
 type EmailTemplateResult = NonNullable<Awaited<ReturnType<typeof getEmailTemplate>>>;
 
@@ -122,6 +134,7 @@ function resolverTables(row = booking()) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("BOOKING_ACTION_TOKEN_SECRET", TOKEN_SECRET);
   vi.mocked(getCurrentStaff).mockResolvedValue({
     user: makeUser("staff-test"),
     staff: {
@@ -162,19 +175,23 @@ describe("updated booking patient response functions", () => {
     });
   });
 
-  it("S1.3.1:T2 [OK] builds the decline-changes URL from the configured app URL and booking ID", async () => {
+  it("S1.3.1:T2 [OK] builds a decline-changes URL with a signed token from the configured app URL and booking ID", async () => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://medora.test");
     installInMemorySupabase(resolverTables());
 
     const variables = await resolveBookingVariables(bookingId);
 
-    expect(variables.decline_url).toBe(
+    const url = new URL(String(variables.decline_url));
+    expect(`${url.origin}${url.pathname}`).toBe(
       `https://medora.test/bookings/${bookingId}/decline-changes`,
     );
+    expect(
+      verifyBookingActionToken(url.searchParams.get("token"), bookingId),
+    ).toEqual({ valid: true, bookingId, clinicId });
   });
 
   it("S1.3.2:T1 [NG] rejects a malformed ID before creating the admin client", async () => {
-    await expect(cancelUpdatedBooking("not-a-uuid")).resolves.toEqual({
+    await expect(cancelUpdatedBooking("not-a-uuid", token())).resolves.toEqual({
       success: false,
       message: "Invalid booking.",
     });
@@ -183,7 +200,7 @@ describe("updated booking patient response functions", () => {
 
   it("S1.3.2:T2 [NG] reports both an absent booking and a fetch error without updating", async () => {
     const absent = installInMemorySupabase({ bookings: [] });
-    await expect(cancelUpdatedBooking(bookingId)).resolves.toEqual({
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
       success: false,
       message: "We couldn't find this appointment.",
     });
@@ -197,7 +214,7 @@ describe("updated booking patient response functions", () => {
           call.table === "bookings" ? "fetch failed" : undefined,
       },
     );
-    await expect(cancelUpdatedBooking(bookingId)).resolves.toEqual({
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
       success: false,
       message: "We couldn't find this appointment.",
     });
@@ -210,7 +227,7 @@ describe("updated booking patient response functions", () => {
       bookings: [booking({ status: "Cancelled" })],
     });
 
-    await expect(cancelUpdatedBooking(bookingId)).resolves.toEqual({
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
       success: true,
       alreadyCancelled: true,
     });
@@ -224,7 +241,7 @@ describe("updated booking patient response functions", () => {
       booking({ status: "Approved", is_updated: false }),
     ]) {
       const database = installInMemorySupabase({ bookings: [row] });
-      await expect(cancelUpdatedBooking(bookingId)).resolves.toEqual({
+      await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
         success: false,
         message: "This appointment cannot be cancelled through this link.",
       });
@@ -233,12 +250,16 @@ describe("updated booking patient response functions", () => {
     }
   });
 
-  it("S1.3.2:T5 [OK] conditionally cancels an eligible booking without patient identity or email delivery", async () => {
+  it("S1.3.2:T5 [OK] conditionally cancels an eligible booking scoped to its clinic and queues the booking_cancelled email", async () => {
+    vi.mocked(getEmailTemplate).mockResolvedValue({
+      ...makeEmailTemplate("cancelled-template"),
+      code: "booking_cancelled",
+    });
     const database = installInMemorySupabase({
       bookings: [booking({ status: "Approved", is_updated: true })],
     });
 
-    await expect(cancelUpdatedBooking(bookingId)).resolves.toEqual({
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
       success: true,
       alreadyCancelled: false,
     });
@@ -247,10 +268,19 @@ describe("updated booking patient response functions", () => {
     expect(database.calls[1].update).toEqual({ status: "Cancelled" });
     expect(database.calls[1].filters).toEqual([
       ["eq", "id", bookingId],
+      ["eq", "clinic_id", clinicId],
       ["eq", "status", "Approved"],
       ["eq", "is_updated", true],
     ]);
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(getEmailTemplate).toHaveBeenCalledWith("booking_cancelled", clinicId);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledWith({
+      templateId: "cancelled-template",
+      clinicId,
+      to: "alice@example.test",
+      recipientName: "Alice Patient",
+      resolverIds: { id_booking: bookingId },
+    });
   });
 
   it("S1.3.2:T6 [NG] reports a database error from the conditional cancellation update", async () => {
@@ -262,7 +292,7 @@ describe("updated booking patient response functions", () => {
     );
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    await expect(cancelUpdatedBooking(bookingId)).resolves.toEqual({
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
       success: false,
       message: "Unable to cancel your appointment. Please try again.",
     });
@@ -275,11 +305,93 @@ describe("updated booking patient response functions", () => {
       { returnNoUpdatedRow: true },
     );
 
-    await expect(cancelUpdatedBooking(bookingId)).resolves.toEqual({
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
       success: false,
       message:
         "This appointment could not be cancelled. Please refresh the page.",
     });
     expect(database.calls).toHaveLength(2);
+  });
+
+  it.each([
+    { variant: "missing", value: () => undefined },
+    { variant: "empty", value: () => "" },
+    { variant: "malformed", value: () => "not-a-token" },
+    { variant: "tampered signature", value: () => `${token().split(".")[0]}.AAAA` },
+    {
+      variant: "issued for another booking",
+      value: () =>
+        token({ bookingId: "123e4567-e89b-12d3-a456-426614174999" }),
+    },
+  ])(
+    "S1.3.2:T12 [NG] rejects a $variant token without reading or updating any booking",
+    async ({ value }) => {
+      await expect(
+        cancelUpdatedBooking(bookingId, value() as unknown as string),
+      ).resolves.toEqual({
+        success: false,
+        message: "This appointment link is invalid or has expired.",
+      });
+      expect(createSupabaseAdmin).not.toHaveBeenCalled();
+      expect(sendEmail).not.toHaveBeenCalled();
+    },
+  );
+
+  it("S1.3.2:T13 [NG] rejects an expired token without reading or updating any booking", async () => {
+    const expired = createBookingActionToken(
+      { bookingId, clinicId },
+      { now: Date.now() - 60 * 24 * 60 * 60 * 1000 },
+    );
+
+    await expect(cancelUpdatedBooking(bookingId, expired)).resolves.toEqual({
+      success: false,
+      message: "This appointment link is invalid or has expired.",
+    });
+    expect(createSupabaseAdmin).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("S1.3.2:T14 [NG] rejects a token whose clinic does not match the booking and leaves it unchanged", async () => {
+    const database = installInMemorySupabase({
+      bookings: [booking({ status: "Approved", is_updated: true })],
+    });
+
+    await expect(
+      cancelUpdatedBooking(bookingId, token({ clinicId: "other-clinic" })),
+    ).resolves.toEqual({
+      success: false,
+      message: "We couldn't find this appointment.",
+    });
+    expect(database.tables.bookings[0].status).toBe("Approved");
+    expect(database.calls.every((call) => call.update === undefined)).toBe(true);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("S1.3.2:T15 [OK] still cancels and succeeds without sending when no booking_cancelled template exists", async () => {
+    vi.mocked(getEmailTemplate).mockResolvedValue(null);
+    const database = installInMemorySupabase({
+      bookings: [booking({ status: "Approved", is_updated: true })],
+    });
+
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
+      success: true,
+      alreadyCancelled: false,
+    });
+    expect(database.tables.bookings[0].status).toBe("Cancelled");
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("S1.3.2:T16 [NG] keeps the cancellation and reports success when the email cannot be sent", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error("smtp down"));
+    const database = installInMemorySupabase({
+      bookings: [booking({ status: "Approved", is_updated: true })],
+    });
+
+    await expect(cancelUpdatedBooking(bookingId, token())).resolves.toEqual({
+      success: true,
+      alreadyCancelled: false,
+    });
+    expect(database.tables.bookings[0].status).toBe("Cancelled");
   });
 });

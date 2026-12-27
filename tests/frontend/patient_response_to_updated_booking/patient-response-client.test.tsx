@@ -138,4 +138,30 @@ describe("updated booking response client", () => {
       await screen.findByRole("button", { name: "Confirm Cancellation" }),
     ).toBeEnabled();
   });
+
+  it("S1.3.2:T18 [OK] submits the signed link token together with the booking ID when cancellation is confirmed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(cancelUpdatedBooking).mockResolvedValue({
+      success: true,
+      alreadyCancelled: false,
+    });
+    render(
+      <DeclineChangesClient
+        booking={booking}
+        initialError={null}
+        token="signed-token"
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Confirm Cancellation" }),
+    );
+
+    await waitFor(() => {
+      expect(cancelUpdatedBooking).toHaveBeenCalledWith(
+        booking.id,
+        "signed-token",
+      );
+    });
+  });
 });
