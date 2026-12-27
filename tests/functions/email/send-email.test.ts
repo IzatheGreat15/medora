@@ -17,13 +17,19 @@ import { installInMemorySupabase } from "../../helpers/supabase-double";
 const CLINIC_ID = "11111111-1111-4111-8111-111111111111";
 const TEMPLATE_ID = "22222222-2222-4222-8222-222222222222";
 
-function setup() {
+function setup(
+  preferences?: Record<string, boolean>,
+  templateCode = "booking_received",
+) {
   return installInMemorySupabase({
+    clinic_settings: preferences
+      ? [{ clinic_id: CLINIC_ID, notification_preferences: preferences }]
+      : [],
     email_templates: [
       {
         id: TEMPLATE_ID,
         clinic_id: null,
-        code: "booking_received",
+        code: templateCode,
         name: "Booking received",
         subject: "Hello {{patient_name}}",
         body: "<p>Hi {{patient_name}}</p>",
@@ -108,5 +114,88 @@ describe("sendEmail status reporting", () => {
     expect(result.success).toBe(false);
     expect(db.tables.emails).toHaveLength(0);
     expect(processEmailQueue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["booking_received", "booking_received"],
+    ["booking_approved", "booking_confirmed"],
+    ["booking_updated", "booking_rescheduled"],
+    ["booking_declined", "booking_cancelled"],
+    ["booking_cancelled", "booking_cancelled"],
+  ])(
+    "[NG] skips %s without queueing when %s is switched off",
+    async (code, preference) => {
+      const db = setup({ [preference]: false }, code);
+
+      const result = await send();
+
+      expect(result).toEqual({ success: true, status: "skipped" });
+      expect(db.tables.emails).toHaveLength(0);
+      expect(processEmailQueue).not.toHaveBeenCalled();
+    },
+  );
+
+  it("[OK] still queues the email when only an unrelated preference is off", async () => {
+    const db = setup({ booking_confirmed: false, booking_received: true });
+    setQueuedRowStatus(db, "sent");
+
+    const result = await send();
+
+    expect(result.status).toBe("sent");
+    expect(db.tables.emails).toHaveLength(1);
+  });
+
+  it("[OK] queues the email when the clinic has no settings row", async () => {
+    const db = setup();
+    setQueuedRowStatus(db, "sent");
+
+    const result = await send();
+
+    expect(result.status).toBe("sent");
+    expect(db.tables.emails).toHaveLength(1);
+  });
+
+  it("[OK] fails open and queues the email when preferences cannot be read", async () => {
+    const db = installInMemorySupabase(
+      {
+        email_templates: [
+          {
+            id: TEMPLATE_ID,
+            clinic_id: null,
+            code: "booking_received",
+            name: "Booking received",
+            subject: "Hello",
+            body: "<p>Hi</p>",
+            is_active: true,
+          },
+        ],
+        emails: [],
+      },
+      { errors: { "clinic_settings:select": "settings down" } },
+    );
+    setQueuedRowStatus(db as unknown as ReturnType<typeof setup>, "sent");
+
+    const result = await send();
+
+    expect(result.status).toBe("sent");
+    expect(db.tables.emails).toHaveLength(1);
+  });
+
+  it("[OK] never applies booking preferences to non-booking emails", async () => {
+    const db = setup(
+      {
+        booking_received: false,
+        booking_confirmed: false,
+        booking_rescheduled: false,
+        booking_cancelled: false,
+      },
+      "staff_welcome",
+    );
+    setQueuedRowStatus(db, "sent");
+
+    const result = await send();
+
+    expect(result.status).toBe("sent");
+    expect(db.tables.emails).toHaveLength(1);
   });
 });

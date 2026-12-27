@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import { processEmailQueue } from "./process-email-queue";
 import { redactSensitiveEmailContent } from "./redact-sensitive-email";
+import { isEmailNotificationEnabled } from "./notification-preferences";
 
 export async function sendEmail({
   templateId,
@@ -61,6 +62,11 @@ export async function sendEmail({
       template.clinic_id !== clinicId
     ) {
       throw new Error("Email template does not belong to this clinic.");
+    }
+
+    // Respect the clinic's notification preferences before doing any work.
+    if (clinicId && !(await isEmailNotificationEnabled(clinicId, template.code))) {
+      return { success: true, status: "skipped" };
     }
 
     // Resolve variables using supplied record IDs.
