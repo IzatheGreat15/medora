@@ -121,15 +121,29 @@ export async function sendEmail({
       );
     }
 
-    // Process the email queue in the background. This is a best-effort attempt to send emails immediately after they are queued, but it does not block the response to the caller.
-    let status = "queued";
+    // Best-effort immediate delivery. The queue may hold other rows and
+    // processEmailQueue() records per-row failures instead of throwing, so
+    // the result is read back from this email's own persisted row.
+    let status: string = "queued";
     try {
       await processEmailQueue();
-      status = "sent";
     } catch (error) {
       // Do not fail the original operation just because
       // email processing encountered an unexpected error.
       console.error("Email queue processing error:", error);
+    }
+
+    const { data: persisted, error: statusError } = await supabase
+      .from("emails")
+      .select("status")
+      .eq("id", emailRecord.id)
+      .eq("clinic_id", clinicId)
+      .maybeSingle();
+
+    if (statusError) {
+      console.error("Unable to read email status:", statusError.message);
+    } else if (persisted?.status) {
+      status = persisted.status;
     }
 
     return {
