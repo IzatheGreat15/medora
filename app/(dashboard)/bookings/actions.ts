@@ -272,44 +272,60 @@ export async function updateBookingStatus(
       "This booking is no longer pending or is unavailable.",
     );
   }
-  // 2. Get the appropriate email template.
-  const templateCode =
-    status === "Rejected"
-      ? "booking_declined"
-      : data.is_updated
-        ? "booking_updated"
-        : "booking_approved";
-  const emailTemplate = await getEmailTemplate(
-    templateCode,
-    clinicId,
-  );
-  // 3. Only fetch booking details if an email template exists.
-  if (emailTemplate) {
-    const { data: booking, error: bookingError } = await supabase
-      .from("bookings")
-      .select(`
-        id,
-        patient_full_name,
-        patient_email
-      `)
-      .eq("id", bookingId)
-      .eq("clinic_id", clinicId)
-      .single();
-    if (bookingError || !booking) {
-      console.error("Failed to fetch booking details:", bookingError);
-      throw new Error("Unable to retrieve booking details for email.");
+  // 2. Notify the patient. The status change is already persisted, so any
+  // email failure is logged and must not fail the action.
+  try {
+    const templateCode =
+      status === "Rejected"
+        ? "booking_declined"
+        : data.is_updated
+          ? "booking_updated"
+          : "booking_approved";
+    const emailTemplate = await getEmailTemplate(templateCode, clinicId);
+
+    // Only fetch booking details if an email template exists.
+    if (emailTemplate) {
+      const { data: booking, error: bookingError } = await supabase
+        .from("bookings")
+        .select(`
+          id,
+          patient_full_name,
+          patient_email
+        `)
+        .eq("id", bookingId)
+        .eq("clinic_id", clinicId)
+        .single();
+
+      if (bookingError || !booking) {
+        throw new Error(
+          `Unable to retrieve booking details for email: ${bookingError?.message ?? "not found"}`,
+        );
+      }
+
+      const result = await sendEmail({
+        templateId: emailTemplate.id,
+        clinicId,
+        to: booking.patient_email,
+        recipientName: booking.patient_full_name,
+        resolverIds: {
+          id_booking: booking.id,
+        },
+      });
+
+      if (!result?.success) {
+        console.error(
+          `Failed to queue ${templateCode} email:`,
+          result?.error,
+        );
+      }
     }
-    // 4. Send email.
-    await sendEmail({
-      templateId: emailTemplate.id,
-      clinicId,
-      to: booking.patient_email,
-      recipientName: booking.patient_full_name,
-      resolverIds: {
-        id_booking: booking.id,
-      },
-    });
+  } catch (emailError) {
+    console.error(
+      `Failed to send booking ${status.toLowerCase()} email:`,
+      emailError,
+    );
   }
+
   return {
     success: true,
   };

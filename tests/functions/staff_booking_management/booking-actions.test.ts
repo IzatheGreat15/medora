@@ -530,20 +530,27 @@ describe("staff booking actions", () => {
     expect(noTpl.calls.filter((c) => c.table === "bookings")).toHaveLength(1);
   });
 
-  it("S1.2.2:T9 [NG] propagates recipient lookup and sendEmail failures after approval", async () => {
+  it("S1.2.2:T9 [NG] keeps the approval and returns success when recipient lookup fails or sendEmail rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(getEmailTemplate).mockResolvedValue(makeEmailTemplate("template"));
-    installInMemorySupabase(fixtures(), {
-      errors: { "bookings:select": "oops" },
+    const lookupFails = installInMemorySupabase(fixtures(), {
+      errorForCall: (call) =>
+        call.table === "bookings" && call.operation === "select"
+          ? "oops"
+          : null,
     });
-    await expect(updateBookingStatus(id, "Approved")).rejects.toThrow(
-      "Unable to retrieve booking details for email.",
-    );
+    await expect(updateBookingStatus(id, "Approved")).resolves.toEqual({
+      success: true,
+    });
+    expect(lookupFails.tables.bookings[0].status).toBe("Approved");
+    expect(sendEmail).not.toHaveBeenCalled();
 
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error("delivery failed"));
-    installInMemorySupabase(fixtures());
-    await expect(updateBookingStatus(id, "Approved")).rejects.toThrow(
-      "delivery failed",
-    );
+    const sendFails = installInMemorySupabase(fixtures());
+    await expect(updateBookingStatus(id, "Approved")).resolves.toEqual({
+      success: true,
+    });
+    expect(sendFails.tables.bookings[0].status).toBe("Approved");
   });
 
   it("S1.2.3:T4 [OK] chooses booking_declined template and sends when present or skips when missing", async () => {
@@ -584,18 +591,18 @@ describe("staff booking actions", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
-  it("S1.2.3:T8 [NG] propagates sendEmail failure after decline", async () => {
+  it("S1.2.3:T8 [NG] keeps the rejection and returns success when sendEmail fails after decline", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(getEmailTemplate).mockResolvedValue(
       makeEmailTemplate("template", "booking_declined"),
     );
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error("delivery failed"));
-    installInMemorySupabase(fixtures());
+    const db = installInMemorySupabase(fixtures());
 
     await expect(
       updateBookingStatus(id, "Rejected", "Doctor unavailable"),
-    ).rejects.toThrow(
-      "delivery failed",
-    );
+    ).resolves.toEqual({ success: true });
+    expect(db.tables.bookings[0].status).toBe("Rejected");
   });
 
   it("S1.2.3:T5 [OK] persists Rejected status and returns success", async () => {
