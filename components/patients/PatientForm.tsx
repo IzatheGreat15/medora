@@ -35,6 +35,8 @@ type PatientFormProps = {
   compact?: boolean;
   /** Renders the sections without card borders, shadow or padding (for use inside a modal). */
   bare?: boolean;
+  /** Places personal information and contact details side by side (stacked on small screens). */
+  split?: boolean;
   onSubmit: (input: PatientInput) => Promise<SubmitResult>;
   onCancel: () => void;
 };
@@ -50,6 +52,7 @@ export default function PatientForm({
   today,
   compact = false,
   bare = false,
+  split = false,
   onSubmit,
   onCancel,
 }: PatientFormProps) {
@@ -157,83 +160,85 @@ export default function PatientForm({
         </div>
       ) : null}
 
-      <section className={sectionClass}>
-        <h2 className="mb-4 text-base font-semibold text-[#173F35]">
-          Personal information
-        </h2>
-        <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-3"}>
-          {field("firstName", "First name", { required: true, autoComplete: "off" })}
-          {field("middleName", "Middle name", { autoComplete: "off" })}
-          {field("lastName", "Last name", { required: true, autoComplete: "off" })}
-        </div>
-
-        <div className={compact ? "mt-4 grid gap-4 sm:grid-cols-2" : "mt-4 grid gap-4 sm:grid-cols-3"}>
-          {field("birthday", "Birthday", {
-            type: "date",
-            required: true,
-            max: today,
-          })}
-
-          <div>
-            <p className={labelClass} id={`${formId}-age-label`}>
-              Age
-            </p>
-            <output
-              aria-labelledby={`${formId}-age-label`}
-              className="flex min-h-[46px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-600"
-            >
-              {age || "Calculated from the birthday"}
-            </output>
+      <div className={split ? "grid items-start gap-6 md:grid-cols-2" : "space-y-6"}>
+        <section className={sectionClass}>
+          <h2 className="mb-4 text-base font-semibold text-[#173F35]">
+            Personal information
+          </h2>
+          <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-3"}>
+            {field("firstName", "First name", { required: true, autoComplete: "off" })}
+            {field("middleName", "Middle name", { autoComplete: "off" })}
+            {field("lastName", "Last name", { required: true, autoComplete: "off" })}
           </div>
 
-          <div className={compact ? "sm:col-span-2" : undefined}>
-            <label htmlFor={sexId} className={labelClass}>
-              Sex<span aria-hidden="true"> *</span>
-            </label>
-            <select
-              id={sexId}
-              name="sex"
-              value={values.sex}
-              required
-              disabled={saving}
-              aria-invalid={errors.sex ? true : undefined}
-              aria-describedby={errors.sex ? `${sexId}-error` : undefined}
-              onChange={(event) => setField("sex", event.target.value)}
-              className={inputClass}
-            >
-              <option value="">Select sex</option>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-            </select>
-            {errors.sex ? (
-              <p id={`${sexId}-error`} className="mt-1.5 text-xs text-rose-600">
-                {errors.sex}
+          <div className={compact ? "mt-4 grid gap-4 sm:grid-cols-2" : "mt-4 grid gap-4 sm:grid-cols-3"}>
+            {field("birthday", "Birthday", {
+              type: "date",
+              required: true,
+              max: today,
+            })}
+
+            <div>
+              <p className={labelClass} id={`${formId}-age-label`}>
+                Age
               </p>
-            ) : null}
-          </div>
-        </div>
-      </section>
+              <output
+                aria-labelledby={`${formId}-age-label`}
+                className="flex min-h-[46px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-600"
+              >
+                {age || "Calculated from the birthday"}
+              </output>
+            </div>
 
-      <section className={sectionClass}>
-        <h2 className="mb-4 text-base font-semibold text-[#173F35]">
-          Contact details
-        </h2>
-        <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}>
-          {field("mobile", "Mobile number", {
-            type: "tel",
-            placeholder: "09XX XXX XXXX",
-            autoComplete: "off",
-          })}
-          {field("email", "Email", {
-            type: "email",
-            placeholder: "name@example.com",
-            autoComplete: "off",
-          })}
-        </div>
-        <div className="mt-4">
-          {field("address", "Address", { autoComplete: "off" })}
-        </div>
-      </section>
+            <div className={compact ? "sm:col-span-2" : undefined}>
+              <label htmlFor={sexId} className={labelClass}>
+                Sex<span aria-hidden="true"> *</span>
+              </label>
+              <select
+                id={sexId}
+                name="sex"
+                value={values.sex}
+                required
+                disabled={saving}
+                aria-invalid={errors.sex ? true : undefined}
+                aria-describedby={errors.sex ? `${sexId}-error` : undefined}
+                onChange={(event) => setField("sex", event.target.value)}
+                className={inputClass}
+              >
+                <option value="">Select sex</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+              </select>
+              {errors.sex ? (
+                <p id={`${sexId}-error`} className="mt-1.5 text-xs text-rose-600">
+                  {errors.sex}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        <section className={sectionClass}>
+          <h2 className="mb-4 text-base font-semibold text-[#173F35]">
+            Contact details
+          </h2>
+          <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}>
+            {field("mobile", "Mobile number", {
+              type: "tel",
+              placeholder: "09XX XXX XXXX",
+              autoComplete: "off",
+            })}
+            {field("email", "Email", {
+              type: "email",
+              placeholder: "name@example.com",
+              autoComplete: "off",
+            })}
+          </div>
+          <div className="mt-4">
+            {field("address", "Address", { autoComplete: "off" })}
+          </div>
+        </section>
+      </div>
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button

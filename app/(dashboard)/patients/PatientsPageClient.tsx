@@ -259,7 +259,7 @@ export default function PatientsPageClient() {
             role="dialog"
             aria-modal="true"
             aria-labelledby={createTitleId}
-            className="my-4 w-full max-w-2xl rounded-2xl bg-slate-50 p-5 shadow-2xl sm:p-6"
+            className="my-4 w-full max-w-4xl rounded-2xl bg-slate-50 p-5 shadow-2xl sm:p-6"
           >
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
@@ -283,6 +283,7 @@ export default function PatientsPageClient() {
             <PatientForm
               compact
               bare
+              split
               submitLabel="Add patient"
               onSubmit={async (input) => {
                 const result = await createPatient(input);
