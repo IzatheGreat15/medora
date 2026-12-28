@@ -20,6 +20,7 @@ const pageTitles: Record<string, string> = {
   "/bookings": "Bookings",
   "/branches": "Branches",
   "/doctors": "Doctors",
+  "/patients": "Patients",
   "/services": "Services",
   "/settings": "Settings",
   "/support": "Help & support",
