@@ -114,22 +114,30 @@ export function validatePatientInput(
   };
 }
 
+export type HistoryServiceLineInput = {
+  doctorId: string;
+  serviceId: string;
+};
+
 export type HistoryEntryInput = {
   entryDate: string;
-  title: string;
+  services: HistoryServiceLineInput[];
   details: string;
 };
 
 export type ValidHistoryEntry = {
   entry_date: string;
-  title: string;
   details: string | null;
+  services: { doctor_id: string; service_id: string }[];
 };
 
 export type HistoryFieldErrors = Partial<Record<keyof HistoryEntryInput, string>>;
 
-const TITLE_MAX = 120;
 const DETAILS_MAX = 4000;
+export const MAX_HISTORY_SERVICE_LINES = 10;
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function validateHistoryEntryInput(
   input: unknown,
@@ -138,13 +146,13 @@ export function validateHistoryEntryInput(
   const errors: HistoryFieldErrors = {};
 
   if (!input || typeof input !== "object") {
-    return { ok: false, errors: { title: "Invalid history entry." } };
+    return { ok: false, errors: { services: "Invalid history entry." } };
   }
 
   const raw = input as Record<string, unknown>;
   const entryDate = text(raw.entryDate);
-  const title = text(raw.title);
   const details = text(raw.details);
+  const rawLines = Array.isArray(raw.services) ? raw.services : [];
 
   if (!entryDate) errors.entryDate = "Please enter the date.";
   else if (!isValidIsoDate(entryDate))
@@ -152,9 +160,35 @@ export function validateHistoryEntryInput(
   else if (entryDate > today)
     errors.entryDate = "The date cannot be in the future.";
 
-  if (!title) errors.title = "Please enter a title.";
-  else if (title.length > TITLE_MAX)
-    errors.title = `The title cannot exceed ${TITLE_MAX} characters.`;
+  const lines: { doctor_id: string; service_id: string }[] = [];
+
+  if (rawLines.length === 0) {
+    errors.services = "Please add at least one doctor and service.";
+  } else if (rawLines.length > MAX_HISTORY_SERVICE_LINES) {
+    errors.services = `An entry can have at most ${MAX_HISTORY_SERVICE_LINES} doctor and service lines.`;
+  } else {
+    const seen = new Set<string>();
+
+    for (const line of rawLines) {
+      const record = (line ?? {}) as Record<string, unknown>;
+      const doctorId = text(record.doctorId);
+      const serviceId = text(record.serviceId);
+
+      if (!UUID_PATTERN.test(doctorId) || !UUID_PATTERN.test(serviceId)) {
+        errors.services = "Please select a doctor and a service for every line.";
+        break;
+      }
+
+      const key = `${doctorId}:${serviceId}`.toLowerCase();
+      if (seen.has(key)) {
+        errors.services = "The same doctor and service is listed twice.";
+        break;
+      }
+
+      seen.add(key);
+      lines.push({ doctor_id: doctorId, service_id: serviceId });
+    }
+  }
 
   if (details.length > DETAILS_MAX)
     errors.details = `The details cannot exceed ${DETAILS_MAX} characters.`;
@@ -167,8 +201,8 @@ export function validateHistoryEntryInput(
     ok: true,
     value: {
       entry_date: entryDate,
-      title,
       details: details || null,
+      services: lines,
     },
   };
 }

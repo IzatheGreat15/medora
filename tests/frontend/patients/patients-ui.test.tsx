@@ -40,6 +40,7 @@ vi.mock("@/app/(dashboard)/patients/actions", () => ({
   deletePatientHistoryEntry: vi.fn(),
   uploadPatientHistoryFile: vi.fn(),
   getPatientHistoryFileUrl: vi.fn(),
+  getPatientHistoryOptions: vi.fn(),
   deletePatientHistoryFile: vi.fn(),
 }));
 
@@ -50,6 +51,7 @@ import {
   getPatient,
   getPatientHistory,
   getPatientHistoryFileUrl,
+  getPatientHistoryOptions,
   getPatients,
   updatePatient,
   uploadPatientHistoryFile,
@@ -89,10 +91,18 @@ function entry(overrides: Partial<PatientHistoryEntry> = {}): PatientHistoryEntr
     id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
     patientId: PATIENT_ID,
     entryDate: "2026-12-10",
-    title: "Initial consultation",
     details: "First visit.",
     createdAt: "2026-12-10T00:00:00Z",
     updatedAt: "2026-12-10T00:00:00Z",
+    services: [
+      {
+        id: "10000000-0000-4000-8000-000000000201",
+        doctorId: "10000000-0000-4000-8000-000000000001",
+        serviceId: "10000000-0000-4000-8000-000000000011",
+        doctorName: "Dr. Reyes",
+        serviceName: "Cleaning",
+      },
+    ],
     files: [],
     ...overrides,
   };
@@ -102,7 +112,38 @@ beforeEach(() => {
   vi.resetAllMocks();
   routeParams = { id: PATIENT_ID };
   vi.mocked(getPatientHistory).mockResolvedValue([]);
+  vi.mocked(getPatientHistoryOptions).mockResolvedValue({
+    ok: true,
+    doctors: [
+      {
+        doctorId: "10000000-0000-4000-8000-000000000002",
+        doctorName: "Dr. Lim",
+        services: [{ serviceId: "10000000-0000-4000-8000-000000000012", serviceName: "Filling" }],
+      },
+      {
+        doctorId: "10000000-0000-4000-8000-000000000001",
+        doctorName: "Dr. Reyes",
+        services: [
+          { serviceId: "10000000-0000-4000-8000-000000000011", serviceName: "Cleaning" },
+          { serviceId: "10000000-0000-4000-8000-000000000012", serviceName: "Filling" },
+        ],
+      },
+    ],
+  });
 });
+
+/** Picks the doctor and service of a line in the open add/edit entry form. */
+async function pickLine(
+  user: ReturnType<typeof userEvent.setup>,
+  line: number,
+  doctor: string,
+  service: string,
+) {
+  const doctorSelect = await screen.findByLabelText(`Doctor ${line}`);
+  await waitFor(() => expect(doctorSelect).toBeEnabled());
+  await user.selectOptions(doctorSelect, doctor);
+  await user.selectOptions(screen.getByLabelText(`Service ${line}`), service);
+}
 afterEach(cleanup);
 
 describe("patient form", () => {
@@ -340,7 +381,7 @@ describe("edit patient page", () => {
 
     expect(await screen.findByLabelText(/First name/)).toHaveValue("Maria");
     expect(await screen.findByRole("heading", { name: "Patient history" })).toBeInTheDocument();
-    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+    expect(await screen.findByText("Dr. Reyes")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add history entry" })).toBeInTheDocument();
     expect(getPatientHistory).toHaveBeenCalledWith(PATIENT_ID);
   });
@@ -356,32 +397,44 @@ describe("edit patient page", () => {
 });
 
 describe("patient history section", () => {
-  it("S10.1.5:T12 [OK] shows existing entries and adds a new entry through the form", async () => {
+  it("S10.1.5:T12 [OK] shows existing entries and adds a new entry with a doctor and service", async () => {
     const user = userEvent.setup();
     vi.mocked(getPatientHistory)
       .mockResolvedValueOnce([entry()])
-      .mockResolvedValueOnce([entry({ id: "new", title: "Cleaning", entryDate: "2026-12-20" }), entry()]);
+      .mockResolvedValueOnce([
+        entry({
+          id: "new",
+          entryDate: "2026-12-20",
+          services: [
+            { id: "n1", doctorId: "10000000-0000-4000-8000-000000000002", serviceId: "10000000-0000-4000-8000-000000000012", doctorName: "Dr. Lim", serviceName: "Filling" },
+          ],
+        }),
+        entry(),
+      ]);
     vi.mocked(addPatientHistoryEntry).mockResolvedValue({
       ok: true,
-      entry: entry({ id: "new", title: "Cleaning" }),
+      entry: entry({ id: "new" }),
     });
 
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
 
-    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+    expect(await screen.findByText("Dr. Reyes")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add history entry" }));
-    await user.type(screen.getByLabelText("Title"), "Cleaning");
-    await user.type(screen.getByLabelText("Details"), "Routine cleaning.");
+    await pickLine(user, 1, "10000000-0000-4000-8000-000000000002", "10000000-0000-4000-8000-000000000012");
+    await user.type(screen.getByLabelText("Details"), "Routine filling.");
     await user.click(screen.getByRole("button", { name: "Add entry" }));
 
     await waitFor(() =>
       expect(addPatientHistoryEntry).toHaveBeenCalledWith(
         PATIENT_ID,
-        expect.objectContaining({ title: "Cleaning", details: "Routine cleaning." }),
+        expect.objectContaining({
+          services: [{ doctorId: "10000000-0000-4000-8000-000000000002", serviceId: "10000000-0000-4000-8000-000000000012" }],
+          details: "Routine filling.",
+        }),
       ),
     );
-    expect(await screen.findByText("Cleaning")).toBeInTheDocument();
+    expect(await screen.findByText("Dr. Lim")).toBeInTheDocument();
   });
 
   it("S10.1.5:T13 [NG] hides the add, edit and delete controls when the user cannot edit", async () => {
@@ -389,13 +442,13 @@ describe("patient history section", () => {
 
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit={false} />);
 
-    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+    expect(await screen.findByText("Dr. Reyes")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add history entry" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Edit history entry/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Delete history entry/ })).not.toBeInTheDocument();
   });
 
-  it("S10.1.5:T14 [NG] blocks saving an entry without a title and shows the field error", async () => {
+  it("S10.1.5:T14 [NG] blocks saving an entry without a doctor and service and shows the field error", async () => {
     const user = userEvent.setup();
     vi.mocked(getPatientHistory).mockResolvedValue([]);
 
@@ -405,7 +458,72 @@ describe("patient history section", () => {
     await user.click(screen.getByRole("button", { name: "Add entry" }));
 
     expect(addPatientHistoryEntry).not.toHaveBeenCalled();
-    expect(screen.getByText("Please enter a title.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Please select a doctor and a service for every line."),
+    ).toBeInTheDocument();
+  });
+
+  it("S10.1.5:T23 [OK] offers only the chosen doctor's services in the service list", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatientHistory).mockResolvedValue([]);
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    await user.click(await screen.findByRole("button", { name: "Add history entry" }));
+    const doctorSelect = await screen.findByLabelText("Doctor 1");
+    await waitFor(() => expect(doctorSelect).toBeEnabled());
+
+    expect(screen.getByLabelText("Service 1")).toBeDisabled();
+
+    await user.selectOptions(doctorSelect, "10000000-0000-4000-8000-000000000002");
+    expect(
+      within(screen.getByLabelText("Service 1")).getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["Select service", "Filling"]);
+
+    await user.selectOptions(doctorSelect, "10000000-0000-4000-8000-000000000001");
+    expect(
+      within(screen.getByLabelText("Service 1")).getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["Select service", "Cleaning", "Filling"]);
+  });
+
+  it("S10.1.5:T24 [OK] records several doctor and service lines on one entry", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatientHistory).mockResolvedValue([]);
+    vi.mocked(addPatientHistoryEntry).mockResolvedValue({ ok: true, entry: entry({ id: "new" }) });
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    await user.click(await screen.findByRole("button", { name: "Add history entry" }));
+    await pickLine(user, 1, "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000011");
+    await user.click(screen.getByRole("button", { name: "Add another service" }));
+    await pickLine(user, 2, "10000000-0000-4000-8000-000000000002", "10000000-0000-4000-8000-000000000012");
+    await user.click(screen.getByRole("button", { name: "Add entry" }));
+
+    await waitFor(() =>
+      expect(addPatientHistoryEntry).toHaveBeenCalledWith(
+        PATIENT_ID,
+        expect.objectContaining({
+          services: [
+            { doctorId: "10000000-0000-4000-8000-000000000001", serviceId: "10000000-0000-4000-8000-000000000011" },
+            { doctorId: "10000000-0000-4000-8000-000000000002", serviceId: "10000000-0000-4000-8000-000000000012" },
+          ],
+        }),
+      ),
+    );
+  });
+
+  it("S10.1.5:T26 [NG] tells the user when no doctor is scheduled on the chosen date", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatientHistory).mockResolvedValue([]);
+    vi.mocked(getPatientHistoryOptions).mockResolvedValue({ ok: true, doctors: [] });
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    await user.click(await screen.findByRole("button", { name: "Add history entry" }));
+
+    expect(
+      await screen.findByText("No doctor is scheduled to work on the selected day. Choose another date."),
+    ).toBeInTheDocument();
   });
 });
 
@@ -419,7 +537,7 @@ describe("patient detail page", () => {
     expect(await screen.findByRole("heading", { name: "Maria Santos Cruz" })).toBeInTheDocument();
     expect(screen.getByText("09171234567")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Patient history" })).toBeInTheDocument();
-    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+    expect(await screen.findByText("Dr. Reyes")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add history entry" })).toBeInTheDocument();
   });
 });
@@ -464,14 +582,14 @@ describe("patient history files", () => {
     vi.mocked(getPatientHistory).mockResolvedValue([]);
     vi.mocked(addPatientHistoryEntry).mockResolvedValue({
       ok: true,
-      entry: entry({ id: "new-entry", title: "Scan" }),
+      entry: entry({ id: "new-entry" }),
     });
     vi.mocked(uploadPatientHistoryFile).mockResolvedValue({ ok: true, file: attachedFile });
 
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
 
     await user.click(await screen.findByRole("button", { name: "Add history entry" }));
-    await user.type(screen.getByLabelText("Title"), "Scan");
+    await pickLine(user, 1, "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000011");
     const pdf = new File(["%PDF-1.4"], "lab-result.pdf", { type: "application/pdf" });
     await user.upload(screen.getByLabelText("Attach files"), pdf);
     expect(screen.getByText("lab-result.pdf")).toBeInTheDocument();
@@ -505,7 +623,7 @@ describe("patient history files", () => {
     vi.mocked(getPatientHistory).mockResolvedValue([]);
     vi.mocked(addPatientHistoryEntry).mockResolvedValue({
       ok: true,
-      entry: entry({ id: "new-entry", title: "Scan" }),
+      entry: entry({ id: "new-entry" }),
     });
     vi.mocked(uploadPatientHistoryFile).mockResolvedValue({
       ok: false,
@@ -515,7 +633,7 @@ describe("patient history files", () => {
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
 
     await user.click(await screen.findByRole("button", { name: "Add history entry" }));
-    await user.type(screen.getByLabelText("Title"), "Scan");
+    await pickLine(user, 1, "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000011");
     await user.upload(
       screen.getByLabelText("Attach files"),
       new File(["%PDF-1.4"], "lab-result.pdf", { type: "application/pdf" }),

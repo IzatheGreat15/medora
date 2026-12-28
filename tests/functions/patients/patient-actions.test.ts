@@ -14,6 +14,7 @@ import {
   deletePatientHistoryEntry,
   getPatient,
   getPatientHistory,
+  getPatientHistoryOptions,
   getPatients,
   restorePatient,
   updatePatient,
@@ -26,16 +27,26 @@ import {
   CLINIC_A,
   CLINIC_B,
   ENTRY_A,
+  DOCTOR_FRIDAY,
+  DOCTOR_LIM,
+  DOCTOR_OTHER_CLINIC,
+  DOCTOR_REYES,
   ENTRY_B,
+  HISTORY_DATE,
   PATIENT_A,
   PATIENT_A2,
   PATIENT_B,
+  SERVICE_CLEANING,
+  SERVICE_FILLING,
+  SERVICE_OTHER_CLINIC,
   STAFF_ID,
+  doctorServiceTables,
   historyRow,
   makePermissionTables,
   makePlatformAdminContext,
   makeStaffContext,
   patientRow,
+  serviceLineRow,
   validHistoryInput,
   validPatientInput,
 } from "../../helpers/patients";
@@ -317,31 +328,81 @@ describe("patient history", () => {
       patientRow({ id: PATIENT_B, clinic_id: CLINIC_B }),
     ],
     patient_history_entries: [
-      historyRow({ id: ENTRY_A, entry_date: "2026-12-01", title: "Older", created_at: "2026-12-01T00:00:00Z" }),
-      historyRow({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3", entry_date: "2026-12-15", title: "Newer", created_at: "2026-12-15T00:00:00Z" }),
-      historyRow({ id: ENTRY_B, clinic_id: CLINIC_B, patient_id: PATIENT_B, title: "Other clinic" }),
+      historyRow({ id: ENTRY_A, entry_date: "2026-12-01", details: "Older", created_at: "2026-12-01T00:00:00Z" }),
+      historyRow({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3", entry_date: "2026-12-15", details: "Newer", created_at: "2026-12-15T00:00:00Z" }),
+      historyRow({ id: ENTRY_B, clinic_id: CLINIC_B, patient_id: PATIENT_B, details: "Other clinic" }),
     ],
+    patient_history_services: [
+      serviceLineRow({ id: "10000000-0000-4000-8000-000000000201", entry_id: ENTRY_A }),
+      serviceLineRow({
+        id: "10000000-0000-4000-8000-000000000202",
+        clinic_id: CLINIC_B,
+        patient_id: PATIENT_B,
+        entry_id: ENTRY_B,
+        doctor_name: "Dr. Other",
+        service_name: "Other service",
+      }),
+    ],
+    ...doctorServiceTables(),
   });
 
-  it("S10.1.5:T3 [OK] lists a patient's history newest first for the caller clinic only", async () => {
+  const twoLines = {
+    ...validHistoryInput,
+    services: [
+      { doctorId: DOCTOR_REYES, serviceId: SERVICE_CLEANING },
+      { doctorId: DOCTOR_LIM, serviceId: SERVICE_FILLING },
+    ],
+  };
+
+  it("S10.1.5:T3 [OK] lists a patient's history newest first with its doctor and service lines, for the caller clinic only", async () => {
     installInMemorySupabase(tables());
 
     const entries = await getPatientHistory(PATIENT_A);
 
-    expect(entries.map((entry) => entry.title)).toEqual(["Newer", "Older"]);
+    expect(entries.map((entry) => entry.details)).toEqual(["Newer", "Older"]);
+    expect(entries[1].services).toEqual([
+      {
+        id: "10000000-0000-4000-8000-000000000201",
+        doctorId: DOCTOR_REYES,
+        serviceId: SERVICE_CLEANING,
+        doctorName: "Dr. Reyes",
+        serviceName: "Cleaning",
+      },
+    ]);
+    expect(entries.flatMap((entry) => entry.services).map((line) => line.doctorName)).not.toContain("Dr. Other");
   });
 
-  it("S10.1.5:T4 [OK] adds a trimmed entry for an active patient of the caller clinic", async () => {
+  it("S10.1.5:T4 [OK] adds an entry with two doctor and service lines, copying their names", async () => {
     const db = installInMemorySupabase(tables());
 
-    const result = await addPatientHistoryEntry(PATIENT_A, validHistoryInput);
+    const result = await addPatientHistoryEntry(PATIENT_A, twoLines);
 
-    expect(result).toMatchObject({ ok: true, entry: { title: "Cleaning", details: "Routine cleaning." } });
+    expect(result).toMatchObject({
+      ok: true,
+      entry: {
+        details: "Routine cleaning.",
+        services: [
+          { doctorName: "Dr. Reyes", serviceName: "Cleaning" },
+          { doctorName: "Dr. Lim", serviceName: "Filling" },
+        ],
+      },
+    });
     expect(db.tables.patient_history_entries).toHaveLength(4);
     expect(db.tables.patient_history_entries[3]).toMatchObject({
       clinic_id: CLINIC_A,
       patient_id: PATIENT_A,
-      entry_date: "2026-12-10",
+      entry_date: HISTORY_DATE,
+      created_by: STAFF_ID,
+    });
+    expect(db.tables.patient_history_entries[3]).not.toHaveProperty("title");
+    const lines = db.tables.patient_history_services.slice(2);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({
+      clinic_id: CLINIC_A,
+      patient_id: PATIENT_A,
+      entry_id: db.tables.patient_history_entries[3].id,
+      doctor_id: DOCTOR_REYES,
+      service_id: SERVICE_CLEANING,
       created_by: STAFF_ID,
     });
   });
@@ -377,16 +438,29 @@ describe("patient history", () => {
     expect(db.tables.patient_history_entries).toHaveLength(3);
   });
 
-  it("S10.1.5:T8 [OK] edits an entry scoped by id and clinic", async () => {
+  it("S10.1.5:T8 [OK] edits an entry: changes its details, adds a new line and removes a dropped line", async () => {
     const db = installInMemorySupabase(tables());
 
     const result = await updatePatientHistoryEntry(ENTRY_A, {
-      ...validHistoryInput,
-      title: "Revised",
+      entryDate: "2026-12-01",
+      details: "Revised",
+      services: [{ doctorId: DOCTOR_REYES, serviceId: SERVICE_CLEANING }],
     });
 
-    expect(result).toMatchObject({ ok: true, entry: { id: ENTRY_A, title: "Revised" } });
-    expect(db.tables.patient_history_entries[0]).toMatchObject({ title: "Revised", updated_by: STAFF_ID });
+    // 2026-12-01 is a Tuesday and nobody works then, but the stored line is kept.
+    expect(result).toMatchObject({ ok: true, entry: { id: ENTRY_A, details: "Revised" } });
+    expect(db.tables.patient_history_entries[0]).toMatchObject({ details: "Revised", updated_by: STAFF_ID });
+    expect(db.tables.patient_history_services).toHaveLength(2);
+
+    const swap = await updatePatientHistoryEntry(ENTRY_A, {
+      entryDate: HISTORY_DATE,
+      details: "Revised",
+      services: [{ doctorId: DOCTOR_LIM, serviceId: SERVICE_FILLING }],
+    });
+
+    expect(swap.ok).toBe(true);
+    const lines = db.tables.patient_history_services.filter((line) => line.entry_id === ENTRY_A);
+    expect(lines.map((line) => line.doctor_name)).toEqual(["Dr. Lim"]);
   });
 
   it("S10.1.5:T9 [NG] cannot edit another clinic's entry (NG-Tenant) and leaves it unchanged", async () => {
@@ -395,7 +469,7 @@ describe("patient history", () => {
     const result = await updatePatientHistoryEntry(ENTRY_B, validHistoryInput);
 
     expect(result).toEqual({ ok: false, message: "History entry not found." });
-    expect(db.tables.patient_history_entries[2].title).toBe("Other clinic");
+    expect(db.tables.patient_history_entries[2].details).toBe("Other clinic");
   });
 
   it("S10.1.5:T10 [OK] deletes an entry of the caller clinic", async () => {
@@ -415,6 +489,112 @@ describe("patient history", () => {
       message: "History entry not found.",
     });
     expect(db.tables.patient_history_entries).toHaveLength(3);
+  });
+
+  it("S10.1.5:T16 [OK] offers only active doctors who work on that weekday, with the services they offer", async () => {
+    installInMemorySupabase(tables());
+
+    const result = await getPatientHistoryOptions(HISTORY_DATE);
+
+    expect(result).toEqual({
+      ok: true,
+      doctors: [
+        {
+          doctorId: DOCTOR_LIM,
+          doctorName: "Dr. Lim",
+          services: [{ serviceId: SERVICE_FILLING, serviceName: "Filling" }],
+        },
+        {
+          doctorId: DOCTOR_REYES,
+          doctorName: "Dr. Reyes",
+          services: [
+            { serviceId: SERVICE_CLEANING, serviceName: "Cleaning" },
+            { serviceId: SERVICE_FILLING, serviceName: "Filling" },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("S10.1.5:T17 [NG] rejects a doctor who does not work on the entry's weekday and adds nothing", async () => {
+    const db = installInMemorySupabase(tables());
+
+    const result = await addPatientHistoryEntry(PATIENT_A, {
+      ...validHistoryInput,
+      services: [{ doctorId: DOCTOR_FRIDAY, serviceId: SERVICE_CLEANING }],
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      errors: { services: "A selected doctor is not available for that service on the selected date." },
+    });
+    expect(db.tables.patient_history_entries).toHaveLength(3);
+  });
+
+  it("S10.1.5:T18 [NG] rejects a service the doctor does not offer and adds nothing", async () => {
+    const db = installInMemorySupabase(tables());
+
+    const result = await addPatientHistoryEntry(PATIENT_A, {
+      ...validHistoryInput,
+      services: [{ doctorId: DOCTOR_LIM, serviceId: SERVICE_CLEANING }],
+    });
+
+    expect(result).toMatchObject({ ok: false, errors: { services: expect.any(String) } });
+    expect(db.tables.patient_history_entries).toHaveLength(3);
+  });
+
+  it("S10.1.5:T19 [NG] rejects another clinic's doctor and service (NG-Tenant) and adds nothing", async () => {
+    const db = installInMemorySupabase(tables());
+
+    const result = await addPatientHistoryEntry(PATIENT_A, {
+      ...validHistoryInput,
+      services: [{ doctorId: DOCTOR_OTHER_CLINIC, serviceId: SERVICE_OTHER_CLINIC }],
+    });
+
+    expect(result).toMatchObject({ ok: false, errors: { services: expect.any(String) } });
+    expect(db.tables.patient_history_entries).toHaveLength(3);
+  });
+
+  it("S10.1.5:T20 [OK] keeps an entry's stored line when it is edited on the same date although the schedule has changed", async () => {
+    const db = installInMemorySupabase({
+      ...tables(),
+      patient_history_entries: [historyRow({ id: ENTRY_A, entry_date: "2026-12-11" })],
+      patient_history_services: [
+        serviceLineRow({ entry_id: ENTRY_A, doctor_id: DOCTOR_LIM, service_id: SERVICE_CLEANING, doctor_name: "Dr. Lim", service_name: "Cleaning" }),
+      ],
+    });
+
+    const result = await updatePatientHistoryEntry(ENTRY_A, {
+      entryDate: "2026-12-11",
+      details: "Only the details changed",
+      services: [{ doctorId: DOCTOR_LIM, serviceId: SERVICE_CLEANING }],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(db.tables.patient_history_services).toHaveLength(1);
+    expect(db.tables.patient_history_services[0]).toMatchObject({ doctor_name: "Dr. Lim", service_name: "Cleaning" });
+  });
+
+  it("S10.1.5:T21 [NG] denies loading the options without patient.update (NG-Auth)", async () => {
+    installInMemorySupabase({
+      ...tables(),
+      ...makePermissionTables(["patient.view"]),
+    });
+    restrictedStaff();
+
+    await expect(getPatientHistoryOptions(HISTORY_DATE)).rejects.toThrow(
+      NO_PERMISSION("patient.update"),
+    );
+  });
+
+  it("S10.1.5:T22 [NG] rejects an invalid date when loading the options", async () => {
+    const db = installInMemorySupabase(tables());
+
+    await expect(getPatientHistoryOptions("2026-02-31")).resolves.toEqual({
+      ok: false,
+      message: "Please enter a valid date.",
+    });
+    expect(db.calls.some((call) => call.table === "doctor_branches")).toBe(false);
   });
 });
 

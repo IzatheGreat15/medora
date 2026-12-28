@@ -4,7 +4,13 @@ import {
   validateHistoryEntryInput,
   validatePatientInput,
 } from "@/lib/patients/validation";
-import { validHistoryInput, validPatientInput } from "../../helpers/patients";
+import {
+  DOCTOR_REYES,
+  HISTORY_DATE,
+  SERVICE_CLEANING,
+  validHistoryInput,
+  validPatientInput,
+} from "../../helpers/patients";
 
 const TODAY = "2026-12-28";
 
@@ -79,13 +85,13 @@ describe("patient input validation", () => {
 });
 
 describe("patient history entry validation", () => {
-  it("S10.1.5:T1 [OK] trims the title and details and stores blank details as null", () => {
+  it("S10.1.5:T1 [OK] trims the details, stores blank details as null and maps the doctor and service lines", () => {
     expect(validateHistoryEntryInput(validHistoryInput, TODAY)).toEqual({
       ok: true,
       value: {
-        entry_date: "2026-12-10",
-        title: "Cleaning",
+        entry_date: HISTORY_DATE,
         details: "Routine cleaning.",
+        services: [{ doctor_id: DOCTOR_REYES, service_id: SERVICE_CLEANING }],
       },
     });
     expect(
@@ -97,8 +103,29 @@ describe("patient history entry validation", () => {
     { field: "entryDate", patch: { entryDate: "" }, message: "Please enter the date." },
     { field: "entryDate", patch: { entryDate: "2026-13-01" }, message: "Please enter a valid date." },
     { field: "entryDate", patch: { entryDate: "2026-12-29" }, message: "The date cannot be in the future." },
-    { field: "title", patch: { title: "  " }, message: "Please enter a title." },
-    { field: "title", patch: { title: "x".repeat(121) }, message: "The title cannot exceed 120 characters." },
+    { field: "services", patch: { services: [] }, message: "Please add at least one doctor and service." },
+    { field: "services", patch: { services: [{ doctorId: DOCTOR_REYES, serviceId: "" }] }, message: "Please select a doctor and a service for every line." },
+    { field: "services", patch: { services: [{ doctorId: "not-a-uuid", serviceId: SERVICE_CLEANING }] }, message: "Please select a doctor and a service for every line." },
+    {
+      field: "services",
+      patch: {
+        services: [
+          { doctorId: DOCTOR_REYES, serviceId: SERVICE_CLEANING },
+          { doctorId: DOCTOR_REYES, serviceId: SERVICE_CLEANING },
+        ],
+      },
+      message: "The same doctor and service is listed twice.",
+    },
+    {
+      field: "services",
+      patch: {
+        services: Array.from({ length: 11 }, (_, n) => ({
+          doctorId: DOCTOR_REYES,
+          serviceId: `10000000-0000-4000-8000-${String(900 + n).padStart(12, "0")}`,
+        })),
+      },
+      message: "An entry can have at most 10 doctor and service lines.",
+    },
     { field: "details", patch: { details: "x".repeat(4001) }, message: "The details cannot exceed 4000 characters." },
   ] as const)(
     "S10.1.5:T2 [NG] rejects an invalid $field: $message",

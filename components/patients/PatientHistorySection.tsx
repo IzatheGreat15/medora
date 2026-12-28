@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { FileText, Paperclip, X } from "lucide-react";
+import { FileText, Paperclip, Plus, X } from "lucide-react";
 
 import DeleteConfirmModal from "@/components/shared/DeleteConfirmModal";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
@@ -11,6 +11,7 @@ import {
   deletePatientHistoryFile,
   getPatientHistory,
   getPatientHistoryFileUrl,
+  getPatientHistoryOptions,
   updatePatientHistoryEntry,
   uploadPatientHistoryFile,
   type PatientHistoryEntry,
@@ -24,8 +25,10 @@ import {
   formatFileSize,
   validateAttachment,
 } from "@/lib/patients/files";
-import { formatPlainDate, getManilaToday } from "@/lib/patients/age";
+import { formatPlainDate, getManilaToday, isValidIsoDate } from "@/lib/patients/age";
+import type { AvailableDoctor } from "@/lib/patients/doctor-services";
 import {
+  MAX_HISTORY_SERVICE_LINES,
   validateHistoryEntryInput,
   type HistoryEntryInput,
   type HistoryFieldErrors,
@@ -50,9 +53,12 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<HistoryEntryInput>({
     entryDate: "",
-    title: "",
+    services: [{ doctorId: "", serviceId: "" }],
     details: "",
   });
+  const [options, setOptions] = useState<AvailableDoctor[]>([]);
+  const [optionsLoaded, setOptionsLoaded] = useState(false);
+  const [optionsError, setOptionsError] = useState("");
   const [errors, setErrors] = useState<HistoryFieldErrors>({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -65,6 +71,91 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
 
   const editingEntry = entries.find((entry) => entry.id === editingId);
   const existingFileCount = editingEntry?.files.length ?? 0;
+
+  // Lines already stored on the entry stay selectable while its date is
+  // unchanged, even if the doctor's schedule has since changed.
+  const keptPairs =
+    editingEntry && editingEntry.entryDate === form.entryDate
+      ? editingEntry.services.filter((line) => line.doctorId && line.serviceId)
+      : [];
+
+  const doctorChoices: AvailableDoctor[] = (() => {
+    const merged = options.map((doctor) => ({
+      ...doctor,
+      services: [...doctor.services],
+    }));
+
+    for (const line of keptPairs) {
+      let doctor = merged.find((item) => item.doctorId === line.doctorId);
+      if (!doctor) {
+        doctor = { doctorId: line.doctorId!, doctorName: line.doctorName, services: [] };
+        merged.push(doctor);
+      }
+      if (!doctor.services.some((service) => service.serviceId === line.serviceId)) {
+        doctor.services.push({ serviceId: line.serviceId!, serviceName: line.serviceName });
+      }
+    }
+
+    return merged;
+  })();
+
+  // Load the doctors who work on the chosen date whenever it changes.
+  useEffect(() => {
+    if (!showForm || !isValidIsoDate(form.entryDate)) return;
+
+    let cancelled = false;
+
+    getPatientHistoryOptions(form.entryDate).then((result) => {
+      if (cancelled) return;
+
+      if (result.ok) {
+        setOptions(result.doctors);
+        setOptionsError("");
+      } else {
+        setOptions([]);
+        setOptionsError(result.message);
+      }
+      setOptionsLoaded(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showForm, form.entryDate]);
+
+  // Clear any line whose doctor and service no longer fit the chosen date.
+  useEffect(() => {
+    if (!optionsLoaded) return;
+
+    setForm((current) => {
+      let changed = false;
+      const services = current.services.map((line) => {
+        if (!line.doctorId && !line.serviceId) return line;
+
+        const doctor = doctorChoices.find((item) => item.doctorId === line.doctorId);
+        const valid =
+          doctor &&
+          (!line.serviceId ||
+            doctor.services.some((service) => service.serviceId === line.serviceId));
+
+        if (valid) return line;
+
+        changed = true;
+        return { doctorId: "", serviceId: "" };
+      });
+
+      return changed ? { ...current, services } : current;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsLoaded, options]);
+
+  function setLine(index: number, patch: Partial<{ doctorId: string; serviceId: string }>) {
+    setForm((current) => ({
+      ...current,
+      services: current.services.map((line, i) => (i === index ? { ...line, ...patch } : line)),
+    }));
+    setErrors((current) => ({ ...current, services: undefined }));
+  }
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -85,7 +176,14 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
 
   function openAdd() {
     setEditingId(null);
-    setForm({ entryDate: getManilaToday(), title: "", details: "" });
+    setForm({
+      entryDate: getManilaToday(),
+      services: [{ doctorId: "", serviceId: "" }],
+      details: "",
+    });
+    setOptions([]);
+    setOptionsLoaded(false);
+    setOptionsError("");
     setErrors({});
     setFormError("");
     setPendingFiles([]);
@@ -97,9 +195,18 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
     setEditingId(entry.id);
     setForm({
       entryDate: entry.entryDate,
-      title: entry.title,
+      services:
+        entry.services.length > 0
+          ? entry.services.map((line) => ({
+              doctorId: line.doctorId ?? "",
+              serviceId: line.serviceId ?? "",
+            }))
+          : [{ doctorId: "", serviceId: "" }],
       details: entry.details,
     });
+    setOptions([]);
+    setOptionsLoaded(false);
+    setOptionsError("");
     setErrors({});
     setFormError("");
     setPendingFiles([]);
@@ -230,7 +337,7 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
   }
 
   const dateId = `${formId}-date`;
-  const titleId = `${formId}-title`;
+  const servicesId = `${formId}-services`;
   const detailsId = `${formId}-details`;
 
   return (
@@ -287,27 +394,102 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
               ) : null}
             </div>
 
-            <div className="sm:col-span-2">
-              <label htmlFor={titleId} className="mb-2 block text-sm font-medium text-slate-700">
-                Title
-              </label>
-              <input
-                id={titleId}
-                type="text"
-                value={form.title}
-                maxLength={120}
-                disabled={saving}
-                placeholder="e.g. Tooth extraction"
-                aria-invalid={errors.title ? true : undefined}
-                aria-describedby={errors.title ? `${titleId}-error` : undefined}
-                onChange={(event) => setForm({ ...form, title: event.target.value })}
-                className={inputClass}
-              />
-              {errors.title ? (
-                <p id={`${titleId}-error`} className="mt-1.5 text-xs text-rose-600">{errors.title}</p>
-              ) : null}
-            </div>
           </div>
+
+          <fieldset aria-describedby={errors.services ? `${servicesId}-error` : undefined} className="space-y-3">
+            <legend className="mb-2 block text-sm font-medium text-slate-700">Doctor and service</legend>
+
+            {optionsError ? (
+              <p role="alert" className="text-xs text-rose-600">{optionsError}</p>
+            ) : optionsLoaded && doctorChoices.length === 0 ? (
+              <p className="text-xs text-amber-700">
+                No doctor is scheduled to work on the selected day. Choose another date.
+              </p>
+            ) : null}
+
+            {form.services.map((line, index) => {
+              const doctor = doctorChoices.find((item) => item.doctorId === line.doctorId);
+
+              return (
+                <div key={index} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                  <div>
+                    <label htmlFor={`${servicesId}-doctor-${index}`} className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Doctor {index + 1}
+                    </label>
+                    <select
+                      id={`${servicesId}-doctor-${index}`}
+                      value={line.doctorId}
+                      disabled={saving || !optionsLoaded}
+                      onChange={(event) => setLine(index, { doctorId: event.target.value, serviceId: "" })}
+                      className={inputClass}
+                    >
+                      <option value="">Select doctor</option>
+                      {doctorChoices.map((item) => (
+                        <option key={item.doctorId} value={item.doctorId}>{item.doctorName}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor={`${servicesId}-service-${index}`} className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Service {index + 1}
+                    </label>
+                    <select
+                      id={`${servicesId}-service-${index}`}
+                      value={line.serviceId}
+                      disabled={saving || !doctor}
+                      onChange={(event) => setLine(index, { serviceId: event.target.value })}
+                      className={inputClass}
+                    >
+                      <option value="">Select service</option>
+                      {(doctor?.services ?? []).map((item) => (
+                        <option key={item.serviceId} value={item.serviceId}>{item.serviceName}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {form.services.length > 1 ? (
+                    <button
+                      type="button"
+                      aria-label={`Remove doctor and service line ${index + 1}`}
+                      title="Remove line"
+                      disabled={saving}
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          services: current.services.filter((_, i) => i !== index),
+                        }))
+                      }
+                      className="mb-1 rounded-md p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+
+            {form.services.length < MAX_HISTORY_SERVICE_LINES ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  setForm((current) => ({
+                    ...current,
+                    services: [...current.services, { doctorId: "", serviceId: "" }],
+                  }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add another service
+              </button>
+            ) : null}
+
+            {errors.services ? (
+              <p id={`${servicesId}-error`} className="text-xs text-rose-600">{errors.services}</p>
+            ) : null}
+          </fieldset>
 
           <div>
             <label htmlFor={detailsId} className="mb-2 block text-sm font-medium text-slate-700">
@@ -452,14 +634,26 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
                   <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     {formatPlainDate(entry.entryDate)}
                   </p>
-                  <h3 className="mt-1 text-sm font-semibold text-[#173F35]">{entry.title}</h3>
+                  {entry.services.length > 0 ? (
+                    <ul aria-label={`Services on ${formatPlainDate(entry.entryDate)}`} className="mt-1 space-y-0.5">
+                      {entry.services.map((line) => (
+                        <li key={line.id} className="text-sm font-semibold text-[#173F35]">
+                          <span>{line.doctorName}</span>
+                          <span className="font-normal text-slate-500"> — </span>
+                          <span>{line.serviceName}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-sm text-slate-500">No doctor or service recorded.</p>
+                  )}
                   {entry.details ? (
                     <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">
                       {entry.details}
                     </p>
                   ) : null}
                   {entry.files.length > 0 ? (
-                    <ul aria-label={`Files for ${entry.title}`} className="mt-3 flex flex-wrap gap-2">
+                    <ul aria-label={`Files on ${formatPlainDate(entry.entryDate)}`} className="mt-3 flex flex-wrap gap-2">
                       {entry.files.map((file) => (
                         <li key={file.id}>
                           <button
@@ -482,7 +676,7 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
                   <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
-                      aria-label={`Edit history entry ${entry.title}`}
+                      aria-label={`Edit history entry of ${formatPlainDate(entry.entryDate)}`}
                       onClick={() => openEdit(entry)}
                       className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                     >
@@ -490,7 +684,7 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
                     </button>
                     <button
                       type="button"
-                      aria-label={`Delete history entry ${entry.title}`}
+                      aria-label={`Delete history entry of ${formatPlainDate(entry.entryDate)}`}
                       onClick={() => setDeleteTarget(entry)}
                       className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
                     >
@@ -508,7 +702,7 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
         open={deleteTarget !== null}
         title="Delete history entry?"
         description="This history entry will be permanently removed."
-        itemName={deleteTarget?.title}
+        itemName={deleteTarget ? `Entry of ${formatPlainDate(deleteTarget.entryDate)}` : undefined}
         confirmLabel="Delete"
         loading={deleting}
         onClose={() => setDeleteTarget(null)}

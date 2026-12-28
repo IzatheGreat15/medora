@@ -92,7 +92,6 @@ export function historyRow(overrides: Record<string, unknown> = {}) {
     clinic_id: CLINIC_A,
     patient_id: PATIENT_A,
     entry_date: "2026-12-10",
-    title: "Initial consultation",
     details: "First visit.",
     created_at: "2026-12-10T00:00:00Z",
     updated_at: "2026-12-10T00:00:00Z",
@@ -113,8 +112,83 @@ export const validPatientInput = {
   address: " 1 Test Street ",
 };
 
+function uuid(n: number) {
+  return `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+}
+
+// 2026-12-10 is a Thursday (day_of_week 4); 2026-12-11 is a Friday (5).
+export const HISTORY_DATE = "2026-12-10";
+export const DOCTOR_REYES = uuid(1); // works Thu; offers Cleaning + Filling
+export const DOCTOR_LIM = uuid(2); // works Thu; offers Filling
+export const DOCTOR_INACTIVE = uuid(3); // works Thu; inactive
+export const DOCTOR_FRIDAY = uuid(4); // works Fri only
+export const DOCTOR_OTHER_CLINIC = uuid(5);
+export const SERVICE_CLEANING = uuid(11);
+export const SERVICE_FILLING = uuid(12);
+export const SERVICE_EXTRACTION = uuid(13); // offered by nobody
+export const SERVICE_OTHER_CLINIC = uuid(14);
+
+/** Doctors, assignments, working hours and services for the history options. */
+export function doctorServiceTables() {
+  const assignment = (n: number) => uuid(100 + n);
+
+  return {
+    doctors: [
+      { id: DOCTOR_REYES, clinic_id: CLINIC_A, name: "Dr. Reyes", status: "Active" },
+      { id: DOCTOR_LIM, clinic_id: CLINIC_A, name: "Dr. Lim", status: "Active" },
+      { id: DOCTOR_INACTIVE, clinic_id: CLINIC_A, name: "Dr. Inactive", status: "Inactive" },
+      { id: DOCTOR_FRIDAY, clinic_id: CLINIC_A, name: "Dr. Friday", status: "Active" },
+      { id: DOCTOR_OTHER_CLINIC, clinic_id: CLINIC_B, name: "Dr. Other", status: "Active" },
+    ],
+    services: [
+      { id: SERVICE_CLEANING, clinic_id: CLINIC_A, name: "Cleaning", status: "Active" },
+      { id: SERVICE_FILLING, clinic_id: CLINIC_A, name: "Filling", status: "Active" },
+      { id: SERVICE_EXTRACTION, clinic_id: CLINIC_A, name: "Extraction", status: "Active" },
+      { id: SERVICE_OTHER_CLINIC, clinic_id: CLINIC_B, name: "Other service", status: "Active" },
+    ],
+    doctor_branches: [
+      { id: assignment(1), clinic_id: CLINIC_A, doctor_id: DOCTOR_REYES },
+      { id: assignment(2), clinic_id: CLINIC_A, doctor_id: DOCTOR_LIM },
+      { id: assignment(3), clinic_id: CLINIC_A, doctor_id: DOCTOR_INACTIVE },
+      { id: assignment(4), clinic_id: CLINIC_A, doctor_id: DOCTOR_FRIDAY },
+      { id: assignment(5), clinic_id: CLINIC_B, doctor_id: DOCTOR_OTHER_CLINIC },
+    ],
+    doctor_working_hours: [
+      { doctor_branch_id: assignment(1), day_of_week: 4 },
+      { doctor_branch_id: assignment(2), day_of_week: 4 },
+      { doctor_branch_id: assignment(3), day_of_week: 4 },
+      { doctor_branch_id: assignment(4), day_of_week: 5 },
+      { doctor_branch_id: assignment(5), day_of_week: 4 },
+    ],
+    doctor_branch_services: [
+      { doctor_branch_id: assignment(1), service_id: SERVICE_CLEANING },
+      { doctor_branch_id: assignment(1), service_id: SERVICE_FILLING },
+      { doctor_branch_id: assignment(2), service_id: SERVICE_FILLING },
+      { doctor_branch_id: assignment(3), service_id: SERVICE_CLEANING },
+      { doctor_branch_id: assignment(4), service_id: SERVICE_CLEANING },
+      { doctor_branch_id: assignment(5), service_id: SERVICE_OTHER_CLINIC },
+    ],
+  };
+}
+
+export function serviceLineRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: uuid(200),
+    clinic_id: CLINIC_A,
+    patient_id: PATIENT_A,
+    entry_id: ENTRY_A,
+    doctor_id: DOCTOR_REYES,
+    service_id: SERVICE_CLEANING,
+    doctor_name: "Dr. Reyes",
+    service_name: "Cleaning",
+    created_at: "2026-12-10T00:00:00Z",
+    created_by: STAFF_ID,
+    ...overrides,
+  };
+}
+
 export const validHistoryInput = {
-  entryDate: "2026-12-10",
-  title: "  Cleaning  ",
+  entryDate: HISTORY_DATE,
+  services: [{ doctorId: DOCTOR_REYES, serviceId: SERVICE_CLEANING }],
   details: " Routine cleaning. ",
 };
