@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 
 import PatientForm from "@/components/patients/PatientForm";
+import PatientHistorySection from "@/components/patients/PatientHistorySection";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import { getPatient, updatePatient, type Patient } from "../../actions";
 
@@ -74,7 +75,7 @@ export default function EditPatientPageClient() {
   const { patient } = state;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-[#173F35]">Edit patient</h1>
         <p className="mt-1 text-sm text-slate-500">
@@ -82,28 +83,33 @@ export default function EditPatientPageClient() {
         </p>
       </div>
 
-      <PatientForm
-        initialValues={{
-          firstName: patient.firstName,
-          middleName: patient.middleName,
-          lastName: patient.lastName,
-          birthday: patient.birthday,
-          sex: patient.sex,
-          mobile: patient.mobile,
-          email: patient.email,
-          address: patient.address,
-        }}
-        submitLabel="Save changes"
-        onSubmit={async (input) => {
-          const result = await updatePatient(patient.id, input);
-          if (result.ok) {
-            router.push(`/patients/${patient.id}`);
-            return { ok: true };
-          }
-          return result;
-        }}
-        onCancel={() => router.push(`/patients/${patient.id}`)}
-      />
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <PatientForm
+          compact
+          initialValues={{
+            firstName: patient.firstName,
+            middleName: patient.middleName,
+            lastName: patient.lastName,
+            birthday: patient.birthday,
+            sex: patient.sex,
+            mobile: patient.mobile,
+            email: patient.email,
+            address: patient.address,
+          }}
+          submitLabel="Save changes"
+          onSubmit={async (input) => {
+            const result = await updatePatient(patient.id, input);
+            if (result.ok) {
+              router.push(`/patients/${patient.id}`);
+              return { ok: true };
+            }
+            return result;
+          }}
+          onCancel={() => router.push(`/patients/${patient.id}`)}
+        />
+
+        <PatientHistorySection patientId={patient.id} canEdit />
+      </div>
     </div>
   );
 }

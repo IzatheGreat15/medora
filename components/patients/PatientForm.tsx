@@ -31,6 +31,8 @@ type PatientFormProps = {
   savingLabel?: string;
   /** Today's Manila date, supplied for deterministic age display in tests. */
   today?: string;
+  /** Stacks fields in one column, for narrow containers (modal, half-width column). */
+  compact?: boolean;
   onSubmit: (input: PatientInput) => Promise<SubmitResult>;
   onCancel: () => void;
 };
@@ -44,6 +46,7 @@ export default function PatientForm({
   submitLabel,
   savingLabel = "Saving...",
   today,
+  compact = false,
   onSubmit,
   onCancel,
 }: PatientFormProps) {
@@ -152,13 +155,13 @@ export default function PatientForm({
         <h2 className="mb-4 text-base font-semibold text-[#173F35]">
           Personal information
         </h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-3"}>
           {field("firstName", "First name", { required: true, autoComplete: "off" })}
           {field("middleName", "Middle name", { autoComplete: "off" })}
           {field("lastName", "Last name", { required: true, autoComplete: "off" })}
         </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div className={compact ? "mt-4 grid gap-4 sm:grid-cols-2" : "mt-4 grid gap-4 sm:grid-cols-3"}>
           {field("birthday", "Birthday", {
             type: "date",
             required: true,
@@ -177,7 +180,7 @@ export default function PatientForm({
             </output>
           </div>
 
-          <div>
+          <div className={compact ? "sm:col-span-2" : undefined}>
             <label htmlFor={sexId} className={labelClass}>
               Sex<span aria-hidden="true"> *</span>
             </label>
@@ -209,7 +212,7 @@ export default function PatientForm({
         <h2 className="mb-4 text-base font-semibold text-[#173F35]">
           Contact details
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={compact ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}>
           {field("mobile", "Mobile number", {
             type: "tel",
             placeholder: "09XX XXX XXXX",

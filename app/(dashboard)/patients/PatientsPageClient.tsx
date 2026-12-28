@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 
+import PatientForm from "@/components/patients/PatientForm";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
 import DeleteConfirmModal from "@/components/shared/DeleteConfirmModal";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
@@ -12,6 +13,7 @@ import Toast, { type ToastType } from "@/components/shared/Toast";
 import { formatAge } from "@/lib/patients/age";
 import {
   archivePatient,
+  createPatient,
   getPatients,
   restorePatient,
   type Patient,
@@ -40,6 +42,8 @@ export default function PatientsPageClient() {
   const [toast, setToast] = useState<{ message: string; type: ToastType } | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Patient | null>(null);
   const [archiving, setArchiving] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const createTitleId = useId();
 
   // Debounce the search box.
   useEffect(() => {
@@ -109,13 +113,14 @@ export default function PatientsPageClient() {
           </p>
         </div>
         {canCreate ? (
-          <Link
-            href="/patients/new"
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#52765E] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#476A53]"
           >
             <Plus size={16} aria-hidden="true" />
             Add patient
-          </Link>
+          </button>
         ) : null}
       </div>
 
@@ -242,6 +247,57 @@ export default function PatientsPageClient() {
           </table>
         </div>
       )}
+
+      {showCreate ? (
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm sm:items-center"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowCreate(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={createTitleId}
+            className="my-4 w-full max-w-2xl rounded-2xl bg-slate-50 p-5 shadow-2xl sm:p-6"
+          >
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <h2 id={createTitleId} className="text-lg font-semibold text-[#173F35]">
+                  Add a patient
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Enter the patient&apos;s details. You can add history after saving.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setShowCreate(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <PatientForm
+              compact
+              submitLabel="Add patient"
+              onSubmit={async (input) => {
+                const result = await createPatient(input);
+                if (!result.ok) return result;
+
+                setShowCreate(false);
+                setToast({ message: "Patient added.", type: "success" });
+                if (status !== "active") setStatus("active");
+                else await load();
+                return { ok: true };
+              }}
+              onCancel={() => setShowCreate(false)}
+            />
+          </div>
+        </div>
+      ) : null}
 
       <DeleteConfirmModal
         open={archiveTarget !== null}

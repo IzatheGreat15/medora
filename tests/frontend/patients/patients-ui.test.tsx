@@ -43,6 +43,7 @@ vi.mock("@/app/(dashboard)/patients/actions", () => ({
 import {
   addPatientHistoryEntry,
   archivePatient,
+  createPatient,
   getPatient,
   getPatientHistory,
   getPatients,
@@ -51,6 +52,7 @@ import {
   type PatientHistoryEntry,
 } from "@/app/(dashboard)/patients/actions";
 import EditPatientPageClient from "@/app/(dashboard)/patients/[id]/edit/EditPatientPageClient";
+import PatientDetailPageClient from "@/app/(dashboard)/patients/[id]/PatientDetailPageClient";
 import PatientsPageClient from "@/app/(dashboard)/patients/PatientsPageClient";
 import PatientForm from "@/components/patients/PatientForm";
 import PatientHistorySection from "@/components/patients/PatientHistorySection";
@@ -93,6 +95,7 @@ function entry(overrides: Partial<PatientHistoryEntry> = {}): PatientHistoryEntr
 beforeEach(() => {
   vi.resetAllMocks();
   routeParams = { id: PATIENT_ID };
+  vi.mocked(getPatientHistory).mockResolvedValue([]);
 });
 afterEach(cleanup);
 
@@ -187,10 +190,7 @@ describe("patients list", () => {
     expect(within(row).getByText("Female")).toBeInTheDocument();
     expect(within(row).getByText("09171234567")).toBeInTheDocument();
     expect(within(row).getByText(/years old/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Add patient/ })).toHaveAttribute(
-      "href",
-      "/patients/new",
-    );
+    expect(screen.getByRole("button", { name: /Add patient/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit Maria Santos Cruz" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Archive Maria Santos Cruz" })).toBeInTheDocument();
   });
@@ -201,7 +201,7 @@ describe("patients list", () => {
     renderWithPermissions(<PatientsPageClient />, ["patient.view"] as PermissionKey[]);
 
     await screen.findByRole("row", { name: /Maria Santos Cruz/ });
-    expect(screen.queryByRole("link", { name: /Add patient/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add patient/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Archive / })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View Maria Santos Cruz" })).toBeInTheDocument();
@@ -214,6 +214,59 @@ describe("patients list", () => {
 
     expect(await screen.findByText("No patients have been added yet.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("S10.1.1:T14 [OK] adds a patient from a modal on the list page, closes it and reloads the table", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatients)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([patient({ firstName: "Juan", middleName: "", lastName: "Dela Cruz" })]);
+    vi.mocked(createPatient).mockResolvedValue({ ok: true, patient: patient() });
+
+    renderWithPermissions(<PatientsPageClient />);
+
+    await user.click(await screen.findByRole("button", { name: /Add patient/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a patient" });
+
+    await user.type(within(dialog).getByLabelText(/First name/), "Juan");
+    await user.type(within(dialog).getByLabelText(/Last name/), "Dela Cruz");
+    await user.type(within(dialog).getByLabelText(/Birthday/), "2001-01-01");
+    await user.selectOptions(within(dialog).getByLabelText(/Sex/), "Male");
+    await user.click(within(dialog).getByRole("button", { name: "Add patient" }));
+
+    await waitFor(() =>
+      expect(createPatient).toHaveBeenCalledWith(
+        expect.objectContaining({ firstName: "Juan", lastName: "Dela Cruz", sex: "Male" }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText("Patient added.")).toBeInTheDocument();
+    expect(await screen.findByRole("row", { name: /Juan Dela Cruz/ })).toBeInTheDocument();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("S10.1.1:T15 [NG] keeps the modal open and shows the error when the server rejects the new patient", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatients).mockResolvedValue([]);
+    vi.mocked(createPatient).mockResolvedValue({
+      ok: false,
+      message: "Unable to save the patient. Please try again.",
+    });
+
+    renderWithPermissions(<PatientsPageClient />);
+
+    await user.click(await screen.findByRole("button", { name: /Add patient/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a patient" });
+    await user.type(within(dialog).getByLabelText(/First name/), "Juan");
+    await user.type(within(dialog).getByLabelText(/Last name/), "Dela Cruz");
+    await user.type(within(dialog).getByLabelText(/Birthday/), "2001-01-01");
+    await user.selectOptions(within(dialog).getByLabelText(/Sex/), "Male");
+    await user.click(within(dialog).getByRole("button", { name: "Add patient" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Unable to save the patient. Please try again.",
+    );
+    expect(screen.getByRole("dialog", { name: "Add a patient" })).toBeInTheDocument();
   });
 
   it("S10.1.3:T8 [OK] opens the dedicated edit page when Edit is clicked", async () => {
@@ -271,6 +324,19 @@ describe("edit patient page", () => {
       ),
     );
     expect(pushMock).toHaveBeenCalledWith(`/patients/${PATIENT_ID}`);
+  });
+
+  it("S10.1.3:T9 [OK] shows the patient information and the patient history side by side with history entry controls", async () => {
+    vi.mocked(getPatient).mockResolvedValue(patient());
+    vi.mocked(getPatientHistory).mockResolvedValue([entry()]);
+
+    renderWithPermissions(<EditPatientPageClient />);
+
+    expect(await screen.findByLabelText(/First name/)).toHaveValue("Maria");
+    expect(await screen.findByRole("heading", { name: "Patient history" })).toBeInTheDocument();
+    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add history entry" })).toBeInTheDocument();
+    expect(getPatientHistory).toHaveBeenCalledWith(PATIENT_ID);
   });
 
   it("S10.1.3:T7 [NG] shows a not-found state instead of a form when the patient does not exist", async () => {
@@ -334,5 +400,20 @@ describe("patient history section", () => {
 
     expect(addPatientHistoryEntry).not.toHaveBeenCalled();
     expect(screen.getByText("Please enter a title.")).toBeInTheDocument();
+  });
+});
+
+describe("patient detail page", () => {
+  it("S10.1.5:T15 [OK] shows the patient details with the patient history and its add control", async () => {
+    vi.mocked(getPatient).mockResolvedValue(patient());
+    vi.mocked(getPatientHistory).mockResolvedValue([entry()]);
+
+    renderWithPermissions(<PatientDetailPageClient />);
+
+    expect(await screen.findByRole("heading", { name: "Maria Santos Cruz" })).toBeInTheDocument();
+    expect(screen.getByText("09171234567")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Patient history" })).toBeInTheDocument();
+    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add history entry" })).toBeInTheDocument();
   });
 });
