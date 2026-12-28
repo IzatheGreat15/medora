@@ -110,16 +110,13 @@ export default function PatientDetailPageClient() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6">
+    <div className="w-full space-y-6">
       {toast ? (
         <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
       ) : null}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <Link href="/patients" className="text-sm text-slate-500 hover:underline">
-            ← Patients
-          </Link>
           <h1 className="mt-2 text-2xl font-semibold text-[#173F35]">{name}</h1>
           {archived ? (
             <p className="mt-1 inline-block rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">

@@ -75,14 +75,7 @@ export default function EditPatientPageClient() {
   const { patient } = state;
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-[#173F35]">Edit patient</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {patient.firstName} {patient.lastName}
-        </p>
-      </div>
-
+    <div className="mx-auto w-full space-y-6">
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <PatientForm
           compact
