@@ -139,10 +139,18 @@ async function pickLine(
   doctor: string,
   service: string,
 ) {
-  const doctorSelect = await screen.findByLabelText(`Doctor ${line}`);
+  const doctorSelect = await screen.findByRole("combobox", { name: `Doctor ${line}` });
   await waitFor(() => expect(doctorSelect).toBeEnabled());
-  await user.selectOptions(doctorSelect, doctor);
-  await user.selectOptions(screen.getByLabelText(`Service ${line}`), service);
+  await user.click(doctorSelect);
+  await user.click(await screen.findByRole("option", { name: doctor }));
+
+  const serviceSelect = screen.getByRole("combobox", { name: `Service ${line}` });
+  await waitFor(() => expect(serviceSelect).toBeEnabled());
+  // A doctor with a single service has it selected automatically.
+  if (!serviceSelect.textContent?.includes(service)) {
+    await user.click(serviceSelect);
+    await user.click(await screen.findByRole("option", { name: service }));
+  }
 }
 afterEach(cleanup);
 
@@ -421,7 +429,7 @@ describe("patient history section", () => {
     expect(await screen.findByText("Dr. Reyes")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add history entry" }));
-    await pickLine(user, 1, "10000000-0000-4000-8000-000000000002", "10000000-0000-4000-8000-000000000012");
+    await pickLine(user, 1, "Dr. Lim", "Filling");
     await user.type(screen.getByLabelText("Details"), "Routine filling.");
     await user.click(screen.getByRole("button", { name: "Add entry" }));
 
@@ -470,20 +478,21 @@ describe("patient history section", () => {
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
 
     await user.click(await screen.findByRole("button", { name: "Add history entry" }));
-    const doctorSelect = await screen.findByLabelText("Doctor 1");
+    const doctorSelect = await screen.findByRole("combobox", { name: "Doctor 1" });
     await waitFor(() => expect(doctorSelect).toBeEnabled());
 
-    expect(screen.getByLabelText("Service 1")).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Service 1" })).toBeDisabled();
 
-    await user.selectOptions(doctorSelect, "10000000-0000-4000-8000-000000000002");
-    expect(
-      within(screen.getByLabelText("Service 1")).getAllByRole("option").map((option) => option.textContent),
-    ).toEqual(["Select service", "Filling"]);
+    await user.click(doctorSelect);
+    await user.click(await screen.findByRole("option", { name: "Dr. Reyes" }));
 
-    await user.selectOptions(doctorSelect, "10000000-0000-4000-8000-000000000001");
-    expect(
-      within(screen.getByLabelText("Service 1")).getAllByRole("option").map((option) => option.textContent),
-    ).toEqual(["Select service", "Cleaning", "Filling"]);
+    await user.click(screen.getByRole("combobox", { name: "Service 1" }));
+    const serviceList = screen.getByRole("listbox", { name: "Service 1" });
+    expect(within(serviceList).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Select service",
+      "Cleaning",
+      "Filling",
+    ]);
   });
 
   it("S10.1.5:T24 [OK] records several doctor and service lines on one entry", async () => {
@@ -494,9 +503,9 @@ describe("patient history section", () => {
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
 
     await user.click(await screen.findByRole("button", { name: "Add history entry" }));
-    await pickLine(user, 1, "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000011");
+    await pickLine(user, 1, "Dr. Reyes", "Cleaning");
     await user.click(screen.getByRole("button", { name: "Add another service" }));
-    await pickLine(user, 2, "10000000-0000-4000-8000-000000000002", "10000000-0000-4000-8000-000000000012");
+    await pickLine(user, 2, "Dr. Lim", "Filling");
     await user.click(screen.getByRole("button", { name: "Add entry" }));
 
     await waitFor(() =>
@@ -589,7 +598,7 @@ describe("patient history files", () => {
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
 
     await user.click(await screen.findByRole("button", { name: "Add history entry" }));
-    await pickLine(user, 1, "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000011");
+    await pickLine(user, 1, "Dr. Reyes", "Cleaning");
     const pdf = new File(["%PDF-1.4"], "lab-result.pdf", { type: "application/pdf" });
     await user.upload(screen.getByLabelText("Attach files"), pdf);
     expect(screen.getByText("lab-result.pdf")).toBeInTheDocument();
@@ -633,7 +642,7 @@ describe("patient history files", () => {
     render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
 
     await user.click(await screen.findByRole("button", { name: "Add history entry" }));
-    await pickLine(user, 1, "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000011");
+    await pickLine(user, 1, "Dr. Reyes", "Cleaning");
     await user.upload(
       screen.getByLabelText("Attach files"),
       new File(["%PDF-1.4"], "lab-result.pdf", { type: "application/pdf" }),

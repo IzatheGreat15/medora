@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { FileText, Paperclip, Plus, X } from "lucide-react";
 
+import CustomSelect from "@/components/shared/CustomSelect";
 import DeleteConfirmModal from "@/components/shared/DeleteConfirmModal";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import {
@@ -416,36 +417,38 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
                     <label htmlFor={`${servicesId}-doctor-${index}`} className="mb-1.5 block text-xs font-medium text-slate-600">
                       Doctor {index + 1}
                     </label>
-                    <select
+                    <CustomSelect
                       id={`${servicesId}-doctor-${index}`}
+                      aria-label={`Doctor ${index + 1}`}
                       value={line.doctorId}
                       disabled={saving || !optionsLoaded}
-                      onChange={(event) => setLine(index, { doctorId: event.target.value, serviceId: "" })}
+                      onValueChange={(value) => setLine(index, { doctorId: value, serviceId: "" })}
                       className={inputClass}
                     >
                       <option value="">Select doctor</option>
                       {doctorChoices.map((item) => (
                         <option key={item.doctorId} value={item.doctorId}>{item.doctorName}</option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
 
                   <div>
                     <label htmlFor={`${servicesId}-service-${index}`} className="mb-1.5 block text-xs font-medium text-slate-600">
                       Service {index + 1}
                     </label>
-                    <select
+                    <CustomSelect
                       id={`${servicesId}-service-${index}`}
+                      aria-label={`Service ${index + 1}`}
                       value={line.serviceId}
                       disabled={saving || !doctor}
-                      onChange={(event) => setLine(index, { serviceId: event.target.value })}
+                      onValueChange={(value) => setLine(index, { serviceId: value })}
                       className={inputClass}
                     >
                       <option value="">Select service</option>
                       {(doctor?.services ?? []).map((item) => (
                         <option key={item.serviceId} value={item.serviceId}>{item.serviceName}</option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
 
                   {form.services.length > 1 ? (
