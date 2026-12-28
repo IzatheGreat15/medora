@@ -33,6 +33,8 @@ type PatientFormProps = {
   today?: string;
   /** Stacks fields in one column, for narrow containers (modal, half-width column). */
   compact?: boolean;
+  /** Renders the sections without card borders, shadow or padding (for use inside a modal). */
+  bare?: boolean;
   onSubmit: (input: PatientInput) => Promise<SubmitResult>;
   onCancel: () => void;
 };
@@ -47,6 +49,7 @@ export default function PatientForm({
   savingLabel = "Saving...",
   today,
   compact = false,
+  bare = false,
   onSubmit,
   onCancel,
 }: PatientFormProps) {
@@ -139,6 +142,9 @@ export default function PatientForm({
   }
 
   const sexId = `${formId}-sex`;
+  const sectionClass = bare
+    ? ""
+    : "rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6";
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
@@ -151,7 +157,7 @@ export default function PatientForm({
         </div>
       ) : null}
 
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+      <section className={sectionClass}>
         <h2 className="mb-4 text-base font-semibold text-[#173F35]">
           Personal information
         </h2>
@@ -208,7 +214,7 @@ export default function PatientForm({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+      <section className={sectionClass}>
         <h2 className="mb-4 text-base font-semibold text-[#173F35]">
           Contact details
         </h2>

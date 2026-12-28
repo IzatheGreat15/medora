@@ -282,6 +282,7 @@ export default function PatientsPageClient() {
 
             <PatientForm
               compact
+              bare
               submitLabel="Add patient"
               onSubmit={async (input) => {
                 const result = await createPatient(input);
