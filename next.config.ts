@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
     position: "bottom-right",
   },
   experimental: {
+    // One attachment (max 4 MB) is uploaded per Server Action request.
+    serverActions: { bodySizeLimit: "5mb" },
     agentFeedback: true,
     agentUpgrade: "security",
     turbopackPluginRuntimeStrategy: "workerThreads",

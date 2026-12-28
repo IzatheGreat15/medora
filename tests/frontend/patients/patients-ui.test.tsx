@@ -38,6 +38,9 @@ vi.mock("@/app/(dashboard)/patients/actions", () => ({
   addPatientHistoryEntry: vi.fn(),
   updatePatientHistoryEntry: vi.fn(),
   deletePatientHistoryEntry: vi.fn(),
+  uploadPatientHistoryFile: vi.fn(),
+  getPatientHistoryFileUrl: vi.fn(),
+  deletePatientHistoryFile: vi.fn(),
 }));
 
 import {
@@ -46,8 +49,10 @@ import {
   createPatient,
   getPatient,
   getPatientHistory,
+  getPatientHistoryFileUrl,
   getPatients,
   updatePatient,
+  uploadPatientHistoryFile,
   type Patient,
   type PatientHistoryEntry,
 } from "@/app/(dashboard)/patients/actions";
@@ -88,6 +93,7 @@ function entry(overrides: Partial<PatientHistoryEntry> = {}): PatientHistoryEntr
     details: "First visit.",
     createdAt: "2026-12-10T00:00:00Z",
     updatedAt: "2026-12-10T00:00:00Z",
+    files: [],
     ...overrides,
   };
 }
@@ -415,5 +421,110 @@ describe("patient detail page", () => {
     expect(await screen.findByRole("heading", { name: "Patient history" })).toBeInTheDocument();
     expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add history entry" })).toBeInTheDocument();
+  });
+});
+
+describe("patient history files", () => {
+  const attachedFile = {
+    id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+    entryId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    fileName: "lab-result.pdf",
+    mimeType: "application/pdf",
+    sizeBytes: 2048,
+    createdAt: "2026-12-11T00:00:00Z",
+  };
+
+  it("S10.1.6:T23 [OK] lists an entry's files and opens one through a signed URL", async () => {
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    vi.mocked(getPatientHistory).mockResolvedValue([entry({ files: [attachedFile] })]);
+    vi.mocked(getPatientHistoryFileUrl).mockResolvedValue({
+      ok: true,
+      url: "https://storage.test/signed/lab-result.pdf",
+    });
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit={false} />);
+
+    const button = await screen.findByRole("button", { name: "Open lab-result.pdf" });
+    expect(within(button).getByText("2 KB")).toBeInTheDocument();
+
+    await user.click(button);
+
+    await waitFor(() => expect(getPatientHistoryFileUrl).toHaveBeenCalledWith(attachedFile.id));
+    expect(open).toHaveBeenCalledWith(
+      "https://storage.test/signed/lab-result.pdf",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    open.mockRestore();
+  });
+
+  it("S10.1.6:T24 [OK] saves the entry first, then uploads each chosen file with the new entry id", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatientHistory).mockResolvedValue([]);
+    vi.mocked(addPatientHistoryEntry).mockResolvedValue({
+      ok: true,
+      entry: entry({ id: "new-entry", title: "Scan" }),
+    });
+    vi.mocked(uploadPatientHistoryFile).mockResolvedValue({ ok: true, file: attachedFile });
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    await user.click(await screen.findByRole("button", { name: "Add history entry" }));
+    await user.type(screen.getByLabelText("Title"), "Scan");
+    const pdf = new File(["%PDF-1.4"], "lab-result.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach files"), pdf);
+    expect(screen.getByText("lab-result.pdf")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add entry" }));
+
+    await waitFor(() => expect(uploadPatientHistoryFile).toHaveBeenCalledTimes(1));
+    const [entryId, formData] = vi.mocked(uploadPatientHistoryFile).mock.calls[0];
+    expect(entryId).toBe("new-entry");
+    expect((formData.get("file") as File).name).toBe("lab-result.pdf");
+    expect(vi.mocked(addPatientHistoryEntry).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(uploadPatientHistoryFile).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("S10.1.6:T25 [NG] refuses an unsupported file and does not list it", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    vi.mocked(getPatientHistory).mockResolvedValue([]);
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    await user.click(await screen.findByRole("button", { name: "Add history entry" }));
+    const exe = new File(["MZ"], "run.exe", { type: "application/x-msdownload" });
+    await user.upload(screen.getByLabelText("Attach files"), exe);
+
+    expect(screen.getByText("run.exe must be a PDF, PNG, JPG or WEBP file.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove attachment run.exe" })).not.toBeInTheDocument();
+  });
+
+  it("S10.1.6:T26 [NG] keeps the saved entry and reports the files that could not be attached", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatientHistory).mockResolvedValue([]);
+    vi.mocked(addPatientHistoryEntry).mockResolvedValue({
+      ok: true,
+      entry: entry({ id: "new-entry", title: "Scan" }),
+    });
+    vi.mocked(uploadPatientHistoryFile).mockResolvedValue({
+      ok: false,
+      message: "Unable to upload the file. Please try again.",
+    });
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    await user.click(await screen.findByRole("button", { name: "Add history entry" }));
+    await user.type(screen.getByLabelText("Title"), "Scan");
+    await user.upload(
+      screen.getByLabelText("Attach files"),
+      new File(["%PDF-1.4"], "lab-result.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add entry" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The entry was saved, but these files could not be attached");
+    expect(alert).toHaveTextContent("lab-result.pdf (Unable to upload the file. Please try again.)");
+    expect(screen.queryByRole("form", { name: "Add history entry" })).not.toBeInTheDocument();
   });
 });

@@ -1,16 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { FileText, Paperclip, X } from "lucide-react";
 
 import DeleteConfirmModal from "@/components/shared/DeleteConfirmModal";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import {
   addPatientHistoryEntry,
   deletePatientHistoryEntry,
+  deletePatientHistoryFile,
   getPatientHistory,
+  getPatientHistoryFileUrl,
   updatePatientHistoryEntry,
+  uploadPatientHistoryFile,
   type PatientHistoryEntry,
+  type PatientHistoryFile,
 } from "@/app/(dashboard)/patients/actions";
+import {
+  ALLOWED_FILE_LABEL,
+  FILE_INPUT_ACCEPT,
+  MAX_FILES_PER_ENTRY,
+  MAX_FILE_BYTES,
+  formatFileSize,
+  validateAttachment,
+} from "@/lib/patients/files";
 import { formatPlainDate, getManilaToday } from "@/lib/patients/age";
 import {
   validateHistoryEntryInput,
@@ -45,6 +58,13 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PatientHistoryEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState("");
+  const [notice, setNotice] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const editingEntry = entries.find((entry) => entry.id === editingId);
+  const existingFileCount = editingEntry?.files.length ?? 0;
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -68,6 +88,8 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
     setForm({ entryDate: getManilaToday(), title: "", details: "" });
     setErrors({});
     setFormError("");
+    setPendingFiles([]);
+    setFileError("");
     setShowForm(true);
   }
 
@@ -80,7 +102,65 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
     });
     setErrors({});
     setFormError("");
+    setPendingFiles([]);
+    setFileError("");
     setShowForm(true);
+  }
+
+  function handleFilesChosen(chosen: FileList | null) {
+    if (!chosen) return;
+
+    const next = [...pendingFiles];
+    let error = "";
+
+    for (const file of Array.from(chosen)) {
+      const invalid = validateAttachment(file);
+      if (invalid) {
+        error = invalid;
+        continue;
+      }
+      if (existingFileCount + next.length >= MAX_FILES_PER_ENTRY) {
+        error = `An entry can have at most ${MAX_FILES_PER_ENTRY} files.`;
+        break;
+      }
+      next.push(file);
+    }
+
+    setPendingFiles(next);
+    setFileError(error);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function openFile(file: PatientHistoryFile) {
+    const result = await getPatientHistoryFileUrl(file.id);
+    if (result.ok) {
+      window.open(result.url, "_blank", "noopener,noreferrer");
+    } else {
+      setLoadError(result.message);
+    }
+  }
+
+  async function removeFile(file: PatientHistoryFile) {
+    const result = await deletePatientHistoryFile(file.id);
+    if (result.ok) {
+      await load();
+    } else {
+      setLoadError(result.message);
+    }
+  }
+
+  /** Uploads one file per request; returns the names that failed. */
+  async function uploadPending(entryId: string): Promise<string[]> {
+    const failed: string[] = [];
+
+    for (const file of pendingFiles) {
+      const data = new FormData();
+      data.set("file", file);
+      const result = await uploadPatientHistoryFile(entryId, data);
+      if (!result.ok) failed.push(`${file.name} (${result.message})`);
+    }
+
+    return failed;
   }
 
   function closeForm() {
@@ -113,8 +193,17 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
         return;
       }
 
+      const failedUploads =
+        pendingFiles.length > 0 ? await uploadPending(result.entry.id) : [];
+
       setShowForm(false);
       setEditingId(null);
+      setPendingFiles([]);
+      setNotice(
+        failedUploads.length > 0
+          ? `The entry was saved, but these files could not be attached: ${failedUploads.join("; ")}`
+          : "",
+      );
       await load();
     } catch (error) {
       setFormError(
@@ -126,6 +215,7 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
   }
 
   async function confirmDelete() {
+    setNotice("");
     if (!deleteTarget) return;
     setDeleting(true);
     const result = await deletePatientHistoryEntry(deleteTarget.id);
@@ -239,6 +329,84 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
             ) : null}
           </div>
 
+          <div>
+            <p className="mb-2 block text-sm font-medium text-slate-700">Attachments</p>
+
+            {editingEntry && editingEntry.files.length > 0 ? (
+              <ul className="mb-2 space-y-1.5">
+                {editingEntry.files.map((file) => (
+                  <li
+                    key={file.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 text-slate-700">
+                      <FileText size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
+                      <span className="truncate">{file.fileName}</span>
+                      <span className="shrink-0 text-xs text-slate-400">{formatFileSize(file.sizeBytes)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove file ${file.fileName}`}
+                      title="Remove file"
+                      disabled={saving}
+                      onClick={() => void removeFile(file)}
+                      className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {pendingFiles.length > 0 ? (
+              <ul className="mb-2 space-y-1.5">
+                {pendingFiles.map((file, index) => (
+                  <li
+                    key={`${file.name}-${index}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 text-slate-700">
+                      <Paperclip size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
+                      <span className="truncate">{file.name}</span>
+                      <span className="shrink-0 text-xs text-slate-400">{formatFileSize(file.size)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove attachment ${file.name}`}
+                      title="Remove attachment"
+                      disabled={saving}
+                      onClick={() =>
+                        setPendingFiles(pendingFiles.filter((_, i) => i !== index))
+                      }
+                      className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <input
+              ref={fileInputRef}
+              id={`${formId}-files`}
+              type="file"
+              multiple
+              accept={FILE_INPUT_ACCEPT}
+              aria-label="Attach files"
+              disabled={saving}
+              onChange={(event) => handleFilesChosen(event.target.files)}
+              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-200 file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-50"
+            />
+            <p className="mt-1.5 text-xs text-slate-500">
+              {ALLOWED_FILE_LABEL}, up to {MAX_FILE_BYTES / (1024 * 1024)} MB each and {MAX_FILES_PER_ENTRY} files per entry.
+            </p>
+            {fileError ? (
+              <p role="alert" className="mt-1.5 text-xs text-rose-600">{fileError}</p>
+            ) : null}
+          </div>
+
           <div className="flex justify-end gap-3">
             <button
               type="button"
@@ -257,6 +425,12 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
             </button>
           </div>
         </form>
+      ) : null}
+
+      {notice ? (
+        <div role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {notice}
+        </div>
       ) : null}
 
       {loadError ? (
@@ -283,6 +457,25 @@ export default function PatientHistorySection({ patientId, canEdit }: Props) {
                     <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">
                       {entry.details}
                     </p>
+                  ) : null}
+                  {entry.files.length > 0 ? (
+                    <ul aria-label={`Files for ${entry.title}`} className="mt-3 flex flex-wrap gap-2">
+                      {entry.files.map((file) => (
+                        <li key={file.id}>
+                          <button
+                            type="button"
+                            aria-label={`Open ${file.fileName}`}
+                            title={`Open ${file.fileName}`}
+                            onClick={() => void openFile(file)}
+                            className="inline-flex max-w-[16rem] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-[#82A995] hover:bg-[#DDF3E7] hover:text-[#176B55]"
+                          >
+                            <FileText size={14} aria-hidden="true" className="shrink-0" />
+                            <span className="truncate">{file.fileName}</span>
+                            <span className="shrink-0 text-slate-400">{formatFileSize(file.sizeBytes)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   ) : null}
                 </div>
                 {canEdit ? (

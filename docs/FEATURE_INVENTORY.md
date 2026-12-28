@@ -296,6 +296,7 @@ Clinic staff maintain the clinic's own patient records and a manually recorded p
 | S10.1.3 | Edit a patient on a separate page | As a clinic staff member, I can edit a patient on a dedicated page, so that I can correct their details without leaving the patient context. | [10.1.3_edit_a_patient.md](./specs/10_patients/10.1_patient_records/10.1.3_edit_a_patient.md) | [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
 | S10.1.4 | Archive and restore a patient | As a clinic staff member, I can archive a patient and restore it later, so that records are hidden from daily use but never lost. | [10.1.4_archive_and_restore_a_patient.md](./specs/10_patients/10.1_patient_records/10.1.4_archive_and_restore_a_patient.md) | [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
 | S10.1.5 | Add and manage patient history | As a clinic staff member, I can add, edit and delete dated history entries on a patient, so that the clinic keeps a running history of the patient. | [10.1.5_manage_patient_history.md](./specs/10_patients/10.1_patient_records/10.1.5_manage_patient_history.md) | [Unit](../tests/unit/patients/patient-validation.test.ts) · [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
+| S10.1.6 | Attach files to patient history | As a clinic staff member, I can attach PDF and image files to a patient history entry and open them later, so that supporting documents stay with the patient's history. | [10.1.6_attach_files_to_patient_history.md](./specs/10_patients/10.1_patient_records/10.1.6_attach_files_to_patient_history.md) | [Unit](../tests/unit/patients/patient-files.test.ts) · [Function](../tests/functions/patients/patient-files.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
 
 ---
 
@@ -333,8 +334,8 @@ These IDs are retained for traceability and must not be reused. Their behavior i
 | E7 Analytics & Dashboard | RA | 2 | 10 | 0 | 1 | 1 story (`S7.1.6` frontend/function) |
 | E8 Help Center | RA | 1 | 4 | 1 | 0 | 0 |
 | E9 Role-Based Access Control (RBAC) | EM, AC | 2 | 6 | 0 | 6 | 6 stories (unit/function/frontend/integration/E2E) |
-| E10 Patients | EM, AC | 1 | 5 | 0 | 5 | 5 stories (unit/function/frontend) |
-| **Total** | — | **24** | **95** | **9** | **44** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 + 5 E10 stories covered** |
+| E10 Patients | EM, AC | 1 | 6 | 0 | 6 | 6 stories (unit/function/frontend) |
+| **Total** | — | **24** | **96** | **9** | **45** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 + 6 E10 stories covered** |
 
 ## How to use this inventory
 

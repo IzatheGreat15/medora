@@ -13,6 +13,13 @@ import {
   type PatientFieldErrors,
   type PatientInput,
 } from "@/lib/patients/validation";
+import {
+  MAX_FILES_PER_ENTRY,
+  PATIENT_FILES_BUCKET,
+  sanitizeFileName,
+  sniffFileType,
+  validateAttachment,
+} from "@/lib/patients/files";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/uuid";
 
@@ -31,6 +38,15 @@ export type Patient = {
   updatedAt: string;
 };
 
+export type PatientHistoryFile = {
+  id: string;
+  entryId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+};
+
 export type PatientHistoryEntry = {
   id: string;
   patientId: string;
@@ -39,6 +55,7 @@ export type PatientHistoryEntry = {
   details: string;
   createdAt: string;
   updatedAt: string;
+  files: PatientHistoryFile[];
 };
 
 export type PatientListStatus = "active" | "archived";
@@ -50,6 +67,14 @@ export type PatientResult =
 export type HistoryResult =
   | { ok: true; entry: PatientHistoryEntry }
   | { ok: false; message: string; errors?: HistoryFieldErrors };
+
+export type HistoryFileResult =
+  | { ok: true; file: PatientHistoryFile }
+  | { ok: false; message: string };
+
+export type FileUrlResult =
+  | { ok: true; url: string }
+  | { ok: false; message: string };
 
 export type SimpleResult = { ok: true } | { ok: false; message: string };
 
@@ -103,7 +128,33 @@ function toPatient(row: PatientRow): Patient {
   };
 }
 
-function toHistoryEntry(row: HistoryRow): PatientHistoryEntry {
+type FileRow = {
+  id: string;
+  entry_id: string;
+  storage_path?: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
+};
+
+const FILE_COLUMNS = "id, entry_id, file_name, mime_type, size_bytes, created_at";
+
+function toHistoryFile(row: FileRow): PatientHistoryFile {
+  return {
+    id: row.id,
+    entryId: row.entry_id,
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    sizeBytes: Number(row.size_bytes),
+    createdAt: row.created_at,
+  };
+}
+
+function toHistoryEntry(
+  row: HistoryRow,
+  files: PatientHistoryFile[] = [],
+): PatientHistoryEntry {
   return {
     id: row.id,
     patientId: row.patient_id,
@@ -112,6 +163,7 @@ function toHistoryEntry(row: HistoryRow): PatientHistoryEntry {
     details: row.details ?? "",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    files,
   };
 }
 
@@ -335,7 +387,28 @@ export async function getPatientHistory(
     throw new Error("Unable to load the patient history.");
   }
 
-  return ((data ?? []) as HistoryRow[]).map(toHistoryEntry);
+  const { data: fileData, error: fileError } = await supabase
+    .from("patient_history_files")
+    .select(FILE_COLUMNS)
+    .eq("clinic_id", staff.clinic_id)
+    .eq("patient_id", patientId)
+    .order("created_at", { ascending: true });
+
+  if (fileError) {
+    console.error("Failed to load patient history files:", fileError);
+    throw new Error("Unable to load the patient history.");
+  }
+
+  const filesByEntry = new Map<string, PatientHistoryFile[]>();
+  for (const row of (fileData ?? []) as FileRow[]) {
+    const list = filesByEntry.get(row.entry_id) ?? [];
+    list.push(toHistoryFile(row));
+    filesByEntry.set(row.entry_id, list);
+  }
+
+  return ((data ?? []) as HistoryRow[]).map((row) =>
+    toHistoryEntry(row, filesByEntry.get(row.id) ?? []),
+  );
 }
 
 export async function addPatientHistoryEntry(
@@ -442,6 +515,15 @@ export async function deletePatientHistoryEntry(
   if (!isUuid(entryId)) return { ok: false, message: "History entry not found." };
 
   const supabase = createSupabaseAdmin({ actorId: staff.id });
+
+  // Remember the stored files so their objects can be removed once the
+  // entry (and, by cascade, its file rows) is gone.
+  const { data: storedFiles } = await supabase
+    .from("patient_history_files")
+    .select("storage_path")
+    .eq("clinic_id", staff.clinic_id)
+    .eq("entry_id", entryId);
+
   const { data, error } = await supabase
     .from("patient_history_entries")
     .delete()
@@ -457,7 +539,213 @@ export async function deletePatientHistoryEntry(
 
   if (!data) return { ok: false, message: "History entry not found." };
 
+  await removeStoredObjects(
+    supabase,
+    ((storedFiles ?? []) as { storage_path: string }[]).map((f) => f.storage_path),
+  );
+
   revalidatePath(`/patients/${(data as { patient_id: string }).patient_id}`);
+
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Patient history files
+// ---------------------------------------------------------------------------
+
+const SIGNED_URL_SECONDS = 60;
+
+async function removeStoredObjects(
+  supabase: ReturnType<typeof createSupabaseAdmin>,
+  paths: string[],
+) {
+  if (paths.length === 0) return;
+
+  const { error } = await supabase.storage
+    .from(PATIENT_FILES_BUCKET)
+    .remove(paths);
+
+  if (error) {
+    // The metadata is already gone; an orphaned object is not reachable.
+    console.error("Failed to remove stored patient files:", error);
+  }
+}
+
+/** Uploads one file (`formData` field `file`) and attaches it to a history entry. */
+export async function uploadPatientHistoryFile(
+  entryId: string,
+  formData: FormData,
+): Promise<HistoryFileResult> {
+  const { staff } = await requirePermission("patient.update", UNAUTHORIZED);
+
+  if (!isUuid(entryId)) return { ok: false, message: "History entry not found." };
+
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return { ok: false, message: "Please choose a file to attach." };
+  }
+
+  const invalid = validateAttachment(file);
+  if (invalid) return { ok: false, message: invalid };
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (sniffFileType(bytes) !== file.type) {
+    return {
+      ok: false,
+      message: `${file.name} does not look like a valid ${file.type.split("/")[1].toUpperCase()} file.`,
+    };
+  }
+
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
+
+  const { data: entry, error: entryError } = await supabase
+    .from("patient_history_entries")
+    .select("id, patient_id")
+    .eq("id", entryId)
+    .eq("clinic_id", staff.clinic_id)
+    .maybeSingle();
+
+  if (entryError) {
+    console.error("Failed to validate history entry:", entryError);
+    return { ok: false, message: "Unable to attach the file." };
+  }
+
+  if (!entry) return { ok: false, message: "History entry not found." };
+
+  const patientId = (entry as { patient_id: string }).patient_id;
+
+  const { data: patient, error: patientError } = await supabase
+    .from("patients")
+    .select("id")
+    .eq("id", patientId)
+    .eq("clinic_id", staff.clinic_id)
+    .is("archived_at", null)
+    .maybeSingle();
+
+  if (patientError) {
+    console.error("Failed to validate patient:", patientError);
+    return { ok: false, message: "Unable to attach the file." };
+  }
+
+  if (!patient) return { ok: false, message: "Patient not found or archived." };
+
+  const { data: existing, error: countError } = await supabase
+    .from("patient_history_files")
+    .select("id")
+    .eq("clinic_id", staff.clinic_id)
+    .eq("entry_id", entryId);
+
+  if (countError) {
+    console.error("Failed to count history files:", countError);
+    return { ok: false, message: "Unable to attach the file." };
+  }
+
+  if ((existing ?? []).length >= MAX_FILES_PER_ENTRY) {
+    return {
+      ok: false,
+      message: `An entry can have at most ${MAX_FILES_PER_ENTRY} files.`,
+    };
+  }
+
+  const storagePath = `${staff.clinic_id}/${patientId}/${entryId}/${crypto.randomUUID()}-${sanitizeFileName(file.name)}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(PATIENT_FILES_BUCKET)
+    .upload(storagePath, bytes, { contentType: file.type, upsert: false });
+
+  if (uploadError) {
+    console.error("Failed to upload patient file:", uploadError);
+    return { ok: false, message: "Unable to upload the file. Please try again." };
+  }
+
+  const { data, error } = await supabase
+    .from("patient_history_files")
+    .insert({
+      clinic_id: staff.clinic_id,
+      patient_id: patientId,
+      entry_id: entryId,
+      storage_path: storagePath,
+      file_name: file.name.trim(),
+      mime_type: file.type,
+      size_bytes: file.size,
+      created_by: staff.id,
+    })
+    .select(FILE_COLUMNS)
+    .single();
+
+  if (error || !data) {
+    console.error("Failed to save patient file metadata:", error);
+    await removeStoredObjects(supabase, [storagePath]);
+    return { ok: false, message: "Unable to attach the file. Please try again." };
+  }
+
+  revalidatePath(`/patients/${patientId}`);
+
+  return { ok: true, file: toHistoryFile(data as FileRow) };
+}
+
+/** Returns a short-lived signed URL for viewing an attached file. */
+export async function getPatientHistoryFileUrl(
+  fileId: string,
+): Promise<FileUrlResult> {
+  const { staff } = await requirePermission("patient.view", UNAUTHORIZED);
+
+  if (!isUuid(fileId)) return { ok: false, message: "File not found." };
+
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
+  const { data, error } = await supabase
+    .from("patient_history_files")
+    .select("storage_path")
+    .eq("id", fileId)
+    .eq("clinic_id", staff.clinic_id)
+    .maybeSingle();
+
+  if (error) {
+    console.error("Failed to load patient file:", error);
+    return { ok: false, message: "Unable to open the file." };
+  }
+
+  if (!data) return { ok: false, message: "File not found." };
+
+  const { data: signed, error: signError } = await supabase.storage
+    .from(PATIENT_FILES_BUCKET)
+    .createSignedUrl((data as { storage_path: string }).storage_path, SIGNED_URL_SECONDS);
+
+  if (signError || !signed?.signedUrl) {
+    console.error("Failed to sign patient file URL:", signError);
+    return { ok: false, message: "Unable to open the file." };
+  }
+
+  return { ok: true, url: signed.signedUrl };
+}
+
+export async function deletePatientHistoryFile(
+  fileId: string,
+): Promise<SimpleResult> {
+  const { staff } = await requirePermission("patient.update", UNAUTHORIZED);
+
+  if (!isUuid(fileId)) return { ok: false, message: "File not found." };
+
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
+  const { data, error } = await supabase
+    .from("patient_history_files")
+    .delete()
+    .eq("id", fileId)
+    .eq("clinic_id", staff.clinic_id)
+    .select("storage_path, patient_id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("Failed to delete patient file:", error);
+    return { ok: false, message: "Unable to remove the file." };
+  }
+
+  if (!data) return { ok: false, message: "File not found." };
+
+  const row = data as { storage_path: string; patient_id: string };
+  await removeStoredObjects(supabase, [row.storage_path]);
+
+  revalidatePath(`/patients/${row.patient_id}`);
 
   return { ok: true };
 }
