@@ -1,0 +1,338 @@
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const pushMock = vi.fn();
+let routeParams: { id: string } = { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock, refresh: vi.fn() }),
+  useParams: () => routeParams,
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock("@/app/(dashboard)/patients/actions", () => ({
+  getPatients: vi.fn(),
+  getPatient: vi.fn(),
+  createPatient: vi.fn(),
+  updatePatient: vi.fn(),
+  archivePatient: vi.fn(),
+  restorePatient: vi.fn(),
+  getPatientHistory: vi.fn(),
+  addPatientHistoryEntry: vi.fn(),
+  updatePatientHistoryEntry: vi.fn(),
+  deletePatientHistoryEntry: vi.fn(),
+}));
+
+import {
+  addPatientHistoryEntry,
+  archivePatient,
+  getPatient,
+  getPatientHistory,
+  getPatients,
+  updatePatient,
+  type Patient,
+  type PatientHistoryEntry,
+} from "@/app/(dashboard)/patients/actions";
+import EditPatientPageClient from "@/app/(dashboard)/patients/[id]/edit/EditPatientPageClient";
+import PatientsPageClient from "@/app/(dashboard)/patients/PatientsPageClient";
+import PatientForm from "@/components/patients/PatientForm";
+import PatientHistorySection from "@/components/patients/PatientHistorySection";
+import { renderWithPermissions } from "../../helpers/render-with-permissions";
+import type { PermissionKey } from "@/lib/auth/permissions";
+
+const PATIENT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+function patient(overrides: Partial<Patient> = {}): Patient {
+  return {
+    id: PATIENT_ID,
+    firstName: "Maria",
+    middleName: "Santos",
+    lastName: "Cruz",
+    birthday: "1990-05-20",
+    sex: "Female",
+    mobile: "09171234567",
+    email: "maria@example.test",
+    address: "1 Test Street",
+    archivedAt: null,
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function entry(overrides: Partial<PatientHistoryEntry> = {}): PatientHistoryEntry {
+  return {
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    patientId: PATIENT_ID,
+    entryDate: "2026-12-10",
+    title: "Initial consultation",
+    details: "First visit.",
+    createdAt: "2026-12-10T00:00:00Z",
+    updatedAt: "2026-12-10T00:00:00Z",
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  routeParams = { id: PATIENT_ID };
+});
+afterEach(cleanup);
+
+describe("patient form", () => {
+  it("S10.1.1:T10 [OK] calculates and shows the age as soon as a birthday is entered", async () => {
+    const user = userEvent.setup();
+    render(
+      <PatientForm
+        submitLabel="Add patient"
+        today="2026-12-28"
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Calculated from the birthday")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Birthday/), "1990-05-20");
+
+    expect(screen.getByText("36 years old")).toBeInTheDocument();
+  });
+
+  it("S10.1.1:T11 [NG] blocks submission and shows field errors when required fields are empty", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <PatientForm
+        submitLabel="Add patient"
+        today="2026-12-28"
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add patient" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText("Please enter the first name.")).toBeInTheDocument();
+    expect(screen.getByText("Please enter the last name.")).toBeInTheDocument();
+    expect(screen.getByText("Please enter the birthday.")).toBeInTheDocument();
+    expect(screen.getByText("Please select the sex.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Please correct the highlighted fields.",
+    );
+  });
+
+  it("S10.1.1:T13 [OK] submits the entered values once and disables the form while saving", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: { ok: true }) => void;
+    const onSubmit = vi.fn(
+      () => new Promise<{ ok: true }>((resolve) => (finish = resolve)),
+    );
+    render(
+      <PatientForm
+        submitLabel="Add patient"
+        today="2026-12-28"
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await user.type(screen.getByLabelText(/First name/), "Juan");
+    await user.type(screen.getByLabelText(/Last name/), "Dela Cruz");
+    await user.type(screen.getByLabelText(/Birthday/), "2001-01-01");
+    await user.selectOptions(screen.getByLabelText(/Sex/), "Male");
+    await user.click(screen.getByRole("button", { name: "Add patient" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Saving/ })).toBeDisabled(),
+    );
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: "Juan",
+        lastName: "Dela Cruz",
+        birthday: "2001-01-01",
+        sex: "Male",
+      }),
+    );
+
+    finish({ ok: true });
+  });
+});
+
+describe("patients list", () => {
+  it("S10.1.2:T7 [OK] lists patients with age and shows the add, edit and archive actions to a permitted user", async () => {
+    vi.mocked(getPatients).mockResolvedValue([patient()]);
+
+    renderWithPermissions(<PatientsPageClient />);
+
+    const row = (await screen.findByRole("row", { name: /Maria Santos Cruz/ }));
+    expect(within(row).getByText("Female")).toBeInTheDocument();
+    expect(within(row).getByText("09171234567")).toBeInTheDocument();
+    expect(within(row).getByText(/years old/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Add patient/ })).toHaveAttribute(
+      "href",
+      "/patients/new",
+    );
+    expect(screen.getByRole("button", { name: "Edit Maria Santos Cruz" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Archive Maria Santos Cruz" })).toBeInTheDocument();
+  });
+
+  it("S10.1.2:T8 [NG] hides the add, edit and archive actions from a view-only user", async () => {
+    vi.mocked(getPatients).mockResolvedValue([patient()]);
+
+    renderWithPermissions(<PatientsPageClient />, ["patient.view"] as PermissionKey[]);
+
+    await screen.findByRole("row", { name: /Maria Santos Cruz/ });
+    expect(screen.queryByRole("link", { name: /Add patient/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Archive / })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View Maria Santos Cruz" })).toBeInTheDocument();
+  });
+
+  it("S10.1.2:T9 [OK] shows the empty state when the clinic has no patients", async () => {
+    vi.mocked(getPatients).mockResolvedValue([]);
+
+    renderWithPermissions(<PatientsPageClient />);
+
+    expect(await screen.findByText("No patients have been added yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("S10.1.3:T8 [OK] opens the dedicated edit page when Edit is clicked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatients).mockResolvedValue([patient()]);
+
+    renderWithPermissions(<PatientsPageClient />);
+
+    await user.click(await screen.findByRole("button", { name: "Edit Maria Santos Cruz" }));
+
+    expect(pushMock).toHaveBeenCalledWith(`/patients/${PATIENT_ID}/edit`);
+  });
+
+  it("S10.1.4:T6 [OK] archives a patient only after confirmation and reloads the list", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatients)
+      .mockResolvedValueOnce([patient()])
+      .mockResolvedValueOnce([]);
+    vi.mocked(archivePatient).mockResolvedValue({ ok: true });
+
+    renderWithPermissions(<PatientsPageClient />);
+
+    await user.click(await screen.findByRole("button", { name: "Archive Maria Santos Cruz" }));
+    expect(archivePatient).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Archive" }));
+
+    await waitFor(() => expect(archivePatient).toHaveBeenCalledWith(PATIENT_ID));
+    expect(await screen.findByText("Patient archived.")).toBeInTheDocument();
+    expect(await screen.findByText("No patients have been added yet.")).toBeInTheDocument();
+  });
+});
+
+describe("edit patient page", () => {
+  it("S10.1.3:T6 [OK] prefills the form, saves the changes, and returns to the patient page", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatient).mockResolvedValue(patient());
+    vi.mocked(updatePatient).mockResolvedValue({ ok: true, patient: patient({ firstName: "Mariana" }) });
+
+    renderWithPermissions(<EditPatientPageClient />);
+
+    const firstName = await screen.findByLabelText(/First name/);
+    expect(firstName).toHaveValue("Maria");
+    expect(screen.getByLabelText(/Birthday/)).toHaveValue("1990-05-20");
+
+    await user.clear(firstName);
+    await user.type(firstName, "Mariana");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(updatePatient).toHaveBeenCalledWith(
+        PATIENT_ID,
+        expect.objectContaining({ firstName: "Mariana", lastName: "Cruz" }),
+      ),
+    );
+    expect(pushMock).toHaveBeenCalledWith(`/patients/${PATIENT_ID}`);
+  });
+
+  it("S10.1.3:T7 [NG] shows a not-found state instead of a form when the patient does not exist", async () => {
+    vi.mocked(getPatient).mockResolvedValue(null);
+
+    renderWithPermissions(<EditPatientPageClient />);
+
+    expect(await screen.findByRole("heading", { name: "Patient not found" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/First name/)).not.toBeInTheDocument();
+  });
+});
+
+describe("patient history section", () => {
+  it("S10.1.5:T12 [OK] shows existing entries and adds a new entry through the form", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatientHistory)
+      .mockResolvedValueOnce([entry()])
+      .mockResolvedValueOnce([entry({ id: "new", title: "Cleaning", entryDate: "2026-12-20" }), entry()]);
+    vi.mocked(addPatientHistoryEntry).mockResolvedValue({
+      ok: true,
+      entry: entry({ id: "new", title: "Cleaning" }),
+    });
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add history entry" }));
+    await user.type(screen.getByLabelText("Title"), "Cleaning");
+    await user.type(screen.getByLabelText("Details"), "Routine cleaning.");
+    await user.click(screen.getByRole("button", { name: "Add entry" }));
+
+    await waitFor(() =>
+      expect(addPatientHistoryEntry).toHaveBeenCalledWith(
+        PATIENT_ID,
+        expect.objectContaining({ title: "Cleaning", details: "Routine cleaning." }),
+      ),
+    );
+    expect(await screen.findByText("Cleaning")).toBeInTheDocument();
+  });
+
+  it("S10.1.5:T13 [NG] hides the add, edit and delete controls when the user cannot edit", async () => {
+    vi.mocked(getPatientHistory).mockResolvedValue([entry()]);
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit={false} />);
+
+    expect(await screen.findByText("Initial consultation")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add history entry" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Edit history entry/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete history entry/ })).not.toBeInTheDocument();
+  });
+
+  it("S10.1.5:T14 [NG] blocks saving an entry without a title and shows the field error", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getPatientHistory).mockResolvedValue([]);
+
+    render(<PatientHistorySection patientId={PATIENT_ID} canEdit />);
+
+    await user.click(await screen.findByRole("button", { name: "Add history entry" }));
+    await user.click(screen.getByRole("button", { name: "Add entry" }));
+
+    expect(addPatientHistoryEntry).not.toHaveBeenCalled();
+    expect(screen.getByText("Please enter a title.")).toBeInTheDocument();
+  });
+});

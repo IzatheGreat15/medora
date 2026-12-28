@@ -4,6 +4,7 @@ export const ROUTE_VIEW_PERMISSIONS = {
   "/bookings": "booking.view",
   "/branches": "branch.view",
   "/doctors": "doctor.view",
+  "/patients": "patient.view",
   "/services": "service.view",
   "/settings": "clinic_settings.view",
   "/settings/staff": "staff.view",

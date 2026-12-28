@@ -256,7 +256,7 @@ An unknown article slug returns a not-found result as an acceptance case of S8.1
 
 ## E9 · Role-Based Access Control (RBAC)
 
-Clinic administrators create custom clinic-scoped roles from an extensible, hardcoded object-based CRUD permission registry (`<object>.<action>` strictly scoped to their own `clinic_id`), assign multiple roles to staff members, and enforce union permission checks across all 8 active clinic objects (`branch`, `doctor`, `service`, `booking`, `staff`, `role`, `email_template`, `clinic_settings`).
+Clinic administrators create custom clinic-scoped roles from an extensible, hardcoded object-based CRUD permission registry (`<object>.<action>` strictly scoped to their own `clinic_id`), assign multiple roles to staff members, and enforce union permission checks across all 9 active clinic objects (`branch`, `doctor`, `service`, `booking`, `patient`, `staff`, `role`, `email_template`, `clinic_settings`).
 
 ### F9.1 · Roles, permissions & staff assignment (EM, AC)
 
@@ -279,6 +279,23 @@ Clinic administrators create custom clinic-scoped roles from an extensible, hard
 - `staff.clinic_role` remains the narrow legacy role hint (`owner`, `manager`, `staff`) for owner fast-path behavior and clinic UI; custom authorization is driven by `public.staff_roles` and `PERMISSION_REGISTRY`.
 - E11+ clinical permissions may extend `PERMISSION_REGISTRY` and the existing role preset model without converting it back to a hardcoded role enum.
 - Forward-compatible presets include Clinic Manager, Front Desk, and Dentist; clinics may still create arbitrary custom roles with valid registry keys.
+
+
+---
+
+## E10 · Patients
+
+Clinic staff maintain the clinic's own patient records and a manually recorded patient history. Access is controlled by the `patient.view`, `patient.create`, `patient.update` and `patient.delete` permissions (delete archives; patients are never hard-deleted), every record is scoped to the staff member's `clinic_id`, and patient data is sensitive personal information under RA 10173.
+
+### F10.1 · Patient records (EM, AC)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S10.1.1 | Create a patient | As a clinic staff member, I can add a patient with name, birthday (age calculated automatically), sex, mobile, email and address, so that the clinic keeps its own patient records. | [10.1.1_create_a_patient.md](./specs/10_patients/10.1_patient_records/10.1.1_create_a_patient.md) | [Unit](../tests/unit/patients/patient-age.test.ts) · [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
+| S10.1.2 | List, search and view patients | As a clinic staff member, I can browse, search and open my clinic's patients, so that I can find a patient's details quickly. | [10.1.2_list_and_view_patients.md](./specs/10_patients/10.1_patient_records/10.1.2_list_and_view_patients.md) | [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
+| S10.1.3 | Edit a patient on a separate page | As a clinic staff member, I can edit a patient on a dedicated page, so that I can correct their details without leaving the patient context. | [10.1.3_edit_a_patient.md](./specs/10_patients/10.1_patient_records/10.1.3_edit_a_patient.md) | [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
+| S10.1.4 | Archive and restore a patient | As a clinic staff member, I can archive a patient and restore it later, so that records are hidden from daily use but never lost. | [10.1.4_archive_and_restore_a_patient.md](./specs/10_patients/10.1_patient_records/10.1.4_archive_and_restore_a_patient.md) | [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
+| S10.1.5 | Add and manage patient history | As a clinic staff member, I can add, edit and delete dated history entries on a patient, so that the clinic keeps a running history of the patient. | [10.1.5_manage_patient_history.md](./specs/10_patients/10.1_patient_records/10.1.5_manage_patient_history.md) | [Unit](../tests/unit/patients/patient-validation.test.ts) · [Function](../tests/functions/patients/patient-actions.test.ts) · [Frontend](../tests/frontend/patients/patients-ui.test.tsx) |
 
 ---
 
@@ -316,7 +333,8 @@ These IDs are retained for traceability and must not be reused. Their behavior i
 | E7 Analytics & Dashboard | RA | 2 | 10 | 0 | 1 | 1 story (`S7.1.6` frontend/function) |
 | E8 Help Center | RA | 1 | 4 | 1 | 0 | 0 |
 | E9 Role-Based Access Control (RBAC) | EM, AC | 2 | 6 | 0 | 6 | 6 stories (unit/function/frontend/integration/E2E) |
-| **Total** | — | **23** | **90** | **9** | **39** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 stories covered** |
+| E10 Patients | EM, AC | 1 | 5 | 0 | 5 | 5 stories (unit/function/frontend) |
+| **Total** | — | **24** | **95** | **9** | **44** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 + 5 E10 stories covered** |
 
 ## How to use this inventory
 

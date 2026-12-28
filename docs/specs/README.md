@@ -15,5 +15,6 @@ Status values — **Spec**: Undocumented / As-is specced / Forward specced (mapp
 | Dashboard | As-is specced (1 story, S7.1.6; S7.1.1–S7.1.5 & F7.2 unspecced) | Partial (frontend/function characterization passing for S7.1.6) | — | [F7.1 dashboard overview (S7.1.6)](../FEATURE_INVENTORY.md#f71--dashboard-overview-ra) |
 | Help center | Undocumented | None | — | Mostly content |
 | Role-Based Access Control (RBAC) | Forward specced (6 stories, F9.1–F9.2) | Partial (unit/function/frontend and local-Supabase integration passing; E2E written, pending isolated Supabase E2E DB) | — | [F9.1 roles & permissions](../FEATURE_INVENTORY.md#f91--roles-permissions--staff-assignment-em-ac) · [F9.2 clinic-wide object enforcement](../FEATURE_INVENTORY.md#f92--clinic-wide-object-enforcement-ac) |
+| Patients (records, history) | Forward specced (5 stories, F10.1) | Partial (unit/function/frontend passing; integration and E2E pending isolated Supabase) | — | [F10.1 patient records (5 stories)](../FEATURE_INVENTORY.md#f101--patient-records-em-ac) |
 
 Update a row when a loop phase completes for that feature. Spec files follow `docs/specs/{epic_number}_{epic_name}/{feature_number}_{feature_name}/{story_number}_{story_name}.md`.

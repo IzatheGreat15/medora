@@ -18,6 +18,7 @@ import {
   Users,
   Mail,
   ShieldCheck,
+  UserRound,
 } from "lucide-react";
 
 import { DashboardStaff } from "./DashboardLayoutClient";
@@ -67,6 +68,12 @@ const mainNavigation: NavigationItem[] = [
     href: "/doctors",
     icon: Stethoscope,
     requiredPermission: ROUTE_VIEW_PERMISSIONS["/doctors"],
+  },
+  {
+    label: "Patients",
+    href: "/patients",
+    icon: UserRound,
+    requiredPermission: ROUTE_VIEW_PERMISSIONS["/patients"],
   },
   {
     label: "Services",

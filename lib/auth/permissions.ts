@@ -3,6 +3,7 @@ export type PermissionObject =
   | "doctor"
   | "service"
   | "booking"
+  | "patient"
   | "staff"
   | "role"
   | "email_template"
@@ -26,6 +27,10 @@ export type PermissionKey =
   | "booking.view"
   | "booking.create"
   | "booking.update"
+  | "patient.view"
+  | "patient.create"
+  | "patient.update"
+  | "patient.delete"
   | "staff.view"
   | "staff.create"
   | "staff.update"
@@ -91,6 +96,17 @@ export const PERMISSION_CATEGORIES: PermissionCategory[] = [
       { key: "booking.view", object: "booking", action: "view", label: "View Booking", active: true },
       { key: "booking.create", object: "booking", action: "create", label: "Add Booking", active: true },
       { key: "booking.update", object: "booking", action: "update", label: "Edit Booking", active: true },
+    ],
+  },
+  {
+    object: "patient",
+    label: "Patients",
+    permissions: [
+      { key: "patient.view", object: "patient", action: "view", label: "View Patient", active: true },
+      { key: "patient.create", object: "patient", action: "create", label: "Add Patient", active: true },
+      { key: "patient.update", object: "patient", action: "update", label: "Edit Patient", active: true },
+      // Patients are never hard-deleted; this permission archives and restores records.
+      { key: "patient.delete", object: "patient", action: "delete", label: "Archive Patient", active: true },
     ],
   },
   {

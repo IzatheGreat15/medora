@@ -9,12 +9,13 @@ import {
 } from "@/lib/auth/permissions";
 
 describe("RBAC permissions registry & union aggregation", () => {
-  it("S9.1.1:T1 [OK] — permission registry defines all 8 clinic objects with unique keys and all 27 keys active", () => {
+  it("S9.1.1:T1 [OK] — permission registry defines all 9 clinic objects with unique keys and all 31 keys active", () => {
     const expectedObjects = [
       "branch",
       "doctor",
       "service",
       "booking",
+      "patient",
       "staff",
       "role",
       "email_template",
@@ -24,7 +25,7 @@ describe("RBAC permissions registry & union aggregation", () => {
     expect(PERMISSION_CATEGORIES.map((c) => c.object)).toEqual(
       expect.arrayContaining(expectedObjects),
     );
-    expect(PERMISSION_CATEGORIES).toHaveLength(8);
+    expect(PERMISSION_CATEGORIES).toHaveLength(9);
 
     const seenKeys = new Set<string>();
     for (const entry of PERMISSION_REGISTRY) {
@@ -35,7 +36,7 @@ describe("RBAC permissions registry & union aggregation", () => {
       expect(isValidPermissionKey(entry.key)).toBe(true);
     }
 
-    expect(PERMISSION_REGISTRY).toHaveLength(27);
+    expect(PERMISSION_REGISTRY).toHaveLength(31);
     for (const entry of PERMISSION_REGISTRY) {
       expect(entry.active).toBe(true);
       expect(ALL_PERMISSION_KEYS.has(entry.key)).toBe(true);
