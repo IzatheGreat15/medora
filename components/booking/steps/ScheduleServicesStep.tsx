@@ -21,7 +21,9 @@ import {
   type ScheduledTime,
 } from "@/lib/booking/schedule";
 import { BookingDoctorOption, getAvailableBookingSlots } from "@/app/book-an-appointment/actions";
+import { unwrapActionResult } from "@/lib/actions/result";
 import CustomSelect from "@/components/shared/CustomSelect";
+import { getManilaDateString, getWeekdayOfDateString } from "@/lib/date";
 
 type GetAvailableSlots = typeof getAvailableBookingSlots;
 
@@ -57,13 +59,8 @@ export default function ScheduleServicesStep({
   onScheduleChange,
   getAvailableSlots,
 }: ScheduleServicesStepProps) {
-  const today = new Date();
-
-  const minDate = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0"),
-  ].join("-");
+  // Clinic business dates follow Asia/Manila, matching server-side validation.
+  const minDate = getManilaDateString();
 
   const getBlockedSlots = (currentServiceId: string): ScheduledTime[] => {
     const blocked: ScheduledTime[] = [];
@@ -106,9 +103,7 @@ export default function ScheduleServicesStep({
     return blocked;
   };
 
-  const selectedWeekday = date
-    ? new Date(`${date}T00:00:00`).getDay()
-    : null;
+  const selectedWeekday = date ? getWeekdayOfDateString(date) : null;
 
   return (
     <section>
@@ -329,13 +324,15 @@ function ServiceScheduleCard({
       setSlotError("");
 
       try {
-        const result = await getAvailableSlots({
-          clinicId,
-          branchId,
-          serviceId: service.id,
-          doctorId: selection.doctorId,
-          date,
-        });
+        const result = unwrapActionResult(
+          await getAvailableSlots({
+            clinicId,
+            branchId,
+            serviceId: service.id,
+            doctorId: selection.doctorId,
+            date,
+          }),
+        );
 
         if (!active) return;
 

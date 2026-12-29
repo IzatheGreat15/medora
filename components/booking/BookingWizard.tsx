@@ -30,6 +30,8 @@ import type {
   Doctor,
   ScheduledBookingService,
 } from "@/lib/booking/types";
+import { validatePatientDetails } from "@/lib/booking/validation";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 const initialState: BookingState = {
   branchId: "",
@@ -56,9 +58,6 @@ export default function BookingWizard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showExistingBookingModal, setShowExistingBookingModal] =
     useState(false);
-
-  const [existingBookingId, setExistingBookingId] =
-    useState<string | null>(null);
 
   const branches = options.branches;
   const services = options.services;
@@ -244,13 +243,7 @@ export default function BookingWizard({
     }
 
     if (step === 4) {
-      return Boolean(
-        booking.patient.fullName.trim() &&
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-          booking.patient.email.trim(),
-        ) &&
-        booking.patient.phone.trim(),
-      );
+      return validatePatientDetails(booking.patient).ok;
     }
 
     return true;
@@ -275,14 +268,13 @@ export default function BookingWizard({
     setIsSubmitting(true);
 
     try {
-      const existingBooking = await checkExistingPublicBooking({
+      const existingBooking = unwrapActionResult(await checkExistingPublicBooking({
         clinicId: options.clinicId,
         email: booking.patient.email,
         date: booking.date,
-      });
+      }));
 
-      if (existingBooking) {
-        setExistingBookingId(existingBooking.id);
+      if (existingBooking.exists) {
         setShowExistingBookingModal(true);
         return;
       }
@@ -304,7 +296,7 @@ export default function BookingWizard({
     setError("");
 
     try {
-      const result = await createPublicBooking({
+      const result = unwrapActionResult(await createPublicBooking({
         clinicId: options.clinicId,
         branchId: booking.branchId,
         date: booking.date,
@@ -314,7 +306,7 @@ export default function BookingWizard({
           time: selection.time,
         })),
         patient: booking.patient,
-      });
+      }));
 
       setBookingId(result.bookingId);
       setSubmitted(true);
@@ -603,8 +595,10 @@ export default function BookingWizard({
 
             <p className="mt-3 text-sm leading-6 text-gray-600">
               You already have an appointment booked with this clinic
-              on this date. If you proceed, your previous booking will
-              be replaced with the new appointment details.
+              on this date. If that request is still pending and you
+              proceed, it will be replaced with the new appointment
+              details. Confirmed appointments can only be changed by the
+              clinic.
             </p>
 
             <div className="mt-6 flex justify-end gap-3">
@@ -612,7 +606,6 @@ export default function BookingWizard({
                 type="button"
                 onClick={() => {
                   setShowExistingBookingModal(false);
-                  setExistingBookingId(null);
                 }}
                 className="rounded-lg border px-4 py-2 text-sm"
               >

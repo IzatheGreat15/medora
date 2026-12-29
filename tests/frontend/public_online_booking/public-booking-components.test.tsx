@@ -19,10 +19,12 @@ import BranchStep from "@/components/booking/steps/BranchStep";
 import ServiceStep from "@/components/booking/steps/ServiceStep";
 import DoctorStep from "@/components/booking/steps/DoctorStep";
 import DateTimeStep from "@/components/booking/steps/DateTimeStep";
+import ScheduleServicesStep from "@/components/booking/steps/ScheduleServicesStep";
 import PatientDetailsStep from "@/components/booking/steps/PatientDetailsStep";
 import ReviewStep from "@/components/booking/steps/ReviewStep";
 import type { BookingOptions } from "@/app/book-an-appointment/actions";
 import type { PatientDetails } from "@/lib/booking/types";
+import { actionOk } from "@/tests/helpers/action-result";
 
 const clinicId = "123e4567-e89b-12d3-a456-426614174000";
 const branchId = "123e4567-e89b-12d3-a456-426614174001";
@@ -192,15 +194,15 @@ async function reachReview(user: ReturnType<typeof userEvent.setup>) {
 
 describe("public booking components", () => {
   beforeEach(() => {
-    vi.mocked(checkExistingPublicBooking).mockReset().mockResolvedValue(null);
+    vi.mocked(checkExistingPublicBooking).mockReset().mockResolvedValue({ ok: true, data: { exists: false } });
     vi.mocked(getAvailableBookingSlots)
       .mockReset()
-      .mockResolvedValue(["10:00 AM", "10:30 AM"]);
-    vi.mocked(createPublicBooking).mockReset().mockResolvedValue({
+      .mockResolvedValue({ ok: true, data: ["10:00 AM", "10:30 AM"] });
+    vi.mocked(createPublicBooking).mockReset().mockResolvedValue({ ok: true, data: {
       success: true,
       bookingId: "test-reference",
       replacedExistingBooking: false,
-    });
+    } });
   });
 
   afterEach(() => {
@@ -467,6 +469,13 @@ describe("public booking components", () => {
     expect(email).toHaveAttribute("type", "email");
     expect(phone).toHaveAttribute("required");
     expect(phone).toHaveAttribute("type", "tel");
+    expect(phone).toHaveAttribute("inputMode", "tel");
+    expect(name).toHaveAttribute("maxLength", "150");
+    expect(email).toHaveAttribute("maxLength", "254");
+    expect(phone).toHaveAttribute("maxLength", "20");
+    for (const field of [name, email, phone, notes]) {
+      expect(field).not.toHaveAttribute("aria-invalid");
+    }
     expect(notes).not.toHaveAttribute("required");
     expect(notes).toHaveAttribute("maxLength", "1000");
     expect(
@@ -491,17 +500,20 @@ describe("public booking components", () => {
 
     await user.type(screen.getByLabelText(/Full name/), " Alex ");
     await user.type(screen.getByLabelText(/Email address/), " alex@example.com ");
-    await user.type(screen.getByLabelText(/Phone number/), " 0917 ");
+    await user.type(screen.getByLabelText(/Phone number/), " 0917 123 4567 ");
     expect(continueButton).toBeEnabled();
   });
 
   it.each([
-    { fullName: "", email: "alex@example.com", phone: "0917" },
-    { fullName: "   ", email: "alex@example.com", phone: "0917" },
-    { fullName: "Alex", email: "bad", phone: "0917" },
-    { fullName: "Alex", email: "   ", phone: "0917" },
+    { fullName: "", email: "alex@example.com", phone: "0917 123 4567" },
+    { fullName: "   ", email: "alex@example.com", phone: "0917 123 4567" },
+    { fullName: "Alex", email: "bad", phone: "0917 123 4567" },
+    { fullName: "Alex", email: "   ", phone: "0917 123 4567" },
     { fullName: "Alex", email: "alex@example.com", phone: "" },
     { fullName: "Alex", email: "alex@example.com", phone: "   " },
+    { fullName: "Alex", email: "alex@example.com", phone: "abc" },
+    { fullName: "Alex", email: "alex@example.com", phone: "0917" },
+    { fullName: "Alex", email: "alex@example.com", phone: "+1 415 555 0100" },
   ])(
     "S1.1.3:T8 [NG] keeps Review booking disabled for invalid patient input ($fullName / $email / $phone)",
     async ({ fullName, email, phone }) => {
@@ -516,6 +528,92 @@ describe("public booking components", () => {
       expect(continueButton).toBeDisabled();
     },
   );
+
+  it("S1.1.3:T15 [NG] shows an accessible inline phone error for alphabetic input and blocks Review", async () => {
+    const user = userEvent.setup();
+    await reachPatientStep(user);
+    const name = screen.getByLabelText(/Full name/);
+    const email = screen.getByLabelText(/Email address/);
+    const phone = screen.getByLabelText(/Phone number/);
+
+    await user.type(name, "Alex Patient");
+    await user.type(email, "alex@example.com");
+    await user.type(phone, "abc");
+    await user.tab();
+
+    expect(phone).toHaveAttribute("aria-invalid", "true");
+    expect(phone).toHaveAccessibleDescription(/valid Philippine phone number/);
+    expect(screen.getByRole("button", { name: "Review booking" })).toBeDisabled();
+    expect(name).toHaveValue("Alex Patient");
+    expect(email).toHaveValue("alex@example.com");
+    expect(phone).toHaveValue("abc");
+    expect(screen.getByText("Step 4 of 5")).toBeInTheDocument();
+  });
+
+  it("S1.1.3:T16 [NG] shows field-specific errors for whitespace name and malformed email without clearing valid input", async () => {
+    const user = userEvent.setup();
+    await reachPatientStep(user);
+    const name = screen.getByLabelText(/Full name/);
+    const email = screen.getByLabelText(/Email address/);
+    const phone = screen.getByLabelText(/Phone number/);
+
+    await user.type(name, "   ");
+    await user.type(email, "alex@");
+    await user.type(phone, "0917 123 4567");
+    await user.tab();
+
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(name).toHaveAccessibleDescription(/enter your full name/);
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription(/valid email address/);
+    expect(phone).not.toHaveAttribute("aria-invalid");
+    expect(phone).toHaveValue("0917 123 4567");
+    expect(email).toHaveValue("alex@");
+    expect(screen.getByRole("button", { name: "Review booking" })).toBeDisabled();
+  });
+
+  it("S1.1.3:T17 [OK] accepts valid details without errors and advances to Review", async () => {
+    const user = userEvent.setup();
+    await reachPatientStep(user);
+    const fields = [
+      [screen.getByLabelText(/Full name/), "Alex Patient"],
+      [screen.getByLabelText(/Email address/), "alex@example.com"],
+      [screen.getByLabelText(/Phone number/), "+63 (917) 123-4567"],
+    ] as const;
+
+    for (const [field, value] of fields) {
+      await user.type(field, value);
+      await user.tab();
+    }
+
+    for (const [field] of fields) {
+      expect(field).not.toHaveAttribute("aria-invalid");
+      expect(field).not.toHaveAttribute("aria-describedby");
+    }
+    await user.click(screen.getByRole("button", { name: "Review booking" }));
+    expect(screen.getByText("Step 5 of 5")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm booking" })).toBeEnabled();
+  });
+
+  it("S1.1.3:T18 [OK] sets the schedule date minimum from the Asia/Manila calendar date", () => {
+    vi.useFakeTimers();
+    // 2026-07-14 17:30 UTC == 2026-07-15 01:30 Asia/Manila
+    vi.setSystemTime(new Date("2026-07-14T17:30:00.000Z"));
+    render(
+      <ScheduleServicesStep
+        clinicId={clinicId}
+        branchId={branchId}
+        services={[]}
+        availableServices={[]}
+        doctors={options.doctors}
+        date=""
+        onDateChange={vi.fn()}
+        onScheduleChange={vi.fn()}
+        getAvailableSlots={vi.fn().mockResolvedValue([])}
+      />,
+    );
+    expect(screen.getByLabelText(/Appointment date/)).toHaveAttribute("min", "2026-07-15");
+  });
 
   it("S1.1.4:T1 [OK] reviews appointment and patient details while omitting absent optional values", () => {
     const { rerender } = render(
@@ -576,9 +674,9 @@ describe("public booking components", () => {
       replacedExistingBooking: boolean;
     }) => void;
     vi.mocked(createPublicBooking).mockReturnValue(
-      new Promise((resolve) => {
+      new Promise<Parameters<typeof resolveBooking>[0]>((resolve) => {
         resolveBooking = resolve;
-      }),
+      }).then(actionOk),
     );
 
     await reachReview(user);
@@ -648,8 +746,8 @@ describe("public booking components", () => {
 
   it("S1.1.4:T8 [NG] shows submission failure and keeps Confirm booking enabled", async () => {
     const user = userEvent.setup();
-    vi.mocked(createPublicBooking).mockRejectedValueOnce(
-      new Error("The slot is no longer available"),
+    vi.mocked(createPublicBooking).mockResolvedValueOnce(
+      { ok: false, error: "The slot is no longer available" },
     );
 
     await reachReview(user);
@@ -666,8 +764,8 @@ describe("public booking components", () => {
 
   it("S1.1.5:T3 [NG] omits pending confirmation and reference when submission rejects", async () => {
     const user = userEvent.setup();
-    vi.mocked(createPublicBooking).mockRejectedValueOnce(
-      new Error("Unable to submit booking"),
+    vi.mocked(createPublicBooking).mockResolvedValueOnce(
+      { ok: false, error: "Unable to submit booking" },
     );
 
     await reachReview(user);

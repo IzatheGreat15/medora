@@ -6,6 +6,9 @@ vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
 vi.mock("@/lib/email/render-email-template", () => ({
   getEmailTemplate: vi.fn(),
 }));
+vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => new Headers({ "x-forwarded-for": "203.0.113.7" })),
+}));
 
 import {
   checkExistingPublicBooking,
@@ -17,7 +20,9 @@ import {
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
+import { resetRateLimits } from "@/lib/booking/rate-limit";
 import { createInMemorySupabase, installInMemorySupabase } from "./supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 type EmailTemplateResult = NonNullable<Awaited<ReturnType<typeof getEmailTemplate>>>;
 
@@ -53,6 +58,7 @@ const openingHours = {
 
 function baseTables(overrides: {
   clinicStatus?: string;
+  clinicTrialEndsAt?: string | null;
   branches?: Record<string, unknown>[];
   services?: Record<string, unknown>[];
   doctors?: Record<string, unknown>[];
@@ -68,6 +74,7 @@ function baseTables(overrides: {
         id: clinicId,
         name: "Harbor Clinic",
         status: overrides.clinicStatus ?? "active",
+        trial_ends_at: overrides.clinicTrialEndsAt ?? null,
         logo_url: "",
       },
     ],
@@ -168,6 +175,7 @@ function validBooking(overrides: Partial<CreateBookingInput> = {}): CreateBookin
 describe("public booking server actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetRateLimits();
     vi.mocked(getEmailTemplate)
       .mockReset()
       .mockResolvedValue(makeEmailTemplate("tpl-booking-received"));
@@ -190,7 +198,7 @@ describe("public booking server actions", () => {
     async (status) => {
       const { calls } = installInMemorySupabase(baseTables({ clinicStatus: status }));
 
-      const result = await getPublicBookingOptions(clinicId);
+      const result = await callAction(getPublicBookingOptions(clinicId));
       expect(result.clinicId).toBe(clinicId);
 
       for (const table of ["branches", "services", "doctors"]) {
@@ -203,13 +211,13 @@ describe("public booking server actions", () => {
 
   it("S1.1.1:T13 [NG] rejects suspended or inactive clinics", async () => {
     installInMemorySupabase(baseTables({ clinicStatus: "suspended" }));
-    await expect(getPublicBookingOptions(clinicId)).rejects.toThrow(
+    await expect(callAction(getPublicBookingOptions(clinicId))).rejects.toThrow(
       "currently unavailable",
     );
   });
 
   it("S1.1.1:T3 [NG] rejects a malformed clinic id before creating Supabase", async () => {
-    await expect(getPublicBookingOptions("not-a-clinic-id")).rejects.toThrow(
+    await expect(callAction(getPublicBookingOptions("not-a-clinic-id"))).rejects.toThrow(
       "booking link",
     );
     expect(createSupabaseAdmin).not.toHaveBeenCalled();
@@ -217,7 +225,7 @@ describe("public booking server actions", () => {
 
   it("S1.1.1:T4 [OK] maps branch hours, services, and doctor display data", async () => {
     installInMemorySupabase(baseTables());
-    const result = await getPublicBookingOptions(clinicId);
+    const result = await callAction(getPublicBookingOptions(clinicId));
 
     expect(result.branches[0]).toEqual({
       id: branchId,
@@ -265,7 +273,7 @@ describe("public booking server actions", () => {
           ],
         }),
       );
-      const result = await getPublicBookingOptions(clinicId);
+      const result = await callAction(getPublicBookingOptions(clinicId));
       expect(result.branches[0].hours).toBe(expected);
     }
   });
@@ -319,7 +327,7 @@ describe("public booking server actions", () => {
       }),
     );
 
-    const result = await getPublicBookingOptions(clinicId);
+    const result = await callAction(getPublicBookingOptions(clinicId));
 
     expect(result.services[0]).toMatchObject({ price: 850, durationMinutes: 30 });
     const mira = result.doctors.find((d) => d.name === "Mira Santos");
@@ -337,23 +345,23 @@ describe("public booking server actions", () => {
   it("S1.1.2:T1 [OK] validates dates against Manila today and accepts today or a future date", async () => {
     installInMemorySupabase(baseTables());
     await expect(
-      getAvailableBookingSlots({
+      callAction(getAvailableBookingSlots({
         clinicId,
         branchId,
         serviceId,
         doctorId,
         date: "2026-02-02",
-      }),
+      })),
     ).resolves.toContain("12:00 PM");
 
     await expect(
-      getAvailableBookingSlots({
+      callAction(getAvailableBookingSlots({
         clinicId,
         branchId,
         serviceId,
         doctorId,
         date: futureDate,
-      }),
+      })),
     ).resolves.toContain("10:00 AM");
   });
 
@@ -361,13 +369,13 @@ describe("public booking server actions", () => {
     "S1.1.2:T16 [NG] rejects invalid or past date %s",
     async (date) => {
       await expect(
-        getAvailableBookingSlots({
+        callAction(getAvailableBookingSlots({
           clinicId,
           branchId,
           serviceId,
           doctorId,
           date,
-        }),
+        })),
       ).rejects.toThrow(/valid appointment date|today or a future date/);
     },
   );
@@ -376,12 +384,12 @@ describe("public booking server actions", () => {
     const invalid = { clinicId, branchId, serviceId, doctorId, date: futureDate };
     installInMemorySupabase(baseTables());
     await expect(
-      getAvailableBookingSlots({ ...invalid, branchId: "bad" }),
+      callAction(getAvailableBookingSlots({ ...invalid, branchId: "bad" })),
     ).rejects.toThrow("valid branch");
     expect(createSupabaseAdmin).not.toHaveBeenCalled();
 
     installInMemorySupabase({ ...baseTables(), clinics: [] });
-    await expect(getAvailableBookingSlots(invalid)).rejects.toThrow("unavailable");
+    await expect(callAction(getAvailableBookingSlots(invalid))).rejects.toThrow("unavailable");
 
     for (const tables of [
       baseTables({ branches: [] }),
@@ -389,7 +397,7 @@ describe("public booking server actions", () => {
       baseTables({ services: [] }),
     ]) {
       installInMemorySupabase(tables);
-      await expect(getAvailableBookingSlots(invalid)).rejects.toThrow(
+      await expect(callAction(getAvailableBookingSlots(invalid))).rejects.toThrow(
         "no longer available",
       );
     }
@@ -401,7 +409,7 @@ describe("public booking server actions", () => {
         ],
       }),
     );
-    await expect(getAvailableBookingSlots(invalid)).rejects.toThrow(
+    await expect(callAction(getAvailableBookingSlots(invalid))).rejects.toThrow(
       "does not offer the selected service at this branch",
     );
 
@@ -417,7 +425,7 @@ describe("public booking server actions", () => {
         ],
       }),
     );
-    await expect(getAvailableBookingSlots(invalid)).rejects.toThrow(
+    await expect(callAction(getAvailableBookingSlots(invalid))).rejects.toThrow(
       "does not offer",
     );
   });
@@ -432,13 +440,13 @@ describe("public booking server actions", () => {
       }),
     );
 
-    const slots = await getAvailableBookingSlots({
+    const slots = await callAction(getAvailableBookingSlots({
       clinicId,
       branchId,
       serviceId,
       doctorId,
       date: futureDate,
-    });
+    }));
 
     expect(slots).toEqual([
       "9:00 AM", "9:15 AM", "9:30 AM", "9:45 AM",
@@ -468,13 +476,13 @@ describe("public booking server actions", () => {
     );
 
     await expect(
-      getAvailableBookingSlots({
+      callAction(getAvailableBookingSlots({
         clinicId,
         branchId,
         serviceId,
         doctorId,
         date: futureDate,
-      }),
+      })),
     ).resolves.toEqual(["10:00 AM"]);
   });
 
@@ -489,23 +497,23 @@ describe("public booking server actions", () => {
     );
 
     await expect(
-      getAvailableBookingSlots({
+      callAction(getAvailableBookingSlots({
         clinicId,
         branchId,
         serviceId,
         doctorId,
         date: "2026-02-02",
-      }),
+      })),
     ).resolves.toEqual(["11:45 AM", "12:00 PM", "12:15 PM", "12:30 PM"]);
 
     await expect(
-      getAvailableBookingSlots({
+      callAction(getAvailableBookingSlots({
         clinicId,
         branchId,
         serviceId,
         doctorId,
         date: futureDate,
-      }),
+      })),
     ).resolves.toContain("10:00 AM");
   });
 
@@ -532,13 +540,13 @@ describe("public booking server actions", () => {
       }),
     );
 
-    const slots = await getAvailableBookingSlots({
+    const slots = await callAction(getAvailableBookingSlots({
       clinicId,
       branchId,
       serviceId,
       doctorId,
       date: futureDate,
-    });
+    }));
 
     expect(slots).toContain("10:30 AM");
     expect(slots).toContain("12:00 PM");
@@ -576,13 +584,13 @@ describe("public booking server actions", () => {
       }),
     );
 
-    const slots = await getAvailableBookingSlots({
+    const slots = await callAction(getAvailableBookingSlots({
       clinicId,
       branchId,
       serviceId,
       doctorId,
       date: futureDate,
-    });
+    }));
 
     expect(slots).not.toContain("10:00 AM");
     expect(slots).not.toContain("10:30 AM");
@@ -600,60 +608,66 @@ describe("public booking server actions", () => {
       patient: {
         fullName: `  ${"N".repeat(150)}  `,
         email: "  MAX@example.COM ",
-        phone: `  ${"1".repeat(40)}  `,
+        phone: "  +63 (917) 123-4567  ",
         notes: `  ${"x".repeat(1000)}  `,
       },
     });
 
-    const result = await createPublicBooking(input);
+    const result = await callAction(createPublicBooking(input));
     expect(result.success).toBe(true);
     expect(result.bookingId).toBeTruthy();
     expect(tables.bookings[0]).toMatchObject({
       patient_full_name: "N".repeat(150),
       patient_email: "max@example.com",
-      patient_phone: "1".repeat(40),
+      patient_phone: "+63 (917) 123-4567",
       patient_notes: "x".repeat(1000),
     });
   });
 
   it.each([
-    { patient: { fullName: "", email: "a@example.com", phone: "123", notes: "" }, message: /valid patient name/ },
-    { patient: { fullName: "  ", email: "a@example.com", phone: "123", notes: "" }, message: /valid patient name/ },
-    { patient: { fullName: "N".repeat(151), email: "a@example.com", phone: "123", notes: "" }, message: /valid patient name/ },
-    { patient: { fullName: "Alex", email: " ", phone: "123", notes: "" }, message: /valid email address/ },
-    { patient: { fullName: "Alex", email: "bad-email", phone: "123", notes: "" }, message: /valid email address/ },
-    { patient: { fullName: "Alex", email: "a@example.com", phone: " ", notes: "" }, message: /valid phone number/ },
-    { patient: { fullName: "Alex", email: "a@example.com", phone: "1".repeat(41), notes: "" }, message: /valid phone number/ },
-    { patient: { fullName: "Alex", email: "a@example.com", phone: "123", notes: "x".repeat(1001) }, message: /Notes cannot exceed/ },
+    { patient: { fullName: "", email: "a@example.com", phone: "09171234567", notes: "" }, message: /enter your full name/ },
+    { patient: { fullName: "  ", email: "a@example.com", phone: "09171234567", notes: "" }, message: /enter your full name/ },
+    { patient: { fullName: "A", email: "a@example.com", phone: "09171234567", notes: "" }, message: /valid full name/ },
+    { patient: { fullName: "N".repeat(151), email: "a@example.com", phone: "09171234567", notes: "" }, message: /valid full name/ },
+    { patient: { fullName: "12345", email: "a@example.com", phone: "09171234567", notes: "" }, message: /valid full name/ },
+    { patient: { fullName: "Alex", email: " ", phone: "09171234567", notes: "" }, message: /enter your email address/ },
+    { patient: { fullName: "Alex", email: "bad-email", phone: "09171234567", notes: "" }, message: /valid email address/ },
+    { patient: { fullName: "Alex", email: "a@example.com", phone: " ", notes: "" }, message: /enter your phone number/ },
+    { patient: { fullName: "Alex", email: "a@example.com", phone: "abc", notes: "" }, message: /valid Philippine phone number/ },
+    { patient: { fullName: "Alex", email: "a@example.com", phone: "0917 123 456", notes: "" }, message: /valid Philippine phone number/ },
+    { patient: { fullName: "Alex", email: "a@example.com", phone: "+1 415 555 0100", notes: "" }, message: /valid Philippine phone number/ },
+    { patient: { fullName: "Alex", email: "a@example.com", phone: "0917+1234567", notes: "" }, message: /valid Philippine phone number/ },
+    { patient: { fullName: "Alex", email: "a@example.com", phone: "09171234567", notes: "x".repeat(1001) }, message: /Notes cannot exceed/ },
   ])(
     "S1.1.3:T4 [NG] rejects invalid patient boundary ($message) without inserting",
     async ({ patient, message }) => {
       const { tables } = installInMemorySupabase(baseTables());
       await expect(
-        createPublicBooking(validBooking({ patient })),
+        callAction(createPublicBooking(validBooking({ patient }))),
       ).rejects.toThrow(message);
       expect(tables.bookings).toHaveLength(0);
+      expect(tables.booking_services).toHaveLength(0);
     },
   );
 
   it("S1.1.3:T5 [OK] stores empty notes as null and returns the inserted reference", async () => {
     for (const notes of ["", "   "]) {
       const { tables } = installInMemorySupabase(baseTables());
-      const result = await createPublicBooking(
+      const result = await callAction(createPublicBooking(
         validBooking({
           patient: {
             fullName: "Alex Patient",
             email: "alex@example.com",
-            phone: "0917",
+            phone: "09171234567",
             notes,
           },
         }),
-      );
+      ));
       expect(result).toMatchObject({ success: true });
       expect(tables.bookings[0]).toMatchObject({
         patient_full_name: "Alex Patient",
         patient_email: "alex@example.com",
-        patient_phone: "0917",
+        patient_phone: "09171234567",
         patient_notes: null,
       });
     }
@@ -663,9 +677,9 @@ describe("public booking server actions", () => {
     { overrides: { services: [] }, message: /required booking details/ },
     {
       overrides: {
-        patient: { fullName: "", email: "a@example.com", phone: "123", notes: "" },
+        patient: { fullName: "", email: "a@example.com", phone: "09171234567", notes: "" },
       },
-      message: /patient name/,
+      message: /full name/,
     },
     { overrides: { date: "2026-02-01" }, message: /today or a future date/ },
     { overrides: { date: "not-a-date" }, message: /valid appointment date/ },
@@ -705,7 +719,7 @@ describe("public booking server actions", () => {
     "S1.1.4:T4 [NG] revalidates input ($message) before inserting",
     async ({ overrides, message }) => {
       const { tables } = installInMemorySupabase(baseTables());
-      await expect(createPublicBooking(validBooking(overrides))).rejects.toThrow(
+      await expect(callAction(createPublicBooking(validBooking(overrides)))).rejects.toThrow(
         message,
       );
       expect(tables.bookings).toHaveLength(0);
@@ -721,7 +735,7 @@ describe("public booking server actions", () => {
         ],
       }),
     );
-    await expect(createPublicBooking(validBooking())).rejects.toThrow(
+    await expect(callAction(createPublicBooking(validBooking()))).rejects.toThrow(
       /outside the doctor's working hours/,
     );
 
@@ -740,7 +754,7 @@ describe("public booking server actions", () => {
         ],
       }),
     );
-    await expect(createPublicBooking(validBooking())).rejects.toThrow(
+    await expect(callAction(createPublicBooking(validBooking()))).rejects.toThrow(
       /no longer available/,
     );
     expect(tables.bookings).toHaveLength(1);
@@ -760,7 +774,7 @@ describe("public booking server actions", () => {
       }),
     );
 
-    const result = await createPublicBooking(validBooking());
+    const result = await callAction(createPublicBooking(validBooking()));
 
     expect(result).toMatchObject({
       success: true,
@@ -790,7 +804,7 @@ describe("public booking server actions", () => {
   it("S1.1.5:T1 [OK] inserts a Pending booking and sends the booking_received email", async () => {
     const { tables } = installInMemorySupabase(baseTables());
 
-    const result = await createPublicBooking(validBooking());
+    const result = await callAction(createPublicBooking(validBooking()));
 
     expect(result.success).toBe(true);
     expect(tables.bookings[0].status).toBe("Pending");
@@ -809,7 +823,7 @@ describe("public booking server actions", () => {
     vi.mocked(getEmailTemplate).mockResolvedValueOnce(null);
     const { tables } = installInMemorySupabase(baseTables());
 
-    const result = await createPublicBooking(validBooking());
+    const result = await callAction(createPublicBooking(validBooking()));
 
     expect(result).toMatchObject({ success: true });
     expect(tables.bookings[0].status).toBe("Pending");
@@ -823,7 +837,7 @@ describe("public booking server actions", () => {
     const { tables } = installInMemorySupabase(baseTables());
 
     try {
-      const result = await createPublicBooking(validBooking());
+      const result = await callAction(createPublicBooking(validBooking()));
 
       expect(result).toMatchObject({ success: true });
       expect(tables.bookings[0].status).toBe("Pending");
@@ -841,7 +855,7 @@ describe("public booking server actions", () => {
       errors: { "bookings:insert": "insert failed" },
     });
 
-    await expect(createPublicBooking(validBooking())).rejects.toThrow(
+    await expect(callAction(createPublicBooking(validBooking()))).rejects.toThrow(
       "Unable to submit",
     );
     expect(sendEmail).not.toHaveBeenCalled();
@@ -871,7 +885,7 @@ describe("public booking server actions", () => {
       wrappedClient as unknown as ReturnType<typeof createSupabaseAdmin>,
     );
 
-    await expect(createPublicBooking(validBooking())).rejects.toThrow(
+    await expect(callAction(createPublicBooking(validBooking()))).rejects.toThrow(
       "Unable to submit",
     );
     expect(sendEmail).not.toHaveBeenCalled();
@@ -923,22 +937,22 @@ describe("public booking server actions", () => {
     );
 
     await expect(
-      checkExistingPublicBooking({
+      callAction(checkExistingPublicBooking({
         clinicId,
         email: "  ALEX.PATIENT@EXAMPLE.COM ",
         date: futureDate,
-      }),
-    ).resolves.toMatchObject({ id: existingId, status: "Pending" });
+      })),
+    ).resolves.toEqual({ exists: true });
 
     await expect(
-      checkExistingPublicBooking({
+      callAction(checkExistingPublicBooking({
         clinicId,
         email: "cancelled@example.com",
         date: futureDate,
-      }),
-    ).resolves.toBeNull();
+      })),
+    ).resolves.toEqual({ exists: false });
 
-    const result = await createPublicBooking(validBooking());
+    const result = await callAction(createPublicBooking(validBooking()));
 
     expect(result).toEqual({
       success: true,
@@ -960,5 +974,257 @@ describe("public booking server actions", () => {
         resolverIds: { id_booking: existingId },
       }),
     );
+  });
+  describe("S1.1.3 public booking hardening", () => {
+    const otherClinicId = "123e4567-e89b-12d3-a456-426614174999";
+    const existingId = "123e4567-e89b-12d3-a456-426614174888";
+    const patientEmail = "alex.patient@example.com";
+
+    function existingBookingRow(overrides: Record<string, unknown> = {}) {
+      return {
+        id: existingId,
+        clinic_id: clinicId,
+        branch_id: branchId,
+        patient_full_name: "Alex Old",
+        patient_email: patientEmail,
+        patient_phone: "09170000000",
+        patient_notes: null,
+        appointment_date: futureDate,
+        status: "Pending",
+        is_updated: false,
+        ...overrides,
+      };
+    }
+
+    function existingServiceRow() {
+      return {
+        id: "old-bs",
+        booking_id: existingId,
+        service_id: serviceId,
+        doctor_id: doctorId,
+        appointment_time: "14:00:00",
+        service_name: "Consultation",
+        service_price: 850,
+        service_duration: 30,
+      };
+    }
+
+    it("S1.1.3:T19 [NG] rejects a non-UUID clinicId before creating Supabase", async () => {
+      const { tables } = installInMemorySupabase(baseTables());
+      vi.mocked(createSupabaseAdmin).mockClear();
+
+      await expect(
+        callAction(createPublicBooking(validBooking({ clinicId: "not-a-clinic" }))),
+      ).rejects.toThrow("booking link");
+
+      expect(createSupabaseAdmin).not.toHaveBeenCalled();
+      expect(tables.bookings).toHaveLength(0);
+      expect(tables.booking_services).toHaveLength(0);
+    });
+
+    it.each([
+      { input: { clinicId: "not-a-uuid", email: patientEmail, date: futureDate }, message: /booking link/ },
+      { input: { clinicId, email: "bad-email", date: futureDate }, message: /valid email address/ },
+      { input: { clinicId, email: patientEmail, date: "2026/02/03" }, message: /valid appointment date/ },
+      { input: { clinicId, email: patientEmail, date: "2026-02-01" }, message: /today or a future date/ },
+    ])(
+      "S1.1.3:T20 [NG] checkExistingPublicBooking rejects invalid input ($message) before Supabase access",
+      async ({ input, message }) => {
+        installInMemorySupabase(baseTables());
+        vi.mocked(createSupabaseAdmin).mockClear();
+
+        await expect(callAction(checkExistingPublicBooking(input))).rejects.toThrow(message);
+        expect(createSupabaseAdmin).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { clinicStatus: "inactive", clinicTrialEndsAt: null },
+      { clinicStatus: "trial", clinicTrialEndsAt: "2026-02-01T00:00:00.000Z" },
+    ])(
+      "S1.1.3:T21 [NG] checkExistingPublicBooking rejects a $clinicStatus clinic (trial end $clinicTrialEndsAt)",
+      async ({ clinicStatus, clinicTrialEndsAt }) => {
+        const { calls } = installInMemorySupabase(
+          baseTables({
+            clinicStatus,
+            clinicTrialEndsAt,
+            bookings: [existingBookingRow()],
+          }),
+        );
+
+        await expect(
+          callAction(checkExistingPublicBooking({ clinicId, email: patientEmail, date: futureDate })),
+        ).rejects.toThrow("currently unavailable");
+        expect(calls.some((call) => call.table === "bookings")).toBe(false);
+      },
+    );
+
+    it.each([
+      { clinicStatus: "active", clinicTrialEndsAt: null },
+      { clinicStatus: "trial", clinicTrialEndsAt: "2026-03-01T00:00:00.000Z" },
+    ])(
+      "S1.1.3:T22 [OK] checkExistingPublicBooking returns only { exists: true } for a $clinicStatus clinic",
+      async ({ clinicStatus, clinicTrialEndsAt }) => {
+        const { calls } = installInMemorySupabase(
+          baseTables({
+            clinicStatus,
+            clinicTrialEndsAt,
+            bookings: [existingBookingRow()],
+          }),
+        );
+
+        const result = await callAction(checkExistingPublicBooking({
+          clinicId,
+          email: " ALEX.PATIENT@EXAMPLE.COM ",
+          date: futureDate,
+        }));
+
+        expect(result).toStrictEqual({ exists: true });
+        const bookingQuery = calls.find((call) => call.table === "bookings")!;
+        expect(bookingQuery.selected).toBe("id");
+        expect(bookingQuery.filters).toContainEqual(["eq", "clinic_id", clinicId]);
+      },
+    );
+
+    it("S1.1.3:T23 [NG] rate-limits repeated existing-booking lookups from the same requester", async () => {
+      const { calls } = installInMemorySupabase(baseTables());
+      const input = { clinicId, email: patientEmail, date: futureDate };
+
+      for (let attempt = 0; attempt < 10; attempt++) {
+        await expect(callAction(checkExistingPublicBooking(input))).resolves.toEqual({ exists: false });
+      }
+      const callsBefore = calls.length;
+
+      await expect(callAction(checkExistingPublicBooking(input))).rejects.toThrow(
+        "Too many booking checks",
+      );
+      expect(calls.length).toBe(callsBefore);
+    });
+
+    it("S1.1.3:T24 [NG] NG-Tenant: does not report another clinic's same-day booking", async () => {
+      installInMemorySupabase(
+        baseTables({
+          bookings: [existingBookingRow({ clinic_id: otherClinicId })],
+        }),
+      );
+
+      await expect(
+        callAction(checkExistingPublicBooking({ clinicId, email: patientEmail, date: futureDate })),
+      ).resolves.toEqual({ exists: false });
+    });
+
+    it("S1.1.3:T25 [NG] createPublicBooking rejects an expired-trial clinic without persisting", async () => {
+      const { tables } = installInMemorySupabase(
+        baseTables({
+          clinicStatus: "trial",
+          clinicTrialEndsAt: "2026-02-01T00:00:00.000Z",
+        }),
+      );
+
+      await expect(callAction(createPublicBooking(validBooking()))).rejects.toThrow(
+        "currently unavailable",
+      );
+      expect(tables.bookings).toHaveLength(0);
+      expect(tables.booking_services).toHaveLength(0);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it.each(["Approved", "Completed"])(
+      "S1.1.3:T26 [NG] refuses to overwrite an existing %s booking",
+      async (status) => {
+        const { tables, calls } = installInMemorySupabase(
+          baseTables({
+            bookings: [existingBookingRow({ status })],
+            booking_services: [existingServiceRow()],
+          }),
+        );
+        const before = structuredClone({
+          bookings: tables.bookings,
+          booking_services: tables.booking_services,
+        });
+
+        await expect(callAction(createPublicBooking(validBooking()))).rejects.toThrow(
+          "confirmed appointment",
+        );
+
+        expect(tables.bookings).toEqual(before.bookings);
+        expect(tables.booking_services).toEqual(before.booking_services);
+        expect(
+          calls.some(
+            (call) =>
+              ["bookings", "booking_services"].includes(call.table) &&
+              call.operation !== "select",
+          ),
+        ).toBe(false);
+        expect(sendEmail).not.toHaveBeenCalled();
+      },
+    );
+
+    it("S1.1.3:T27 [NG] NG-Tenant: never replaces another clinic's same-day booking", async () => {
+      const { tables, calls } = installInMemorySupabase(
+        baseTables({
+          bookings: [existingBookingRow({ clinic_id: otherClinicId })],
+          booking_services: [existingServiceRow()],
+        }),
+      );
+      const otherBefore = structuredClone(tables.bookings[0]);
+
+      const result = await callAction(createPublicBooking(validBooking()));
+
+      expect(result.replacedExistingBooking).toBe(false);
+      expect(result.bookingId).not.toBe(existingId);
+      expect(tables.bookings.find((row) => row.id === existingId)).toEqual(otherBefore);
+      expect(tables.booking_services.filter((row) => row.booking_id === existingId)).toHaveLength(1);
+      expect(
+        calls.some(
+          (call) =>
+            call.table === "bookings" &&
+            call.operation === "update",
+        ),
+      ).toBe(false);
+      expect(tables.bookings.find((row) => row.id === result.bookingId)).toMatchObject({
+        clinic_id: clinicId,
+        status: "Pending",
+      });
+    });
+
+    it("S1.1.3:T28 [OK] scopes a Pending replacement update by id, clinic_id, and Pending status", async () => {
+      const { calls } = installInMemorySupabase(
+        baseTables({
+          bookings: [existingBookingRow()],
+          booking_services: [existingServiceRow()],
+        }),
+      );
+
+      const result = await callAction(createPublicBooking(validBooking()));
+
+      expect(result).toMatchObject({ bookingId: existingId, replacedExistingBooking: true });
+      const update = calls.find(
+        (call) => call.table === "bookings" && call.operation === "update",
+      )!;
+      expect(update.filters).toEqual(
+        expect.arrayContaining([
+          ["eq", "id", existingId],
+          ["eq", "clinic_id", clinicId],
+          ["eq", "status", "Pending"],
+        ]),
+      );
+    });
+
+    it("S1.1.3:T29 [NG] fails closed when the guarded replacement update matches no row", async () => {
+      const { tables } = installInMemorySupabase(
+        baseTables({
+          bookings: [existingBookingRow()],
+          booking_services: [existingServiceRow()],
+        }),
+        { returnNoUpdatedRow: true },
+      );
+
+      await expect(callAction(createPublicBooking(validBooking()))).rejects.toThrow(
+        "can no longer be replaced",
+      );
+      expect(tables.booking_services).toEqual([existingServiceRow()]);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
   });
 });
