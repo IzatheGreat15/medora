@@ -91,7 +91,7 @@ The doctor page shows active doctor usage against the plan allowance and hides t
 | S2.3.6 | Keep service names distinct | As a clinic administrator, I can prevent duplicate service names, so that staff and patients can distinguish the clinic's offerings. | [As-is spec](./specs/2_clinic_configuration/2.3_services/2.3.6_keep_service_names_distinct.md) | [Function](../tests/functions/services/service-actions.test.ts) · [Frontend](../tests/frontend/services/services-ui.test.tsx) · [Integration](../tests/integration/services/services.integration.test.ts) |
 
 ## E3 · Clinic Settings
-Clinic administrators manage staff access, email templates, and clinic-wide details and preferences. Email-template editing is separate from the email delivery pipeline: one changes clinic content, the other selects and sends messages.
+Clinic administrators manage staff access, email templates, clinic-wide details and preferences, and review the clinic's audit log. Email-template editing is separate from the email delivery pipeline: one changes clinic content, the other selects and sends messages.
 
 ### F3.1 · Staff management (EM)
 
@@ -120,6 +120,16 @@ Clinic administrators manage staff access, email templates, and clinic-wide deta
 | S3.3.1 | Update clinic branding | As a clinic administrator, I can update the clinic logo and email-header branding, so that the clinic is recognizable in its workspace and messages. | — | — |
 | S3.3.2 | Update notification and reminder preferences | As a clinic administrator, I can configure notification preferences and reminder timing, so that messages match the clinic's workflow. | — | — |
 | S3.3.3 | Update clinic profile and contact details | As a clinic administrator, I can update the clinic's name and contact details, so that patients and staff can rely on current information. | — | — |
+
+### F3.4 · Audit logs (RA)
+
+Read-only history of every change to clinic data (all staff roles, public visitors, system jobs), written by the `public.audit_logs` triggers. Gated by the `audit_log.view` and `audit_log.export` permissions; the log is append-only, so there is no create, edit or delete.
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S3.4.1 | View the audit log | As a clinic administrator, I can view a read-only history of who changed what in my clinic, so that I can trace every change or new record to the person who made it. | [3.4.1_view_the_audit_log.md](./specs/3_clinic_settings/3.4_audit_logs/3.4.1_view_the_audit_log.md) | — |
+| S3.4.2 | Filter the audit log | As a clinic administrator, I can narrow the audit log by date, record type, person and action, so that I can quickly find who made a specific change. | [3.4.2_filter_the_audit_log.md](./specs/3_clinic_settings/3.4_audit_logs/3.4.2_filter_the_audit_log.md) | — |
+| S3.4.3 | Export the audit log | As a clinic administrator, I can download the audit entries I am looking at as a CSV file, so that I can keep or share a record of changes outside Medora. | [3.4.3_export_the_audit_log.md](./specs/3_clinic_settings/3.4_audit_logs/3.4.3_export_the_audit_log.md) | — |
 
 ## E4 · Platform Administration
 Platform operators manage clinic accounts and subscription plans across the service.
@@ -256,7 +266,7 @@ An unknown article slug returns a not-found result as an acceptance case of S8.1
 
 ## E9 · Role-Based Access Control (RBAC)
 
-Clinic administrators create custom clinic-scoped roles from an extensible, hardcoded object-based CRUD permission registry (`<object>.<action>` strictly scoped to their own `clinic_id`), assign multiple roles to staff members, and enforce union permission checks across all 8 active clinic objects (`branch`, `doctor`, `service`, `booking`, `staff`, `role`, `email_template`, `clinic_settings`).
+Clinic administrators create custom clinic-scoped roles from an extensible, hardcoded object-based CRUD permission registry (`<object>.<action>` strictly scoped to their own `clinic_id`), assign multiple roles to staff members, and enforce union permission checks across all 9 active clinic objects (`branch`, `doctor`, `service`, `booking`, `staff`, `role`, `email_template`, `clinic_settings`, and the read-only `audit_log` enforced by F3.4).
 
 ### F9.1 · Roles, permissions & staff assignment (EM, AC)
 
@@ -309,14 +319,14 @@ These IDs are retained for traceability and must not be reused. Their behavior i
 |---|---|---:|---:|---:|---:|---|
 | E1 Bookings & Appointments | TF, EM | 3 | 12 | 0 | 12 | 12 stories (function/frontend/E2E) |
 | E2 Clinic Configuration | EM | 3 | 20 | 0 | 20 | 6 F2.1 + 8 F2.2 + 6 F2.3 stories (function/frontend/integration/E2E passing) |
-| E3 Clinic Settings | EM | 3 | 13 | 0 | 0 | 0 |
+| E3 Clinic Settings | EM, RA | 4 | 16 | 0 | 3 | 0 |
 | E4 Platform Administration | EM | 2 | 9 | 0 | 0 | 0 |
 | E5 Transactional Email | TF | 4 | 9 | 5 | 0 | 0 |
 | E6 Auth & Access | TF, AC | 3 | 7 | 3 | 0 | 0 |
 | E7 Analytics & Dashboard | RA | 2 | 10 | 0 | 1 | 1 story (`S7.1.6` frontend/function) |
 | E8 Help Center | RA | 1 | 4 | 1 | 0 | 0 |
 | E9 Role-Based Access Control (RBAC) | EM, AC | 2 | 6 | 0 | 6 | 6 stories (unit/function/frontend/integration/E2E) |
-| **Total** | — | **23** | **90** | **9** | **39** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 stories covered** |
+| **Total** | — | **24** | **93** | **9** | **42** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 stories covered** |
 
 ## How to use this inventory
 

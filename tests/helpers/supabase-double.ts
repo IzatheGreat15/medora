@@ -11,7 +11,9 @@ export type FilterOp =
   | "is"
   | "ilike"
   | "gte"
+  | "gt"
   | "lte"
+  | "lt"
   | "match";
 
 export type Filter = [FilterOp, string, unknown, unknown?];
@@ -27,7 +29,11 @@ export type QueryCall = {
   upsertOptions?: { onConflict?: string };
   update?: Row;
   order?: { column: string; ascending: boolean };
+  /** Every `.order()` call in sequence; rows are sorted by all of them. */
+  orders?: { column: string; ascending: boolean }[];
   limit?: number;
+  /** Inclusive `[from, to]` row offsets from `.range()`. */
+  range?: [number, number];
 };
 
 export type DoubleError = string | { code?: string; message: string };
@@ -55,7 +61,11 @@ const PGRST116_ERROR = {
 
 type SingleMode = false | "single" | "maybeSingle";
 
-function finalizeRows(resultRows: Row[], singleMode: SingleMode): QueryResult {
+function finalizeRows(
+  resultRows: Row[],
+  singleMode: SingleMode,
+  exactCount?: number,
+): QueryResult {
   if (singleMode === "single") {
     if (resultRows.length !== 1) {
       return { data: null, count: null, error: PGRST116_ERROR };
@@ -72,7 +82,11 @@ function finalizeRows(resultRows: Row[], singleMode: SingleMode): QueryResult {
       error: null,
     };
   }
-  return { data: resultRows, count: resultRows.length, error: null };
+  return {
+    data: resultRows,
+    count: exactCount ?? resultRows.length,
+    error: null,
+  };
 }
 
 function toFiniteNumber(value: unknown): number | null {
@@ -153,6 +167,25 @@ function matchesFilter(
         return actualNum >= valueNum;
       }
       return String(actual) >= String(value);
+    }
+    case "gt":
+    case "lt": {
+      if (
+        actual === null ||
+        actual === undefined ||
+        value === null ||
+        value === undefined
+      ) {
+        return false;
+      }
+      const actualNum = toFiniteNumber(actual);
+      const valueNum = toFiniteNumber(value);
+      if (actualNum !== null && valueNum !== null) {
+        return op === "gt" ? actualNum > valueNum : actualNum < valueNum;
+      }
+      return op === "gt"
+        ? String(actual) > String(value)
+        : String(actual) < String(value);
     }
     case "lte": {
       if (
@@ -341,14 +374,29 @@ export function createInMemorySupabase(
           tables[table] = tableRows.filter((row) => !matchedSet.has(row));
         }
 
-        if (call.order) {
-          const { column, ascending } = call.order;
+        const orders = call.orders?.length
+          ? call.orders
+          : call.order
+            ? [call.order]
+            : [];
+        if (orders.length > 0) {
           matched = [...matched].sort((a, b) => {
-            const cmp = String(a[column] ?? "").localeCompare(
-              String(b[column] ?? ""),
-            );
-            return ascending ? cmp : -cmp;
+            for (const { column, ascending } of orders) {
+              const cmp = String(a[column] ?? "").localeCompare(
+                String(b[column] ?? ""),
+              );
+              if (cmp !== 0) return ascending ? cmp : -cmp;
+            }
+            return 0;
           });
+        }
+
+        // `count: "exact"` counts every matching row, before limit/range.
+        const exactCount =
+          call.selectOptions?.count === "exact" ? matched.length : undefined;
+
+        if (call.range) {
+          matched = matched.slice(call.range[0], call.range[1] + 1);
         }
 
         if (typeof call.limit === "number") {
@@ -356,14 +404,14 @@ export function createInMemorySupabase(
         }
 
         if (call.selectOptions?.head) {
-          return { data: null, count: matched.length, error: null };
+          return { data: null, count: exactCount ?? matched.length, error: null };
         }
 
         const resultRows = call.selected
           ? matched.map((r) => attachJoins(r, table, call.selected!, tables))
           : matched;
 
-        return finalizeRows(resultRows, singleMode);
+        return finalizeRows(resultRows, singleMode, exactCount);
       };
 
       const builder = {
@@ -427,16 +475,30 @@ export function createInMemorySupabase(
           call.filters.push(["lte", column, value]);
           return builder;
         },
+        gt(column: string, value: unknown) {
+          call.filters.push(["gt", column, value]);
+          return builder;
+        },
+        lt(column: string, value: unknown) {
+          call.filters.push(["lt", column, value]);
+          return builder;
+        },
         match(criteria: Record<string, unknown>) {
           call.filters.push(["match", "*", criteria]);
           return builder;
         },
         order(column: string, opts?: { ascending?: boolean }) {
-          call.order = { column, ascending: opts?.ascending ?? true };
+          const entry = { column, ascending: opts?.ascending ?? true };
+          call.order = entry;
+          (call.orders ??= []).push(entry);
           return builder;
         },
         limit(count: number) {
           call.limit = count;
+          return builder;
+        },
+        range(from: number, to: number) {
+          call.range = [from, to];
           return builder;
         },
         maybeSingle() {

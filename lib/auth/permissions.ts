@@ -6,9 +6,10 @@ export type PermissionObject =
   | "staff"
   | "role"
   | "email_template"
-  | "clinic_settings";
+  | "clinic_settings"
+  | "audit_log";
 
-export type PermissionAction = "view" | "create" | "update" | "delete";
+export type PermissionAction = "view" | "create" | "update" | "delete" | "export";
 
 export type PermissionKey =
   | "branch.view"
@@ -37,7 +38,9 @@ export type PermissionKey =
   | "email_template.view"
   | "email_template.update"
   | "clinic_settings.view"
-  | "clinic_settings.update";
+  | "clinic_settings.update"
+  | "audit_log.view"
+  | "audit_log.export";
 
 export type PermissionDefinition = {
   key: PermissionKey;
@@ -127,6 +130,15 @@ export const PERMISSION_CATEGORIES: PermissionCategory[] = [
     permissions: [
       { key: "clinic_settings.view", object: "clinic_settings", action: "view", label: "View Clinic Settings", active: true },
       { key: "clinic_settings.update", object: "clinic_settings", action: "update", label: "Edit Clinic Settings", active: true },
+    ],
+  },
+  {
+    // Read-only: the audit log is append-only, so it has no create/update/delete keys.
+    object: "audit_log",
+    label: "Audit Logs",
+    permissions: [
+      { key: "audit_log.view", object: "audit_log", action: "view", label: "View Audit Logs", active: true },
+      { key: "audit_log.export", object: "audit_log", action: "export", label: "Export Audit Logs", active: true },
     ],
   },
 ];
