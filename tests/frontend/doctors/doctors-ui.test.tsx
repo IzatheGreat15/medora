@@ -32,6 +32,7 @@ import * as listActions from "@/app/(dashboard)/doctors/actions";
 import * as editActions from "@/app/(dashboard)/doctors/[id]/edit/actions";
 import DoctorsPage from "@/app/(dashboard)/doctors/DoctorsPageClient";
 import EditDoctorPage from "@/app/(dashboard)/doctors/[id]/edit/EditDoctorPageClient";
+import { actionOk } from "@/tests/helpers/action-result";
 
 function makeDoctor(overrides: Partial<listActions.DoctorTableItem> = {}): listActions.DoctorTableItem {
   return {
@@ -46,9 +47,14 @@ function makeDoctor(overrides: Partial<listActions.DoctorTableItem> = {}): listA
   };
 }
 
+type DoctorEditData = Extract<
+  Awaited<ReturnType<typeof editActions.getDoctorEditData>>,
+  { ok: true }
+>["data"];
+
 function makeEditData(
-  overrides: Partial<Awaited<ReturnType<typeof editActions.getDoctorEditData>>> = {},
-): Awaited<ReturnType<typeof editActions.getDoctorEditData>> {
+  overrides: Partial<DoctorEditData> = {},
+): DoctorEditData {
   return {
     doctor: {
       id: "doc-1",
@@ -103,13 +109,13 @@ describe("F2.2 Doctors UI characterization tests", () => {
     vi.clearAllMocks();
     mockedDoctorId = "doc-1";
 
-    vi.mocked(listActions.getDoctors).mockResolvedValue([makeDoctor()]);
-    vi.mocked(listActions.getDoctorBranchOptions).mockResolvedValue([
+    vi.mocked(listActions.getDoctors).mockResolvedValue({ ok: true, data: [makeDoctor()] });
+    vi.mocked(listActions.getDoctorBranchOptions).mockResolvedValue({ ok: true, data: [
       { id: "branch-1", name: "Makati Main" },
       { id: "branch-2", name: "BGC North" },
-    ]);
-    vi.mocked(listActions.getDoctorLimit).mockResolvedValue(-1);
-    vi.mocked(listActions.getDoctorSchedules).mockResolvedValue([
+    ] });
+    vi.mocked(listActions.getDoctorLimit).mockResolvedValue({ ok: true, data: -1 });
+    vi.mocked(listActions.getDoctorSchedules).mockResolvedValue({ ok: true, data: [
       {
         id: "sched-1",
         doctorId: "doc-1",
@@ -121,14 +127,14 @@ describe("F2.2 Doctors UI characterization tests", () => {
         startTime: "08:30:00",
         endTime: "12:00:00",
       },
-    ]);
-    vi.mocked(listActions.createDoctor).mockResolvedValue({ success: true });
-    vi.mocked(listActions.deleteDoctor).mockResolvedValue({ success: true });
+    ] });
+    vi.mocked(listActions.createDoctor).mockResolvedValue({ ok: true, data: { success: true } });
+    vi.mocked(listActions.deleteDoctor).mockResolvedValue({ ok: true, data: { success: true } });
 
-    vi.mocked(editActions.getDoctorEditData).mockResolvedValue(makeEditData());
-    vi.mocked(editActions.saveDoctorEdit).mockResolvedValue({ success: true });
-    vi.mocked(editActions.saveDoctorUnavailableTime).mockResolvedValue("unavail-new");
-    vi.mocked(editActions.deleteDoctorUnavailableTime).mockResolvedValue(undefined);
+    vi.mocked(editActions.getDoctorEditData).mockResolvedValue({ ok: true, data: makeEditData() });
+    vi.mocked(editActions.saveDoctorEdit).mockResolvedValue({ ok: true, data: { success: true } });
+    vi.mocked(editActions.saveDoctorUnavailableTime).mockResolvedValue({ ok: true, data: "unavail-new" });
+    vi.mocked(editActions.deleteDoctorUnavailableTime).mockResolvedValue({ ok: true, data: undefined });
   });
 
   afterEach(() => {
@@ -142,8 +148,8 @@ describe("F2.2 Doctors UI characterization tests", () => {
   it("S2.2.1:T7 [OK] — opening Add doctor modal displays active branch checkboxes, pending disabled state, reload, toast, and reset on reopen", async () => {
     const user = userEvent.setup();
     const pendingCreate = deferred<{ success: true }>();
-    vi.mocked(listActions.createDoctor).mockReturnValueOnce(pendingCreate.promise);
-    vi.mocked(listActions.getDoctorBranchOptions).mockResolvedValueOnce([]);
+    vi.mocked(listActions.createDoctor).mockReturnValueOnce(pendingCreate.promise.then(actionOk));
+    vi.mocked(listActions.getDoctorBranchOptions).mockResolvedValueOnce({ ok: true, data: [] });
 
     render(<DoctorsPage />);
     const addBtn = await screen.findByRole("button", { name: "Add doctor" }, { timeout: 3000 });
@@ -154,16 +160,16 @@ describe("F2.2 Doctors UI characterization tests", () => {
     await user.click(within(dialogEmpty).getByRole("button", { name: "Close modal" }));
     cleanup();
 
-    vi.mocked(listActions.getDoctorBranchOptions).mockResolvedValueOnce([
+    vi.mocked(listActions.getDoctorBranchOptions).mockResolvedValueOnce({ ok: true, data: [
       { id: "branch-1", name: "Makati Main" },
       { id: "branch-2", name: "BGC North" },
-    ]);
+    ] });
     vi.mocked(listActions.getDoctors)
-      .mockResolvedValueOnce([makeDoctor()])
-      .mockResolvedValueOnce([
+      .mockResolvedValueOnce({ ok: true, data: [makeDoctor()] })
+      .mockResolvedValueOnce({ ok: true, data: [
         makeDoctor(),
         makeDoctor({ id: "doc-2", name: "Dr. Jose Reyes", branches: ["Makati Main"] }),
-      ]);
+      ] });
 
     render(<DoctorsPage />);
     await user.click(await screen.findByRole("button", { name: "Add doctor" }, { timeout: 3000 }));
@@ -235,7 +241,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
     );
     expect(listActions.createDoctor).not.toHaveBeenCalled();
 
-    vi.mocked(listActions.createDoctor).mockRejectedValueOnce(new Error("Server unavailable"));
+    vi.mocked(listActions.createDoctor).mockResolvedValueOnce({ ok: false, error: "Server unavailable" });
     await user.clear(within(dialog).getByLabelText(/Doctor's full name/i));
     await user.type(within(dialog).getByLabelText(/Doctor's full name/i), "Dr. Test");
     await user.clear(within(dialog).getByLabelText(/Specialty/i));
@@ -261,7 +267,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
   it("S2.2.2:T5 [OK] — /doctors renders loading state, KPI cards, table search/empty/clear, Unassigned badge, and Edit navigation", async () => {
     const user = userEvent.setup();
     const pendingDoctors = deferred<listActions.DoctorTableItem[]>();
-    vi.mocked(listActions.getDoctors).mockReturnValueOnce(pendingDoctors.promise);
+    vi.mocked(listActions.getDoctors).mockReturnValueOnce(pendingDoctors.promise.then(actionOk));
 
     render(<DoctorsPage />);
     expect(screen.getByText("Loading doctors and schedules...")).toBeInTheDocument();
@@ -314,7 +320,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.2:T6 [OK] — /doctors Calendar toggle filters recurring working hours by Doctor and Branch and shows empty state when zero match", async () => {
     const user = userEvent.setup();
-    vi.mocked(listActions.getDoctorSchedules).mockResolvedValue([
+    vi.mocked(listActions.getDoctorSchedules).mockResolvedValue({ ok: true, data: [
       {
         id: "sched-1",
         doctorId: "doc-1",
@@ -337,7 +343,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
         startTime: "13:00:00",
         endTime: "17:00:00",
       },
-    ]);
+    ] });
 
     render(<DoctorsPage />);
     await screen.findByText("Dr. Maria Santos", {}, { timeout: 3000 });
@@ -367,7 +373,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.2:T7 [NG] — /doctors renders dismissible error alert when initial getDoctors fails", async () => {
     const user = userEvent.setup();
-    vi.mocked(listActions.getDoctors).mockRejectedValueOnce(new Error("DB load outage"));
+    vi.mocked(listActions.getDoctors).mockResolvedValueOnce({ ok: false, error: "DB load outage" });
 
     render(<DoctorsPage />);
     const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
@@ -384,10 +390,10 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.3:T7 [OK] — /doctors/[id]/edit renders skeleton, hydrates profile & summary, submits updates with refresh, and supports Cancel", async () => {
     const user = userEvent.setup();
-    const pendingLoad = deferred<Awaited<ReturnType<typeof editActions.getDoctorEditData>>>();
+    const pendingLoad = deferred<DoctorEditData>();
     const pendingSave = deferred<{ success: true }>();
-    vi.mocked(editActions.getDoctorEditData).mockReturnValueOnce(pendingLoad.promise);
-    vi.mocked(editActions.saveDoctorEdit).mockReturnValueOnce(pendingSave.promise);
+    vi.mocked(editActions.getDoctorEditData).mockReturnValueOnce(pendingLoad.promise.then(actionOk));
+    vi.mocked(editActions.saveDoctorEdit).mockReturnValueOnce(pendingSave.promise.then(actionOk));
 
     render(<EditDoctorPage />);
     expect(screen.getByLabelText("Loading doctor details")).toBeInTheDocument();
@@ -438,7 +444,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.3:T8 [NG] — /doctors/[id]/edit displays Doctor not found fallback and preserves edits on saveDoctorEdit failure", async () => {
     const user = userEvent.setup();
-    vi.mocked(editActions.getDoctorEditData).mockRejectedValueOnce(new Error("Doctor not found."));
+    vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce({ ok: false, error: "Doctor not found." });
 
     render(<EditDoctorPage />);
     expect(await screen.findByRole("heading", { name: "Doctor not found" }, { timeout: 3000 })).toBeInTheDocument();
@@ -446,8 +452,8 @@ describe("F2.2 Doctors UI characterization tests", () => {
     expect(pushMock).toHaveBeenCalledWith("/doctors");
     cleanup();
 
-    vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce(makeEditData());
-    vi.mocked(editActions.saveDoctorEdit).mockRejectedValueOnce(new Error("Save rejected"));
+    vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce({ ok: true, data: makeEditData() });
+    vi.mocked(editActions.saveDoctorEdit).mockResolvedValueOnce({ ok: false, error: "Save rejected" });
 
     render(<EditDoctorPage />);
     await screen.findByRole("heading", { name: "Personal information" }, { timeout: 3000 });
@@ -467,7 +473,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
   it("S2.2.4:T5 [OK] — DeleteConfirmModal supports cancelling and shows Processing... before removing doctor on confirm", async () => {
     const user = userEvent.setup();
     const pendingDelete = deferred<{ success: true }>();
-    vi.mocked(listActions.deleteDoctor).mockReturnValueOnce(pendingDelete.promise);
+    vi.mocked(listActions.deleteDoctor).mockReturnValueOnce(pendingDelete.promise.then(actionOk));
 
     render(<DoctorsPage />);
     await screen.findByText("Dr. Maria Santos", {}, { timeout: 3000 });
@@ -511,7 +517,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.4:T6 [NG] — failing deleteDoctor keeps confirmation modal open and shows pageError alert without removing row", async () => {
     const user = userEvent.setup();
-    vi.mocked(listActions.deleteDoctor).mockRejectedValueOnce(new Error("Cannot delete doctor"));
+    vi.mocked(listActions.deleteDoctor).mockResolvedValueOnce({ ok: false, error: "Cannot delete doctor" });
 
     render(<DoctorsPage />);
     await screen.findByText("Dr. Maria Santos", {}, { timeout: 3000 });
@@ -535,7 +541,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
   it("S2.2.5:T6 [OK] — toggling branch assignments expands/collapses details, allows saving with empty rules, and warns when zero branches", async () => {
     const user = userEvent.setup();
     vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce(
-      makeEditData({ schedules: [] }),
+      { ok: true, data: makeEditData({ schedules: [] }) },
     );
 
     render(<EditDoctorPage />);
@@ -581,7 +587,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
   it("S2.2.5:T7 [NG] — checking an unassigned branch and saving without picking days or removing default rule shows day validation Toast", async () => {
     const user = userEvent.setup();
     vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce(
-      makeEditData({ schedules: [] }),
+      { ok: true, data: makeEditData({ schedules: [] }) },
     );
 
     render(<EditDoctorPage />);
@@ -649,10 +655,10 @@ describe("F2.2 Doctors UI characterization tests", () => {
     const pastDate = getLocalTodayOffset(-2);
     const futureDate = getLocalTodayOffset(3);
     const pendingSave = deferred<string>();
-    vi.mocked(editActions.saveDoctorUnavailableTime).mockReturnValueOnce(pendingSave.promise);
+    vi.mocked(editActions.saveDoctorUnavailableTime).mockReturnValueOnce(pendingSave.promise.then(actionOk));
 
     vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce(
-      makeEditData({
+      { ok: true, data: makeEditData({
         unavailableTimes: [
           {
             id: "u-past",
@@ -671,7 +677,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
             reason: "Upcoming Leave",
           },
         ],
-      }),
+      }) },
     );
 
     render(<EditDoctorPage />);
@@ -714,16 +720,16 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.6:T12 [NG] — DoctorUnavailableTimes displays per-row role='alert' errors on save/delete rejections and empty placeholder", async () => {
     const user = userEvent.setup();
-    vi.mocked(editActions.saveDoctorUnavailableTime).mockRejectedValueOnce(
-      new Error("Please provide a reason for this unavailable time."),
+    vi.mocked(editActions.saveDoctorUnavailableTime).mockResolvedValueOnce(
+      { ok: false, error: "Please provide a reason for this unavailable time." },
     );
-    vi.mocked(editActions.deleteDoctorUnavailableTime).mockRejectedValueOnce(
-      new Error("Delete unavailable failed"),
+    vi.mocked(editActions.deleteDoctorUnavailableTime).mockResolvedValueOnce(
+      { ok: false, error: "Delete unavailable failed" },
     );
 
     const futureDate = getLocalTodayOffset(2);
     vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce(
-      makeEditData({
+      { ok: true, data: makeEditData({
         unavailableTimes: [
           {
             id: "u-1",
@@ -734,7 +740,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
             reason: "Existing",
           },
         ],
-      }),
+      }) },
     );
 
     render(<EditDoctorPage />);
@@ -750,7 +756,7 @@ describe("F2.2 Doctors UI characterization tests", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Delete unavailable failed");
     cleanup();
 
-    vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce(makeEditData({ unavailableTimes: [] }));
+    vi.mocked(editActions.getDoctorEditData).mockResolvedValueOnce({ ok: true, data: makeEditData({ unavailableTimes: [] }) });
     render(<EditDoctorPage />);
     expect(await screen.findByText("No unavailable times added.", {}, { timeout: 3000 })).toBeInTheDocument();
   }, 15_000);
@@ -811,19 +817,19 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.8:T4 [OK] — /doctors renders Unlimited vs finite plan cap, counts Inactive doctors toward cap, and restores Add after delete", async () => {
     const user = userEvent.setup();
-    vi.mocked(listActions.getDoctors).mockResolvedValueOnce([makeDoctor()]);
-    vi.mocked(listActions.getDoctorLimit).mockResolvedValueOnce(-1);
+    vi.mocked(listActions.getDoctors).mockResolvedValueOnce({ ok: true, data: [makeDoctor()] });
+    vi.mocked(listActions.getDoctorLimit).mockResolvedValueOnce({ ok: true, data: -1 });
 
     render(<DoctorsPage />);
     expect(await screen.findByText(/\(1 \/ Unlimited plan limit\)/, {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add doctor" })).toBeInTheDocument();
     cleanup();
 
-    vi.mocked(listActions.getDoctors).mockResolvedValueOnce([
+    vi.mocked(listActions.getDoctors).mockResolvedValueOnce({ ok: true, data: [
       makeDoctor(),
       makeDoctor({ id: "doc-2", name: "Dr. Inactive Two", status: "Inactive" }),
-    ]);
-    vi.mocked(listActions.getDoctorLimit).mockResolvedValueOnce(2);
+    ] });
+    vi.mocked(listActions.getDoctorLimit).mockResolvedValueOnce({ ok: true, data: 2 });
 
     render(<DoctorsPage />);
     expect(await screen.findByText(/\(2 \/ 2 plan limit\)/, {}, { timeout: 3000 })).toBeInTheDocument();
@@ -838,8 +844,8 @@ describe("F2.2 Doctors UI characterization tests", () => {
 
   it("S2.2.8:T5 [NG] — getDoctorLimit failure logs to console.error and defaults limit to 0 hiding Add button", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(listActions.getDoctors).mockResolvedValueOnce([makeDoctor()]);
-    vi.mocked(listActions.getDoctorLimit).mockRejectedValueOnce(new Error("Plan fetch failed"));
+    vi.mocked(listActions.getDoctors).mockResolvedValueOnce({ ok: true, data: [makeDoctor()] });
+    vi.mocked(listActions.getDoctorLimit).mockResolvedValueOnce({ ok: false, error: "Plan fetch failed" });
 
     render(<DoctorsPage />);
     expect(await screen.findByText(/\(1 \/ 0 plan limit\)/, {}, { timeout: 3000 })).toBeInTheDocument();

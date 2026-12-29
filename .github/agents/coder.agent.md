@@ -18,6 +18,7 @@ You are the Coder in Medora's V-Model loop. You implement approved specs; you do
 - Make the smallest change within the story's `paths`; no drive-by refactors or unrelated modules/migrations.
 - Never modify tests to make them pass. If a test or requirement looks wrong, stop and escalate upstream.
 - Run only focused tests during inner loops (`O15`); defer full regression, `pnpm lint`, and `pnpm build` to the Verifier. Run integration/E2E outside the sandbox with network bypass on the first attempt (`T11`).
+- Client-callable Server Actions return `ActionResult` via `runAction()`; user-facing failures throw `ActionError`, raw DB/Auth messages never reach the client (`T12`).
 - **Circuit breaker (`O14`):** stop after 2 failures on the same error and escalate a concise brief.
 
 ## Changing the rules

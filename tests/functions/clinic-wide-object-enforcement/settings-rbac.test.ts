@@ -33,6 +33,7 @@ import {
   saveClinicSettings,
 } from "@/components/settings/settings-data-actions";
 import { createInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const CLINIC_B = "22222222-2222-2222-2222-222222222222";
@@ -154,57 +155,57 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
       ],
     });
 
-    const staffList = await getClinicStaff();
+    const staffList = await callAction(getClinicStaff());
     expect(staffList).toHaveLength(3);
 
-    const createdStaff = await createClinicStaff({
+    const createdStaff = await callAction(createClinicStaff({
       name: "Nina Cruz",
       email: "nina@clinic.test",
       roleIds: [],
-    });
+    }));
     expect(createdStaff.success).toBe(true);
 
-    const updatedStaff = await updateClinicStaff({
+    const updatedStaff = await callAction(updateClinicStaff({
       id: TARGET_A,
       name: "Carlos Updated",
       email: "target@clinic.test",
-    });
+    }));
     expect(updatedStaff.success).toBe(true);
 
     // Owner account protections remain enforced
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: OWNER_A,
         name: "Owner Renamed",
         email: "owner@clinic.test",
-      }),
+      })),
     ).rejects.toThrow(/owner/i);
     await expect(
-      updateClinicStaffStatus({ id: OWNER_A, status: "Inactive" }),
+      callAction(updateClinicStaffStatus({ id: OWNER_A, status: "Inactive" })),
     ).rejects.toThrow(/owner/i);
-    await expect(deleteClinicStaff(OWNER_A)).rejects.toThrow(/owner/i);
+    await expect(callAction(deleteClinicStaff(OWNER_A))).rejects.toThrow(/owner/i);
 
-    const deletedStaff = await deleteClinicStaff(TARGET_A);
+    const deletedStaff = await callAction(deleteClinicStaff(TARGET_A));
     expect(deletedStaff.success).toBe(true);
 
-    const roleList = await getClinicRoles();
+    const roleList = await callAction(getClinicRoles());
     expect(roleList).toHaveLength(2);
 
     // Non-owner creates a role with a subset of permissions they hold
-    const newRole = await createClinicRole({
+    const newRole = await callAction(createClinicRole({
       name: "Staff Viewer",
       permissions: ["staff.view"],
-    });
+    }));
     expect(newRole.name).toBe("Staff Viewer");
 
-    await updateClinicRole({
+    await callAction(updateClinicRole({
       id: ROLE_OTHER,
       name: "Renamed Role",
       permissions: ["staff.view"],
-    });
+    }));
     expect(db.tables.roles.find((r) => r.id === ROLE_OTHER)?.name).toBe("Renamed Role");
 
-    await deleteClinicRole(ROLE_OTHER);
+    await callAction(deleteClinicRole(ROLE_OTHER));
     expect(db.tables.roles.some((r) => r.id === ROLE_OTHER)).toBe(false);
   });
 
@@ -245,21 +246,21 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
       clinic_settings: [],
     });
 
-    const templates = await getClinicEmailTemplates();
+    const templates = await callAction(getClinicEmailTemplates());
     expect(templates).toHaveLength(1);
 
-    const savedTemplate = await saveClinicEmailTemplate({
+    const savedTemplate = await callAction(saveClinicEmailTemplate({
       code: "booking_approved",
       subject: "Custom Subject",
       body: "<p>Custom Body</p>",
-    });
+    }));
     expect(savedTemplate.subject).toBe("Custom Subject");
     expect(db.tables.email_templates).toHaveLength(2);
 
-    const settings = await getClinicSettings();
+    const settings = await callAction(getClinicSettings());
     expect(settings.clinicName).toBe("Clinic A");
 
-    await saveClinicSettings({
+    await callAction(saveClinicSettings({
       clinicName: "Clinic A Updated",
       clinicEmail: "hello@clinic.test",
       clinicPhone: "09170000000",
@@ -271,7 +272,7 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
       removeEmailHeaderImage: false,
       notifications: {},
       reminderDays: 2,
-    });
+    }));
     expect(db.tables.clinics[0].name).toBe("Clinic A Updated");
   });
 
@@ -292,26 +293,26 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
       ],
     });
 
-    await expect(getClinicStaff()).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(getClinicStaff())).rejects.toThrow(/authorized|permission/i);
     await expect(
-      createClinicStaff({ name: "Blocked", email: "blocked@clinic.test" }),
+      callAction(createClinicStaff({ name: "Blocked", email: "blocked@clinic.test" })),
     ).rejects.toThrow(/authorized|permission/i);
     await expect(
-      updateClinicStaff({ id: TARGET_A, name: "Blocked", email: "target@clinic.test" }),
+      callAction(updateClinicStaff({ id: TARGET_A, name: "Blocked", email: "target@clinic.test" })),
     ).rejects.toThrow(/authorized|permission/i);
     await expect(
-      updateClinicStaffStatus({ id: TARGET_A, status: "Inactive" }),
+      callAction(updateClinicStaffStatus({ id: TARGET_A, status: "Inactive" })),
     ).rejects.toThrow(/authorized|permission/i);
-    await expect(deleteClinicStaff(TARGET_A)).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(deleteClinicStaff(TARGET_A))).rejects.toThrow(/authorized|permission/i);
 
-    await expect(getClinicRoles()).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(getClinicRoles())).rejects.toThrow(/authorized|permission/i);
     await expect(
-      createClinicRole({ name: "Blocked", permissions: ["branch.view"] }),
+      callAction(createClinicRole({ name: "Blocked", permissions: ["branch.view"] })),
     ).rejects.toThrow(/authorized|permission/i);
     await expect(
-      updateClinicRole({ id: ROLE_OTHER, name: "Blocked", permissions: [] }),
+      callAction(updateClinicRole({ id: ROLE_OTHER, name: "Blocked", permissions: [] })),
     ).rejects.toThrow(/authorized|permission/i);
-    await expect(deleteClinicRole(ROLE_OTHER)).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(deleteClinicRole(ROLE_OTHER))).rejects.toThrow(/authorized|permission/i);
     expect(db.tables.roles).toHaveLength(1);
     expect(db.tables.staff).toHaveLength(1);
   });
@@ -331,19 +332,19 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
       ],
     });
 
-    await expect(getClinicEmailTemplates()).rejects.toThrow(
+    await expect(callAction(getClinicEmailTemplates())).rejects.toThrow(
       /authorized|permission/i,
     );
     await expect(
-      saveClinicEmailTemplate({
+      callAction(saveClinicEmailTemplate({
         code: "booking_approved",
         subject: "Blocked",
         body: "<p>Blocked</p>",
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
-    await expect(getClinicSettings()).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(getClinicSettings())).rejects.toThrow(/authorized|permission/i);
     await expect(
-      saveClinicSettings({
+      callAction(saveClinicSettings({
         clinicName: "Hijacked",
         clinicEmail: "hello@clinic.test",
         clinicPhone: "09170000000",
@@ -355,7 +356,7 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
         removeEmailHeaderImage: false,
         notifications: {},
         reminderDays: 1,
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
     expect(db.tables.clinics[0].name).toBe("Clinic A");
     expect(db.tables.email_templates).toHaveLength(0);
@@ -400,30 +401,30 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
 
     // Privilege escalation: non-owner holds role.create but NOT branch.view
     await expect(
-      createClinicRole({ name: "Escalated", permissions: ["branch.view"] }),
+      callAction(createClinicRole({ name: "Escalated", permissions: ["branch.view"] })),
     ).rejects.toThrow(/cannot grant permissions you do not hold/i);
 
     // Wrong-permission (*.view calling mutations)
     await expect(
-      createClinicStaff({ name: "Blocked", email: "blocked@clinic.test" }),
+      callAction(createClinicStaff({ name: "Blocked", email: "blocked@clinic.test" })),
     ).rejects.toThrow(/staff\.create/);
     await expect(
-      updateClinicStaff({ id: TARGET_A, name: "Blocked", email: "target@clinic.test" }),
+      callAction(updateClinicStaff({ id: TARGET_A, name: "Blocked", email: "target@clinic.test" })),
     ).rejects.toThrow(/staff\.update/);
-    await expect(deleteClinicStaff(TARGET_A)).rejects.toThrow(/staff\.delete/);
+    await expect(callAction(deleteClinicStaff(TARGET_A))).rejects.toThrow(/staff\.delete/);
     await expect(
-      updateClinicRole({ id: ROLE_OTHER, name: "Blocked", permissions: [] }),
+      callAction(updateClinicRole({ id: ROLE_OTHER, name: "Blocked", permissions: [] })),
     ).rejects.toThrow(/role\.update/);
-    await expect(deleteClinicRole(ROLE_OTHER)).rejects.toThrow(/role\.delete/);
+    await expect(callAction(deleteClinicRole(ROLE_OTHER))).rejects.toThrow(/role\.delete/);
     await expect(
-      saveClinicEmailTemplate({
+      callAction(saveClinicEmailTemplate({
         code: "booking_approved",
         subject: "Blocked",
         body: "<p>Blocked</p>",
-      }),
+      })),
     ).rejects.toThrow(/email_template\.update/);
     await expect(
-      saveClinicSettings({
+      callAction(saveClinicSettings({
         clinicName: "Blocked",
         clinicEmail: "",
         clinicPhone: "",
@@ -435,7 +436,7 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
         removeEmailHeaderImage: false,
         notifications: {},
         reminderDays: 1,
-      }),
+      })),
     ).rejects.toThrow(/clinic_settings\.update/);
 
     expect(db.tables.roles).toHaveLength(2);
@@ -519,36 +520,36 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
 
     // Cross-clinic staff actions
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: TARGET_A,
         name: "Hijacked",
         email: "hijack@clinic.test",
-      }),
+      })),
     ).rejects.toThrow(/not found/i);
     await expect(
-      updateClinicStaffStatus({ id: TARGET_A, status: "Inactive" }),
+      callAction(updateClinicStaffStatus({ id: TARGET_A, status: "Inactive" })),
     ).rejects.toThrow(/not found/i);
-    await expect(deleteClinicStaff(TARGET_A)).rejects.toThrow(/not found/i);
+    await expect(callAction(deleteClinicStaff(TARGET_A))).rejects.toThrow(/not found/i);
 
     // Cross-clinic role actions
     await expect(
-      updateClinicRole({
+      callAction(updateClinicRole({
         id: ROLE_OTHER,
         name: "Hijacked Role",
         permissions: [],
-      }),
+      })),
     ).rejects.toThrow(/not found/i);
-    await expect(deleteClinicRole(ROLE_OTHER)).rejects.toThrow(/not found/i);
+    await expect(callAction(deleteClinicRole(ROLE_OTHER))).rejects.toThrow(/not found/i);
 
     // Email template & clinic settings actions scope strictly to caller's Clinic B
     await resetEmailTemplate("booking_approved");
-    await resetClinicEmailTemplate("booking_approved");
-    await saveClinicEmailTemplate({
+    await callAction(resetClinicEmailTemplate("booking_approved"));
+    await callAction(saveClinicEmailTemplate({
       code: "booking_approved",
       subject: "Clinic B Subject",
       body: "<p>Clinic B</p>",
-    });
-    await saveClinicSettings({
+    }));
+    await callAction(saveClinicSettings({
       clinicName: "Clinic B Renamed",
       clinicEmail: "b@clinic.test",
       clinicPhone: "",
@@ -560,7 +561,7 @@ describe("Settings, Staff, Roles & Email Template RBAC enforcement (S9.2.3)", ()
       removeEmailHeaderImage: false,
       notifications: { booking_confirmed: false },
       reminderDays: 3,
-    });
+    }));
 
     expect(db.tables.staff.find((s) => s.id === TARGET_A)?.first_name).toBe("Carlos");
     expect(db.tables.roles.find((r) => r.id === ROLE_OTHER)?.name).toBe("Clinic A Role");

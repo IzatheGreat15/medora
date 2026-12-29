@@ -21,6 +21,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
 import { sendEmail } from "@/lib/email";
 import { installInMemorySupabase, type Row } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const id = "123e4567-e89b-12d3-a456-426614174000";
 const branch = "123e4567-e89b-12d3-a456-426614174001";
@@ -202,6 +203,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getCurrentStaff).mockResolvedValue(makeStaffContext());
   vi.mocked(getEmailTemplate).mockResolvedValue(null);
+  vi.mocked(sendEmail).mockResolvedValue({
+    success: true,
+    emailId: "email-1",
+    status: "sent",
+  });
   vi.useFakeTimers();
   // 2030-01-01 10:00 AM Asia/Manila (Tuesday, day_of_week = 2)
   vi.setSystemTime(new Date("2030-01-01T02:00:00Z"));
@@ -217,7 +223,7 @@ describe("staff booking actions", () => {
       makeStaffContext({ clinic_id: "" }),
     ]) {
       vi.mocked(getCurrentStaff).mockResolvedValueOnce(ctx);
-      await expect(getClinicBookings()).rejects.toThrow(
+      await expect(callAction(getClinicBookings())).rejects.toThrow(
         "You are not authorized to access clinic bookings.",
       );
     }
@@ -230,7 +236,7 @@ describe("staff booking actions", () => {
     vi.mocked(getCurrentStaff).mockResolvedValueOnce(
       makeStaffContext({ clinic_role: "staff" }),
     );
-    await expect(getClinicBookings()).rejects.toThrow(
+    await expect(callAction(getClinicBookings())).rejects.toThrow(
       'You do not have permission ("booking.view") to perform this action.',
     );
     expect(db.calls.some((c) => c.table === "bookings")).toBe(false);
@@ -249,11 +255,11 @@ describe("staff booking actions", () => {
     ];
     const db = installInMemorySupabase(data);
 
-    expect((await getClinicBookings()).map((b) => b.id)).toEqual(["first", "second"]);
+    expect((await callAction(getClinicBookings())).map((b) => b.id)).toEqual(["first", "second"]);
     expect(db.calls[0].filters).toEqual([["eq", "clinic_id", clinic]]);
 
     const empty = installInMemorySupabase({ bookings: [] });
-    expect(await getClinicBookings()).toEqual([]);
+    expect(await callAction(getClinicBookings())).toEqual([]);
     expect(empty.calls.map((c) => c.table)).toEqual(["bookings"]);
   });
 
@@ -265,7 +271,7 @@ describe("staff booking actions", () => {
     );
     const db = installInMemorySupabase(data);
 
-    const rows = await getClinicBookings();
+    const rows = await callAction(getClinicBookings());
     expect(rows.map((r) => [r.branch, r.services[0].doctor])).toEqual([
       ["Main", "Dr A"],
       ["Unknown branch", "Unknown doctor"],
@@ -290,7 +296,7 @@ describe("staff booking actions", () => {
     );
     installInMemorySupabase(data);
 
-    expect((await getClinicBookings()).map((b) => b.status)).toEqual([
+    expect((await callAction(getClinicBookings())).map((b) => b.status)).toEqual([
       "Pending",
       "Approved",
       "Rejected",
@@ -301,7 +307,7 @@ describe("staff booking actions", () => {
   });
 
   it("S1.2.2:T1 [NG] rejects invalid IDs before context", async () => {
-    await expect(updateBookingStatus("bad", "Approved")).rejects.toThrow(
+    await expect(callAction(updateBookingStatus("bad", "Approved"))).rejects.toThrow(
       "Invalid booking.",
     );
     expect(getCurrentStaff).not.toHaveBeenCalled();
@@ -310,7 +316,7 @@ describe("staff booking actions", () => {
 
   it("S1.2.2:T2 [NG] rejects invalid statuses before context", async () => {
     const invalidStatus = "Pending" as unknown as Parameters<typeof updateBookingStatus>[1];
-    await expect(updateBookingStatus(id, invalidStatus)).rejects.toThrow(
+    await expect(callAction(updateBookingStatus(id, invalidStatus))).rejects.toThrow(
       "Invalid booking status.",
     );
     expect(getCurrentStaff).not.toHaveBeenCalled();
@@ -318,11 +324,11 @@ describe("staff booking actions", () => {
   });
 
   it("S1.2.3:T2 [NG] rejects both malformed ID and invalid status before context", async () => {
-    await expect(updateBookingStatus("bad", "Rejected")).rejects.toThrow(
+    await expect(callAction(updateBookingStatus("bad", "Rejected"))).rejects.toThrow(
       "Invalid booking.",
     );
     const invalidStatus = "Other" as unknown as Parameters<typeof updateBookingStatus>[1];
-    await expect(updateBookingStatus(id, invalidStatus)).rejects.toThrow(
+    await expect(callAction(updateBookingStatus(id, invalidStatus))).rejects.toThrow(
       "Invalid booking status.",
     );
     expect(getCurrentStaff).not.toHaveBeenCalled();
@@ -333,7 +339,7 @@ describe("staff booking actions", () => {
     const data = fixtures();
     const db = installInMemorySupabase(data);
 
-    await expect(updateBookingStatus(id, "Approved")).resolves.toEqual({
+    await expect(callAction(updateBookingStatus(id, "Approved"))).resolves.toEqual({
       success: true,
     });
     expect(db.calls[0].update).toEqual({ status: "Approved" });
@@ -361,7 +367,7 @@ describe("staff booking actions", () => {
         error ? { errors: { "bookings:update": error } } : {},
       );
 
-      await expect(updateBookingStatus(id, "Approved")).rejects.toThrow(expected);
+      await expect(callAction(updateBookingStatus(id, "Approved"))).rejects.toThrow(expected);
       expect(db.tables.bookings[0]).toEqual(before);
       expect(getEmailTemplate).not.toHaveBeenCalled();
       expect(sendEmail).not.toHaveBeenCalled();
@@ -375,7 +381,7 @@ describe("staff booking actions", () => {
       makeStaffContext({ clinic_id: "" }),
     ]) {
       vi.mocked(getCurrentStaff).mockResolvedValueOnce(ctx);
-      await expect(updateBookingStatus(id, "Approved")).rejects.toThrow(
+      await expect(callAction(updateBookingStatus(id, "Approved"))).rejects.toThrow(
         "You are not authorized to access clinic bookings.",
       );
     }
@@ -389,7 +395,7 @@ describe("staff booking actions", () => {
     vi.mocked(getCurrentStaff).mockResolvedValueOnce(
       makeStaffContext({ clinic_role: "staff" }),
     );
-    await expect(updateBookingStatus(id, "Approved")).rejects.toThrow(
+    await expect(callAction(updateBookingStatus(id, "Approved"))).rejects.toThrow(
       'You do not have permission ("booking.update") to perform this action.',
     );
     expect(db.tables.bookings[0]).toEqual(before);
@@ -401,7 +407,7 @@ describe("staff booking actions", () => {
     const db = installInMemorySupabase(fixtures());
 
     await expect(
-      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
     ).resolves.toEqual({
       success: true,
     });
@@ -430,7 +436,7 @@ describe("staff booking actions", () => {
       const db = installInMemorySupabase(data);
 
       await expect(
-        updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+        callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
       ).rejects.toThrow(
         "This booking is no longer pending or is unavailable.",
       );
@@ -446,7 +452,7 @@ describe("staff booking actions", () => {
     ]) {
       vi.mocked(getCurrentStaff).mockResolvedValueOnce(ctx);
       await expect(
-        updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+        callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
       ).rejects.toThrow("You are not authorized to access clinic bookings.");
     }
     expect(createSupabaseAdmin).not.toHaveBeenCalled();
@@ -460,7 +466,7 @@ describe("staff booking actions", () => {
       makeStaffContext({ clinic_role: "staff" }),
     );
     await expect(
-      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
     ).rejects.toThrow(
       'You do not have permission ("booking.update") to perform this action.',
     );
@@ -480,7 +486,7 @@ describe("staff booking actions", () => {
       const before = { ...db.tables.bookings[0] };
 
       await expect(
-        updateBookingStatus(id, "Rejected", reason),
+        callAction(updateBookingStatus(id, "Rejected", reason)),
       ).rejects.toThrow(message);
       expect(db.tables.bookings[0]).toEqual(before);
       expect(getCurrentStaff).not.toHaveBeenCalled();
@@ -494,7 +500,7 @@ describe("staff booking actions", () => {
       const data = fixtures();
       data.bookings[0].is_updated = updated;
       installInMemorySupabase(data);
-      await updateBookingStatus(id, "Approved");
+      await callAction(updateBookingStatus(id, "Approved"));
       expect(getEmailTemplate).toHaveBeenLastCalledWith(
         updated ? "booking_updated" : "booking_approved",
         clinic,
@@ -507,7 +513,7 @@ describe("staff booking actions", () => {
       makeEmailTemplate("template"),
     );
     const withTpl = installInMemorySupabase(fixtures());
-    await expect(updateBookingStatus(id, "Approved")).resolves.toEqual({
+    await expect(callAction(updateBookingStatus(id, "Approved"))).resolves.toEqual({
       success: true,
     });
     expect(sendEmail).toHaveBeenCalledWith({
@@ -523,7 +529,7 @@ describe("staff booking actions", () => {
     vi.mocked(getCurrentStaff).mockResolvedValue(makeStaffContext());
     vi.mocked(getEmailTemplate).mockResolvedValueOnce(null);
     const noTpl = installInMemorySupabase(fixtures());
-    await expect(updateBookingStatus(id, "Approved")).resolves.toEqual({
+    await expect(callAction(updateBookingStatus(id, "Approved"))).resolves.toEqual({
       success: true,
     });
     expect(sendEmail).not.toHaveBeenCalled();
@@ -539,7 +545,7 @@ describe("staff booking actions", () => {
           ? "oops"
           : null,
     });
-    await expect(updateBookingStatus(id, "Approved")).resolves.toEqual({
+    await expect(callAction(updateBookingStatus(id, "Approved"))).resolves.toEqual({
       success: true,
     });
     expect(lookupFails.tables.bookings[0].status).toBe("Approved");
@@ -547,7 +553,7 @@ describe("staff booking actions", () => {
 
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error("delivery failed"));
     const sendFails = installInMemorySupabase(fixtures());
-    await expect(updateBookingStatus(id, "Approved")).resolves.toEqual({
+    await expect(callAction(updateBookingStatus(id, "Approved"))).resolves.toEqual({
       success: true,
     });
     expect(sendFails.tables.bookings[0].status).toBe("Approved");
@@ -564,7 +570,7 @@ describe("staff booking actions", () => {
       installInMemorySupabase(data);
 
       await expect(
-        updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+        callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
       ).resolves.toEqual({
         success: true,
       });
@@ -583,7 +589,7 @@ describe("staff booking actions", () => {
     installInMemorySupabase(fixtures());
 
     await expect(
-      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
     ).resolves.toEqual({
       success: true,
     });
@@ -600,7 +606,7 @@ describe("staff booking actions", () => {
     const db = installInMemorySupabase(fixtures());
 
     await expect(
-      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
     ).resolves.toEqual({ success: true });
     expect(db.tables.bookings[0].status).toBe("Rejected");
   });
@@ -609,7 +615,7 @@ describe("staff booking actions", () => {
     vi.mocked(getEmailTemplate).mockResolvedValue(null);
     const db = installInMemorySupabase(fixtures());
     await expect(
-      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
     ).resolves.toEqual({
       success: true,
     });
@@ -621,7 +627,7 @@ describe("staff booking actions", () => {
       errors: { "bookings:update": "oops" },
     });
     await expect(
-      updateBookingStatus(id, "Rejected", "Doctor unavailable"),
+      callAction(updateBookingStatus(id, "Rejected", "Doctor unavailable")),
     ).rejects.toThrow(
       "Unable to update booking status.",
     );
@@ -632,7 +638,7 @@ describe("staff booking actions", () => {
   it("S1.2.4:T2 [OK] updates a same-clinic pending booking and returns success", async () => {
     const db = installInMemorySupabase(fixtures());
     await expect(
-      updatePendingBooking({ bookingId: id, ...validEditInput() }),
+      callAction(updatePendingBooking({ bookingId: id, ...validEditInput() })),
     ).resolves.toEqual({ success: true });
     expect(db.tables.bookings[0].is_updated).toBe(true);
   });
@@ -651,7 +657,7 @@ describe("staff booking actions", () => {
       const db = installInMemorySupabase(data);
 
       await expect(
-        updatePendingBooking({ bookingId: id, ...validEditInput() }),
+        callAction(updatePendingBooking({ bookingId: id, ...validEditInput() })),
       ).rejects.toThrow(error);
       expect(db.calls.some((c) => c.operation === "update")).toBe(false);
       expect(db.tables.bookings[0]).toEqual(beforeBooking);
@@ -667,7 +673,7 @@ describe("staff booking actions", () => {
     ]) {
       vi.mocked(getCurrentStaff).mockResolvedValueOnce(ctx);
       await expect(
-        updatePendingBooking({ bookingId: id, ...validEditInput() }),
+        callAction(updatePendingBooking({ bookingId: id, ...validEditInput() })),
       ).rejects.toThrow("You are not authorized to access clinic bookings.");
     }
     expect(createSupabaseAdmin).not.toHaveBeenCalled();
@@ -682,7 +688,7 @@ describe("staff booking actions", () => {
       makeStaffContext({ clinic_role: "staff" }),
     );
     await expect(
-      updatePendingBooking({ bookingId: id, ...validEditInput() }),
+      callAction(updatePendingBooking({ bookingId: id, ...validEditInput() })),
     ).rejects.toThrow(
       'You do not have permission ("booking.update") to perform this action.',
     );
@@ -700,7 +706,7 @@ describe("staff booking actions", () => {
     });
     const db = installInMemorySupabase(data);
 
-    expect(await getBookingEditOptions()).toEqual({
+    expect(await callAction(getBookingEditOptions())).toEqual({
       branches: [{ id: branch, name: "Main" }],
       services: [
         { id: service, name: "Consult", durationMinutes: 30, price: 100 },
@@ -743,7 +749,7 @@ describe("staff booking actions", () => {
 
   it("S1.2.5:T2 [OK] loads active clinic options and assignment overrides for create mode", async () => {
     installInMemorySupabase(fixtures());
-    const result = await getBookingEditOptions();
+    const result = await callAction(getBookingEditOptions());
     expect(result.branches).toEqual([{ id: branch, name: "Main" }]);
     expect(result.doctors[0].branchServices[0]).toMatchObject({
       branchId: branch,
@@ -756,7 +762,7 @@ describe("staff booking actions", () => {
   it("S1.2.4:T5 [OK] trims and normalizes valid patient data on edit", async () => {
     const db = installInMemorySupabase(fixtures());
     await expect(
-      updatePendingBooking({ bookingId: id, ...validEditInput() }),
+      callAction(updatePendingBooking({ bookingId: id, ...validEditInput() })),
     ).resolves.toEqual({ success: true });
     expect(db.tables.bookings[0]).toMatchObject({
       patient_full_name: "Alice",
@@ -790,7 +796,7 @@ describe("staff booking actions", () => {
       const db = installInMemorySupabase(fixtures());
       const beforeBooking = { ...db.tables.bookings[0] };
       await expect(
-        updatePendingBooking({ bookingId: id, ...validEditInput(changes) }),
+        callAction(updatePendingBooking({ bookingId: id, ...validEditInput(changes) })),
       ).rejects.toThrow(error);
       expect(db.calls.some((c) => c.operation === "update")).toBe(false);
       expect(db.tables.bookings[0]).toEqual(beforeBooking);
@@ -811,10 +817,10 @@ describe("staff booking actions", () => {
 
     for (const time of ["9:00 AM", "9:30 AM", "11:00 AM"]) {
       await expect(
-        updatePendingBooking({
+        callAction(updatePendingBooking({
           bookingId: id,
           ...validEditInput({ services: [{ serviceId: service, doctorId: doctor, time }] }),
-        }),
+        })),
       ).resolves.toEqual({ success: true });
     }
 
@@ -840,10 +846,10 @@ describe("staff booking actions", () => {
     const db = installInMemorySupabase(data);
 
     await expect(
-      updatePendingBooking({
+      callAction(updatePendingBooking({
         bookingId: id,
         ...validEditInput({ services: [{ serviceId: service, doctorId: doctor, time: "10:00 AM" }] }),
-      }),
+      })),
     ).rejects.toThrow("This appointment time is no longer available.");
     expect(db.calls.some((c) => c.operation === "update")).toBe(false);
   });
@@ -860,7 +866,7 @@ describe("staff booking actions", () => {
     const db = installInMemorySupabase(data);
 
     await expect(
-      updatePendingBooking({ bookingId: id, ...validEditInput() }),
+      callAction(updatePendingBooking({ bookingId: id, ...validEditInput() })),
     ).resolves.toEqual({ success: true });
     expect(db.tables.bookings[0]).toMatchObject({
       patient_full_name: "Alice",
@@ -888,7 +894,7 @@ describe("staff booking actions", () => {
       errors: { "bookings:update": "oops" },
     });
     await expect(
-      updatePendingBooking({ bookingId: id, ...validEditInput() }),
+      callAction(updatePendingBooking({ bookingId: id, ...validEditInput() })),
     ).rejects.toThrow("Unable to save booking changes.");
   });
 
@@ -915,7 +921,7 @@ describe("staff booking actions", () => {
     "S1.2.5:T4 [NG] rejects invalid create input ($1) without inserting",
     async (changes, error) => {
       const db = installInMemorySupabase(fixtures());
-      await expect(createBooking(validInput(changes))).rejects.toThrow(error);
+      await expect(callAction(createBooking(validInput(changes)))).rejects.toThrow(error);
       expect(db.calls.some((c) => c.operation === "insert")).toBe(false);
     },
   );
@@ -927,7 +933,7 @@ describe("staff booking actions", () => {
       makeStaffContext({ clinic_id: "" }),
     ]) {
       vi.mocked(getCurrentStaff).mockResolvedValueOnce(ctx);
-      await expect(createBooking(validInput())).rejects.toThrow(
+      await expect(callAction(createBooking(validInput()))).rejects.toThrow(
         "You are not authorized to access clinic bookings.",
       );
     }
@@ -943,7 +949,7 @@ describe("staff booking actions", () => {
     vi.mocked(getCurrentStaff).mockResolvedValueOnce(
       makeStaffContext({ clinic_role: "staff" }),
     );
-    await expect(createBooking(validInput())).rejects.toThrow(
+    await expect(callAction(createBooking(validInput()))).rejects.toThrow(
       'You do not have permission ("booking.create") to perform this action.',
     );
     expect(noPermDb.tables.bookings).toHaveLength(0);
@@ -951,14 +957,14 @@ describe("staff booking actions", () => {
 
     const tenantDb = installInMemorySupabase(data);
     await expect(
-      createBooking(
+      callAction(createBooking(
         validInput({
           branchId: otherClinicBranch,
           services: [
             { serviceId: otherClinicService, doctorId: otherClinicDoctor, time: "9:00 AM" },
           ],
         }),
-      ),
+      )),
     ).rejects.toThrow("One of your selections is no longer available.");
     expect(tenantDb.tables.bookings).toHaveLength(0);
     expect(tenantDb.tables.booking_services).toHaveLength(0);
@@ -968,10 +974,10 @@ describe("staff booking actions", () => {
     const db = installInMemorySupabase(fixtures());
 
     await expect(
-      createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time: "8:00 AM" }] })),
+      callAction(createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time: "8:00 AM" }] }))),
     ).rejects.toThrow("The selected time is outside the doctor's working hours.");
     await expect(
-      createBooking(validInput({ date: "2030-01-01", services: [{ serviceId: service, doctorId: doctor, time: "9:00 AM" }] })),
+      callAction(createBooking(validInput({ date: "2030-01-01", services: [{ serviceId: service, doctorId: doctor, time: "9:00 AM" }] }))),
     ).rejects.toThrow("Please select a future appointment time.");
     expect(db.calls.some((c) => c.operation === "insert")).toBe(false);
   });
@@ -992,7 +998,7 @@ describe("staff booking actions", () => {
 
     for (const time of ["9:30 AM", "11:00 AM"]) {
       await expect(
-        createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time }] })),
+        callAction(createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time }] }))),
       ).resolves.toMatchObject({ success: true });
     }
     expect(
@@ -1009,7 +1015,7 @@ describe("staff booking actions", () => {
     const db = installInMemorySupabase(data);
 
     await expect(
-      createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time: "10:00 AM" }] })),
+      callAction(createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time: "10:00 AM" }] }))),
     ).rejects.toThrow("This appointment time is no longer available.");
     expect(db.calls.some((c) => c.operation === "insert")).toBe(false);
   });
@@ -1020,7 +1026,7 @@ describe("staff booking actions", () => {
     data.booking_services = [];
     const db = installInMemorySupabase(data);
 
-    const result = await createBooking(validInput());
+    const result = await callAction(createBooking(validInput()));
     expect(result.success).toBe(true);
     expect(result.bookingId).toBeTruthy();
     expect(db.tables.bookings[0]).toMatchObject({
@@ -1050,7 +1056,7 @@ describe("staff booking actions", () => {
       errors: { "bookings:insert": "oops" },
     });
     await expect(
-      createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time: "10:00 AM" }] })),
+      callAction(createBooking(validInput({ services: [{ serviceId: service, doctorId: doctor, time: "10:00 AM" }] }))),
     ).rejects.toThrow("Unable to create booking.");
   });
 });

@@ -14,6 +14,7 @@ import {
   updateBranch,
 } from "@/app/(dashboard)/branches/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const STAFF_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -70,35 +71,35 @@ describe("Branch actions RBAC guard enforcement (S9.1.3)", () => {
       doctor_branches: [],
     });
 
-    const list = await getBranches();
+    const list = await callAction(getBranches());
     expect(list).toHaveLength(1);
 
-    const detail = await getBranchById(BRANCH_1);
+    const detail = await callAction(getBranchById(BRANCH_1));
     expect(detail.name).toBe("Makati Main");
 
-    const created = await createBranch({
+    const created = await callAction(createBranch({
       name: "BGC Clinic",
       code: "BGC-02",
       address: "High Street",
       phone: "0288450000",
       email: "bgc@clinic.test",
       status: "Active",
-    });
+    }));
     expect(created.success).toBe(true);
 
-    await updateBranch(BRANCH_1, {
+    await callAction(updateBranch(BRANCH_1, {
       name: "Makati Updated",
       code: "MKT-01",
       address: "120 Ayala Ave",
       phone: "0288120000",
       email: "makati@clinic.test",
       status: "Active",
-    });
+    }));
     expect(db.tables.branches.find((b) => b.id === BRANCH_1)?.name).toBe(
       "Makati Updated",
     );
 
-    await deleteBranch(BRANCH_1);
+    await callAction(deleteBranch(BRANCH_1));
     expect(db.tables.branches.some((b) => b.id === BRANCH_1)).toBe(false);
   });
 
@@ -122,31 +123,31 @@ describe("Branch actions RBAC guard enforcement (S9.1.3)", () => {
       doctor_branches: [],
     });
 
-    await expect(getBranches()).rejects.toThrow(/authorized|permission/i);
-    await expect(getBranchById(BRANCH_1)).rejects.toThrow(
+    await expect(callAction(getBranches())).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(getBranchById(BRANCH_1))).rejects.toThrow(
       /authorized|permission/i,
     );
     await expect(
-      createBranch({
+      callAction(createBranch({
         name: "Blocked",
         code: "BLK-01",
         address: "Nowhere",
         phone: "0288000000",
         email: "blk@clinic.test",
         status: "Active",
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
     await expect(
-      updateBranch(BRANCH_1, {
+      callAction(updateBranch(BRANCH_1, {
         name: "Blocked Edit",
         code: "MKT-01",
         address: "120 Ayala Ave",
         phone: "0288120000",
         email: "makati@clinic.test",
         status: "Active",
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
-    await expect(deleteBranch(BRANCH_1)).rejects.toThrow(
+    await expect(callAction(deleteBranch(BRANCH_1))).rejects.toThrow(
       /authorized|permission/i,
     );
 

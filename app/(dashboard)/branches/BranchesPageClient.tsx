@@ -29,6 +29,7 @@ import {
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import CustomSelect from "@/components/shared/CustomSelect";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type StatusFilter = "All" | BranchStatus;
 
@@ -217,8 +218,8 @@ export default function BranchesPage() {
 
     try {
       const [branchesResult, limitResult] = await Promise.all([
-        getBranches(),
-        getBranchLimit(),
+        getBranches().then(unwrapActionResult),
+        getBranchLimit().then(unwrapActionResult),
       ]);
 
       setBranches(branchesResult);
@@ -323,14 +324,14 @@ export default function BranchesPage() {
     setIsSaving(true);
 
     try {
-      await createBranch({
+      unwrapActionResult(await createBranch({
         name,
         code,
         address,
         phone,
         email,
         status: formData.status,
-      });
+      }));
 
       setIsAddModalOpen(false);
       setFormData(initialFormData);
@@ -359,7 +360,7 @@ export default function BranchesPage() {
     setSuccessMessage("");
 
     try {
-      await deleteBranch(branch.id);
+      unwrapActionResult(await deleteBranch(branch.id));
 
       setBranches((current) =>
         current.filter((item) => item.id !== branch.id)

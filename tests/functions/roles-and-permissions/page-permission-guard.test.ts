@@ -30,6 +30,7 @@ import { ALL_PERMISSION_KEYS } from "@/lib/auth/permissions";
 import { updateClinicStaff } from "@/components/settings/actions";
 import { updateClinicRole } from "@/app/(dashboard)/settings/roles/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const CLINIC_B = "22222222-2222-2222-2222-222222222222";
@@ -188,12 +189,12 @@ describe("Server-side page RBAC guard & self-privilege checks", () => {
     });
 
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: STAFF_A,
         name: "Elena Santos",
         email: "elena@example.com",
         roleIds: [ROLE_A],
-      }),
+      })),
     ).rejects.toThrow(/cannot edit your own staff account/i);
   });
 
@@ -209,12 +210,12 @@ describe("Server-side page RBAC guard & self-privilege checks", () => {
     });
 
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: STAFF_OTHER,
         name: "Carlos Reyes",
         email: "carlos@example.com",
         roleIds: [ROLE_A],
-      }),
+      })),
     ).rejects.toThrow(/role\.view/i);
   });
 
@@ -226,11 +227,11 @@ describe("Server-side page RBAC guard & self-privilege checks", () => {
     });
 
     await expect(
-      updateClinicRole({
+      callAction(updateClinicRole({
         id: ROLE_A,
         name: "Escalated Role",
         permissions: ["role.update", "clinic_settings.update"],
-      }),
+      })),
     ).rejects.toThrow(/cannot edit a role currently assigned to your own account/i);
   });
 });

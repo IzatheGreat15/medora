@@ -27,6 +27,7 @@ import Toast, { ToastType } from "@/components/shared/Toast";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import CustomSelect from "@/components/shared/CustomSelect";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type ToastState = {
     message: string;
@@ -62,7 +63,7 @@ export default function EmailTemplatesSection() {
 
         async function loadTemplates() {
             try {
-                const data = await getClinicEmailTemplates();
+                const data = unwrapActionResult(await getClinicEmailTemplates());
 
                 if (active) {
                     setTemplates(data);
@@ -148,9 +149,9 @@ export default function EmailTemplatesSection() {
 
         startTransition(async () => {
             try {
-                await resetClinicEmailTemplate(template.code);
+                unwrapActionResult(await resetClinicEmailTemplate(template.code));
 
-                const updatedTemplates = await getClinicEmailTemplates();
+                const updatedTemplates = unwrapActionResult(await getClinicEmailTemplates());
 
                 setTemplates(updatedTemplates);
                 setToast({

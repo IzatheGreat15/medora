@@ -34,6 +34,7 @@ import {
 } from "../../actions";
 
 import Toast from "@/components/shared/Toast";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type BranchForm = {
   id: string;
@@ -128,7 +129,7 @@ function EditBranchForm() {
     setSavedMessage("");
 
     try {
-      const branch = await getBranchById(branchId);
+      const branch = unwrapActionResult(await getBranchById(branchId));
 
       const savedHours = branch.opening_hours ?? {};
 
@@ -192,7 +193,7 @@ function EditBranchForm() {
     setSavedMessage("");
 
     try {
-      await updateBranch(form.id, {
+      unwrapActionResult(await updateBranch(form.id, {
         name: form.name,
         code: form.code,
         address: form.address,
@@ -200,7 +201,7 @@ function EditBranchForm() {
         email: form.email,
         status: form.status,
         openingHours: form.openingHours,
-      });
+      }));
 
       setMessageType("success");
       setSavedMessage("Branch details saved successfully.");

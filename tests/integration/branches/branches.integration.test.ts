@@ -17,6 +17,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 describe("F2.1 Branches integration characterization tests", () => {
   beforeEach(() => {
@@ -36,22 +37,22 @@ describe("F2.1 Branches integration characterization tests", () => {
       await worldB.setStaffPermissions(["branch.create"]);
 
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
-      const resA = await createBranch({
+      const resA = await callAction(createBranch({
         name: "Main Branch A",
         code: "MAIN-01",
         address: "123 Ayala Ave",
         phone: "09171234567",
         email: "",
-      });
+      }));
 
       vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
-      const resB = await createBranch({
+      const resB = await callAction(createBranch({
         name: "Main Branch B",
         code: "MAIN-01",
         address: "456 Mango Ave",
         phone: "09177654321",
         email: "b@example.invalid",
-      });
+      }));
 
       expect(resA.success).toBe(true);
       expect(resB.success).toBe(true);
@@ -82,22 +83,22 @@ describe("F2.1 Branches integration characterization tests", () => {
       await worldA.setStaffPermissions(["branch.create"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
-      await createBranch({
+      await callAction(createBranch({
         name: "First Dup",
         code: "DUP-01",
         address: "100 First St",
         phone: "09170000001",
         email: "",
-      });
+      }));
 
       await expect(
-        createBranch({
+        callAction(createBranch({
           name: "Second Dup",
           code: "DUP-01",
           address: "200 Second St",
           phone: "09170000002",
           email: "",
-        }),
+        })),
       ).rejects.toThrow("This branch code is already in use.");
 
       const admin = createSupabaseAdmin();
@@ -124,11 +125,11 @@ describe("F2.1 Branches integration characterization tests", () => {
       await worldA.setStaffPermissions(["branch.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
-      const list = await getBranches();
+      const list = await callAction(getBranches());
       expect(list.map((b) => b.clinic_id)).toEqual([worldA.clinicId, worldA.clinicId]);
       expect(list.some((b) => b.clinic_id === worldB.clinicId)).toBe(false);
 
-      const detail = await getBranchById(worldA.branchId);
+      const detail = await callAction(getBranchById(worldA.branchId));
       expect(detail.id).toBe(worldA.branchId);
       expect(detail.doctors).toBe(1);
       expect(detail.doctorList).toHaveLength(1);
@@ -153,7 +154,7 @@ describe("F2.1 Branches integration characterization tests", () => {
         Monday: { open: false, start: "09:00", end: "17:00" },
       };
 
-      const res = await updateBranch(worldA.branchId, {
+      const res = await callAction(updateBranch(worldA.branchId, {
         name: "Updated Clinic Branch",
         code: "HACK-99",
         address: "789 Osmena Blvd",
@@ -161,7 +162,7 @@ describe("F2.1 Branches integration characterization tests", () => {
         email: "upd@example.invalid",
         status: "Inactive",
         openingHours: newHours,
-      });
+      }));
 
       expect(res).toEqual({ success: true });
 
@@ -207,13 +208,13 @@ describe("F2.1 Branches integration characterization tests", () => {
         .single();
 
       await expect(
-        updateBranch(worldA.branchId, {
+        callAction(updateBranch(worldA.branchId, {
           name: "Tampered Name",
           code: "X",
           address: "X",
           phone: "X",
           email: "",
-        }),
+        })),
       ).rejects.toThrow("Branch not found or you are not authorized to edit it.");
 
       const { data: row } = await admin
@@ -250,7 +251,7 @@ describe("F2.1 Branches integration characterization tests", () => {
       });
       if (linkErr) throw new Error(linkErr.message);
 
-      const res = await deleteBranch(worldA.deletableBranchId);
+      const res = await callAction(deleteBranch(worldA.deletableBranchId));
       expect(res).toEqual({ success: true });
 
       const { data: branchRows } = await admin
@@ -286,7 +287,7 @@ describe("F2.1 Branches integration characterization tests", () => {
       await worldA.setStaffPermissions(["branch.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
-      await expect(deleteBranch(worldA.branchId)).rejects.toThrow(
+      await expect(callAction(deleteBranch(worldA.branchId))).rejects.toThrow(
         "Unable to delete this branch. Check whether it has related records.",
       );
 

@@ -13,6 +13,7 @@ vi.mock("@/app/(dashboard)/services/actions", () => ({
 
 import * as actions from "@/app/(dashboard)/services/actions";
 import ServicesPage from "@/app/(dashboard)/services/ServicesPageClient";
+import { actionOk } from "@/tests/helpers/action-result";
 
 function makeService(overrides: Partial<actions.Service> = {}): actions.Service {
   return {
@@ -43,15 +44,15 @@ function deferred<T>() {
 describe("F2.3 Services UI characterization tests", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(actions.getServices).mockResolvedValue([makeService()]);
+    vi.mocked(actions.getServices).mockResolvedValue({ ok: true, data: [makeService()] });
     vi.mocked(actions.createService).mockResolvedValue(
-      makeService({ id: "svc-new", name: "Ultrasound", duration: 45, rate: 1250 }),
+      { ok: true, data: makeService({ id: "svc-new", name: "Ultrasound", duration: 45, rate: 1250 }) },
     );
     vi.mocked(actions.updateService).mockResolvedValue(
-      makeService({ name: "Updated Consult", duration: 60, rate: 1500 }),
+      { ok: true, data: makeService({ name: "Updated Consult", duration: 60, rate: 1500 }) },
     );
-    vi.mocked(actions.setServiceStatus).mockResolvedValue(undefined);
-    vi.mocked(actions.deleteService).mockResolvedValue(undefined);
+    vi.mocked(actions.setServiceStatus).mockResolvedValue({ ok: true, data: undefined });
+    vi.mocked(actions.deleteService).mockResolvedValue({ ok: true, data: undefined });
   });
 
   afterEach(() => {
@@ -65,13 +66,13 @@ describe("F2.3 Services UI characterization tests", () => {
   it("S2.3.1:T5 [OK] — Add a service modal resets defaults, dismisses cleanly, disables modal buttons while saving, reloads, and dismisses toast", async () => {
     const user = userEvent.setup();
     const pendingCreate = deferred<actions.Service>();
-    vi.mocked(actions.createService).mockReturnValueOnce(pendingCreate.promise);
+    vi.mocked(actions.createService).mockReturnValueOnce(pendingCreate.promise.then(actionOk));
     vi.mocked(actions.getServices)
-      .mockResolvedValueOnce([makeService()])
-      .mockResolvedValueOnce([
+      .mockResolvedValueOnce({ ok: true, data: [makeService()] })
+      .mockResolvedValueOnce({ ok: true, data: [
         makeService({ id: "svc-new", name: "Ultrasound", duration: 45, rate: 1250 }),
         makeService(),
-      ]);
+      ] });
 
     render(<ServicesPage />);
     await screen.findByText("General Consultation", {}, { timeout: 3000 });
@@ -180,7 +181,7 @@ describe("F2.3 Services UI characterization tests", () => {
     await user.type(within(dialog).getByLabelText("Service name"), "Consult");
     await user.type(within(dialog).getByLabelText("Default rate"), "500");
 
-    vi.mocked(actions.createService).mockRejectedValueOnce(new Error("Create failed"));
+    vi.mocked(actions.createService).mockResolvedValueOnce({ ok: false, error: "Create failed" });
     await user.click(within(dialog).getByRole("button", { name: /^Add service$/i }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Create failed");
     expect(within(dialog).getByRole("button", { name: /^Add service$/i })).toBeEnabled();
@@ -197,7 +198,7 @@ describe("F2.3 Services UI characterization tests", () => {
   it("S2.3.2:T4 [OK] — /services shows loading spinner, empty state, KPI cards, live search, Clear search, and result count footer", async () => {
     const user = userEvent.setup();
     const pendingEmpty = deferred<actions.Service[]>();
-    vi.mocked(actions.getServices).mockReturnValueOnce(pendingEmpty.promise);
+    vi.mocked(actions.getServices).mockReturnValueOnce(pendingEmpty.promise.then(actionOk));
 
     render(<ServicesPage />);
     expect(screen.getAllByText("Loading services...").length).toBeGreaterThanOrEqual(1);
@@ -211,10 +212,10 @@ describe("F2.3 Services UI characterization tests", () => {
     expect(screen.getByText("Average default rate").parentElement).toHaveTextContent("₱0.00");
     cleanup();
 
-    vi.mocked(actions.getServices).mockResolvedValueOnce([
+    vi.mocked(actions.getServices).mockResolvedValueOnce({ ok: true, data: [
       makeService({ id: "svc-1", name: "Cardio Check", duration: 30, rate: 1000, status: "Active" }),
       makeService({ id: "svc-2", name: "Archived Lab", duration: 15, rate: 500, status: "Inactive" }),
-    ]);
+    ] });
 
     render(<ServicesPage />);
     await screen.findByText("Cardio Check", {}, { timeout: 3000 });
@@ -242,7 +243,7 @@ describe("F2.3 Services UI characterization tests", () => {
 
   it("S2.3.2:T5 [NG] — /services displays dismissible role='alert' banner when initial getServices rejects", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getServices).mockRejectedValueOnce(new Error("Service read outage"));
+    vi.mocked(actions.getServices).mockResolvedValueOnce({ ok: false, error: "Service read outage" });
 
     render(<ServicesPage />);
     const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
@@ -260,12 +261,12 @@ describe("F2.3 Services UI characterization tests", () => {
   it("S2.3.3:T6 [OK] — Edit service modal pre-fills fields, dismisses cleanly, disables buttons while saving, reloads, and shows toast", async () => {
     const user = userEvent.setup();
     const pendingUpdate = deferred<actions.Service>();
-    vi.mocked(actions.updateService).mockReturnValueOnce(pendingUpdate.promise);
+    vi.mocked(actions.updateService).mockReturnValueOnce(pendingUpdate.promise.then(actionOk));
     vi.mocked(actions.getServices)
-      .mockResolvedValueOnce([makeService()])
-      .mockResolvedValueOnce([
+      .mockResolvedValueOnce({ ok: true, data: [makeService()] })
+      .mockResolvedValueOnce({ ok: true, data: [
         makeService({ name: "Updated Consult", duration: 60, rate: 1500 }),
-      ]);
+      ] });
 
     render(<ServicesPage />);
     await screen.findByText("General Consultation", {}, { timeout: 3000 });
@@ -316,7 +317,7 @@ describe("F2.3 Services UI characterization tests", () => {
 
   it("S2.3.3:T7 [NG] — updateService failure keeps Edit service modal open showing role='alert' error", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.updateService).mockRejectedValueOnce(new Error("Update error occurred"));
+    vi.mocked(actions.updateService).mockResolvedValueOnce({ ok: false, error: "Update error occurred" });
 
     render(<ServicesPage />);
     await screen.findByText("General Consultation", {}, { timeout: 3000 });
@@ -339,12 +340,12 @@ describe("F2.3 Services UI characterization tests", () => {
     const svc2 = makeService({ id: "svc-2", name: "Follow-up Visit", status: "Active" });
     const pendingToggle = deferred<void>();
     vi.mocked(actions.setServiceStatus)
-      .mockReturnValueOnce(pendingToggle.promise)
-      .mockResolvedValueOnce(undefined);
+      .mockReturnValueOnce(pendingToggle.promise.then(actionOk))
+      .mockResolvedValueOnce({ ok: true, data: undefined });
     vi.mocked(actions.getServices)
-      .mockResolvedValueOnce([svc1, svc2])
-      .mockResolvedValueOnce([{ ...svc1, status: "Inactive" }, svc2])
-      .mockResolvedValueOnce([svc1, svc2]);
+      .mockResolvedValueOnce({ ok: true, data: [svc1, svc2] })
+      .mockResolvedValueOnce({ ok: true, data: [{ ...svc1, status: "Inactive" }, svc2] })
+      .mockResolvedValueOnce({ ok: true, data: [svc1, svc2] });
 
     render(<ServicesPage />);
     await screen.findByText("Primary Consult", {}, { timeout: 3000 });
@@ -381,7 +382,7 @@ describe("F2.3 Services UI characterization tests", () => {
 
   it("S2.3.4:T7 [NG] — failing setServiceStatus shows pageError alert and re-enables row buttons", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.setServiceStatus).mockRejectedValueOnce(new Error("Status update blocked"));
+    vi.mocked(actions.setServiceStatus).mockResolvedValueOnce({ ok: false, error: "Status update blocked" });
 
     render(<ServicesPage />);
     await screen.findByText("General Consultation", {}, { timeout: 3000 });
@@ -399,7 +400,7 @@ describe("F2.3 Services UI characterization tests", () => {
   it("S2.3.5:T5 [OK] — DeleteConfirmationModal supports Cancel/backdrop dismissal, Deleting... busy state, optimistic removal, and toast", async () => {
     const user = userEvent.setup();
     const pendingDelete = deferred<void>();
-    vi.mocked(actions.deleteService).mockReturnValueOnce(pendingDelete.promise);
+    vi.mocked(actions.deleteService).mockReturnValueOnce(pendingDelete.promise.then(actionOk));
 
     render(<ServicesPage />);
     await screen.findByText("General Consultation", {}, { timeout: 3000 });
@@ -441,7 +442,7 @@ describe("F2.3 Services UI characterization tests", () => {
 
   it("S2.3.5:T6 [NG] — deleteService failure closes DeleteConfirmationModal, retains row, and shows pageError alert", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.deleteService).mockRejectedValueOnce(new Error("Delete prevented"));
+    vi.mocked(actions.deleteService).mockResolvedValueOnce({ ok: false, error: "Delete prevented" });
 
     render(<ServicesPage />);
     await screen.findByText("General Consultation", {}, { timeout: 3000 });
@@ -463,11 +464,11 @@ describe("F2.3 Services UI characterization tests", () => {
 
   it("S2.3.6:T4 [NG] — duplicate service name rejection keeps Add/Edit modal open and shows error inside role='alert'", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.createService).mockRejectedValueOnce(
-      new Error("A service with this name already exists."),
+    vi.mocked(actions.createService).mockResolvedValueOnce(
+      { ok: false, error: "A service with this name already exists." },
     );
-    vi.mocked(actions.updateService).mockRejectedValueOnce(
-      new Error("A service with this name already exists."),
+    vi.mocked(actions.updateService).mockResolvedValueOnce(
+      { ok: false, error: "A service with this name already exists." },
     );
 
     render(<ServicesPage />);

@@ -27,6 +27,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
 import { sendEmail } from "@/lib/email";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const bookingId = "123e4567-e89b-12d3-a456-426614174000";
 const clinicId = "clinic-test";
@@ -160,8 +161,13 @@ afterEach(() => {
 describe("updated booking patient response functions", () => {
   it("S1.3.1:T1 [OK] selects the updated template and sends the booking resolver ID after approval", async () => {
     installInMemorySupabase(resolverTables());
+    vi.mocked(sendEmail).mockResolvedValueOnce({
+      success: true,
+      emailId: "email-1",
+      status: "sent",
+    });
 
-    await expect(updateBookingStatus(bookingId, "Approved")).resolves.toEqual({
+    await expect(callAction(updateBookingStatus(bookingId, "Approved"))).resolves.toEqual({
       success: true,
     });
 

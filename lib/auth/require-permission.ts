@@ -10,6 +10,7 @@ import {
   type PermissionKey,
 } from "./permissions";
 import { createSupabaseAdmin } from "../supabase/admin";
+import { ActionError } from "../actions/result";
 
 /**
  * Evaluates a staff member's effective permissions as the unique union across
@@ -100,7 +101,7 @@ export async function requirePermission(
   const { user, staff } = await getCurrentStaff();
 
   if (!user || !staff || staff.role !== "clinic_user" || !staff.clinic_id) {
-    throw new Error(unauthorizedMessage);
+    throw new ActionError(unauthorizedMessage);
   }
 
   const effectivePermissions = await getEffectivePermissions(
@@ -111,7 +112,7 @@ export async function requirePermission(
   );
 
   if (!effectivePermissions.has(permission)) {
-    throw new Error(
+    throw new ActionError(
       `You do not have permission ("${permission}") to perform this action.`,
     );
   }

@@ -18,6 +18,8 @@ import {
 import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import type { CurrentStaff } from "@/lib/auth/types";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction, nextRedirectError } from "@/tests/helpers/action-result";
+import { DEFAULT_ACTION_ERROR_MESSAGE } from "@/lib/actions/result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const CLINIC_B = "22222222-2222-2222-2222-222222222222";
@@ -120,14 +122,14 @@ describe("F2.1 Branches server action characterization tests", () => {
       Sunday: { open: false, start: "09:00", end: "17:00" },
     };
 
-    const result = await createBranch({
+    const result = await callAction(createBranch({
       name: "  Cebu City Branch  ",
       code: "  CEB-001  ",
       address: "  123 Osmena Blvd  ",
       phone: "  09171234567  ",
       email: "   ",
       openingHours,
-    });
+    }));
 
     expect(result.success).toBe(true);
     expect(result.branch).toMatchObject({
@@ -208,7 +210,7 @@ describe("F2.1 Branches server action characterization tests", () => {
         branches: [],
       });
 
-      await expect(createBranch(input)).rejects.toThrow(expected);
+      await expect(callAction(createBranch(input))).rejects.toThrow(expected);
       expect(db.tables.branches).toHaveLength(0);
     },
   );
@@ -220,13 +222,13 @@ describe("F2.1 Branches server action characterization tests", () => {
     });
 
     await expect(
-      createBranch({
+      callAction(createBranch({
         name: "Duplicate",
         code: "DUP-01",
         address: "Addr",
         phone: "09170000000",
         email: "",
-      }),
+      })),
     ).rejects.toThrow("This branch code is already in use.");
     expect(dupDb.tables.branches).toHaveLength(1);
 
@@ -239,13 +241,13 @@ describe("F2.1 Branches server action characterization tests", () => {
     );
 
     await expect(
-      createBranch({
+      callAction(createBranch({
         name: "Lookup Err",
         code: "ERR-01",
         address: "Addr",
         phone: "09170000000",
         email: "",
-      }),
+      })),
     ).rejects.toThrow("Unable to validate the branch code.");
   });
 
@@ -264,19 +266,19 @@ describe("F2.1 Branches server action characterization tests", () => {
     };
 
     // Missing branch.create
-    await expect(createBranch(validPayload)).rejects.toThrow(
+    await expect(callAction(createBranch(validPayload))).rejects.toThrow(
       'You do not have permission ("branch.create")',
     );
 
     // platform_admin
     mockPlatformAdminContext(ADMIN_USER);
-    await expect(createBranch(validPayload)).rejects.toThrow(
+    await expect(callAction(createBranch(validPayload))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
 
     // Unauthenticated
-    vi.mocked(getCurrentStaff).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
-    await expect(createBranch(validPayload)).rejects.toThrow("NEXT_REDIRECT");
+    vi.mocked(getCurrentStaff).mockRejectedValueOnce(nextRedirectError("/login"));
+    await expect(callAction(createBranch(validPayload))).rejects.toThrow("NEXT_REDIRECT");
 
     expect(db.tables.branches).toHaveLength(0);
   });
@@ -307,7 +309,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       clinic_id: CLINIC_B,
     };
 
-    const result = await createBranch(extraInput);
+    const result = await callAction(createBranch(extraInput));
     expect(result.success).toBe(true);
     expect(result.branch.clinic_id).toBe(CLINIC_A);
     expect(db.tables.branches).toHaveLength(2);
@@ -316,7 +318,7 @@ describe("F2.1 Branches server action characterization tests", () => {
     );
   });
 
-  it("S2.1.1:T6 [NG] — createBranch propagates createRecord insert failure", async () => {
+  it("S2.1.1:T6 [NG] — createBranch hides a raw createRecord insert failure behind the generic message", async () => {
     installInMemorySupabase(
       {
         ...makePermissionTables(STAFF_A, CLINIC_A, ["branch.create"]),
@@ -326,16 +328,14 @@ describe("F2.1 Branches server action characterization tests", () => {
     );
 
     await expect(
-      createBranch({
+      callAction(createBranch({
         name: "Race Branch",
         code: "RACE-01",
         address: "Addr",
         phone: "09170000000",
         email: "",
-      }),
-    ).rejects.toThrow(
-      "Failed to create branches: duplicate key value violates unique constraint",
-    );
+      })),
+    ).rejects.toThrow(new Error(DEFAULT_ACTION_ERROR_MESSAGE));
   });
 
   // ---------------------------------------------------------------------------
@@ -400,7 +400,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       ],
     });
 
-    const list = await getBranches();
+    const list = await callAction(getBranches());
 
     expect(list.map((b) => b.id)).toEqual([BRANCH_A2, BRANCH_A1]);
     expect(list[0].doctors).toBe(0);
@@ -416,14 +416,14 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "branches:select": "connection reset" } },
     );
-    await expect(getBranches()).rejects.toThrow("Unable to load branches.");
+    await expect(callAction(getBranches())).rejects.toThrow("Unable to load branches.");
 
-    vi.mocked(getCurrentStaff).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
-    await expect(getBranches()).rejects.toThrow("NEXT_REDIRECT");
+    vi.mocked(getCurrentStaff).mockRejectedValueOnce(nextRedirectError("/login"));
+    await expect(callAction(getBranches())).rejects.toThrow("NEXT_REDIRECT");
 
     mockPlatformAdminContext();
     installInMemorySupabase({ branches: [] });
-    await expect(getBranches()).rejects.toThrow(
+    await expect(callAction(getBranches())).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
 
@@ -432,7 +432,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, [], ROLE_VIEW_ONLY),
       branches: [],
     });
-    await expect(getBranches()).rejects.toThrow(
+    await expect(callAction(getBranches())).rejects.toThrow(
       'You do not have permission ("branch.view")',
     );
   });
@@ -484,7 +484,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       ],
     });
 
-    const detail = await getBranchById(BRANCH_A1);
+    const detail = await callAction(getBranchById(BRANCH_A1));
 
     expect(detail.id).toBe(BRANCH_A1);
     expect(detail.opening_hours).toEqual({});
@@ -517,11 +517,11 @@ describe("F2.1 Branches server action characterization tests", () => {
       branches: [{ id: BRANCH_B1, clinic_id: CLINIC_B, name: "Foreign" }],
     });
 
-    await expect(getBranchById("")).rejects.toThrow("Invalid branch ID.");
+    await expect(callAction(getBranchById(""))).rejects.toThrow("Invalid branch ID.");
     await expect(
-      getBranchById(123 as unknown as string),
+      callAction(getBranchById(123 as unknown as string)),
     ).rejects.toThrow("Invalid branch ID.");
-    await expect(getBranchById(BRANCH_B1)).rejects.toThrow(
+    await expect(callAction(getBranchById(BRANCH_B1))).rejects.toThrow(
       "Branch not found or you are not authorized to access it.",
     );
 
@@ -532,7 +532,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "branches:select": "db error" } },
     );
-    await expect(getBranchById(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(getBranchById(BRANCH_A1))).rejects.toThrow(
       "Unable to load branch details.",
     );
 
@@ -543,7 +543,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "doctor_branches:select": "join error" } },
     );
-    await expect(getBranchById(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(getBranchById(BRANCH_A1))).rejects.toThrow(
       "Unable to load branch doctors.",
     );
 
@@ -551,7 +551,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, [], ROLE_VIEW_ONLY),
       branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, name: "Mine" }],
     });
-    await expect(getBranchById(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(getBranchById(BRANCH_A1))).rejects.toThrow(
       'You do not have permission ("branch.view")',
     );
   });
@@ -583,7 +583,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       Monday: { open: false, start: "09:00", end: "17:00" },
     };
 
-    const result = await updateBranch(BRANCH_A1, {
+    const result = await callAction(updateBranch(BRANCH_A1, {
       name: "  Updated Name  ",
       code: "TAMPERED-99",
       address: "  New Addr  ",
@@ -591,7 +591,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       email: "  ",
       status: "Inactive",
       openingHours: newHours,
-    });
+    }));
 
     expect(result).toEqual({ success: true });
     expect(db.tables.branches[0]).toMatchObject({
@@ -666,7 +666,7 @@ describe("F2.1 Branches server action characterization tests", () => {
         branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, name: "Keep" }],
       });
 
-      await expect(updateBranch(branchId, input)).rejects.toThrow(expected);
+      await expect(callAction(updateBranch(branchId, input))).rejects.toThrow(expected);
       expect(db.tables.branches[0].name).toBe("Keep");
     },
   );
@@ -687,7 +687,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "branches:select": "lookup failed" } },
     );
-    await expect(updateBranch(BRANCH_A1, validInput)).rejects.toThrow(
+    await expect(callAction(updateBranch(BRANCH_A1, validInput))).rejects.toThrow(
       "Unable to validate the branch.",
     );
 
@@ -698,7 +698,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "branches:update": { code: "23505", message: "unique violation" } } },
     );
-    await expect(updateBranch(BRANCH_A1, validInput)).rejects.toThrow(
+    await expect(callAction(updateBranch(BRANCH_A1, validInput))).rejects.toThrow(
       "A branch with these details already exists.",
     );
 
@@ -709,7 +709,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "branches:update": "write timeout" } },
     );
-    await expect(updateBranch(BRANCH_A1, validInput)).rejects.toThrow(
+    await expect(callAction(updateBranch(BRANCH_A1, validInput))).rejects.toThrow(
       "Unable to save branch changes.",
     );
   });
@@ -728,15 +728,15 @@ describe("F2.1 Branches server action characterization tests", () => {
       email: "",
     };
 
-    await expect(updateBranch(BRANCH_A1, input)).rejects.toThrow(
+    await expect(callAction(updateBranch(BRANCH_A1, input))).rejects.toThrow(
       'You do not have permission ("branch.update")',
     );
 
-    vi.mocked(getCurrentStaff).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
-    await expect(updateBranch(BRANCH_A1, input)).rejects.toThrow("NEXT_REDIRECT");
+    vi.mocked(getCurrentStaff).mockRejectedValueOnce(nextRedirectError("/login"));
+    await expect(callAction(updateBranch(BRANCH_A1, input))).rejects.toThrow("NEXT_REDIRECT");
 
     mockPlatformAdminContext();
-    await expect(updateBranch(BRANCH_A1, input)).rejects.toThrow(
+    await expect(callAction(updateBranch(BRANCH_A1, input))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
 
@@ -751,13 +751,13 @@ describe("F2.1 Branches server action characterization tests", () => {
     });
 
     await expect(
-      updateBranch(BRANCH_A1, {
+      callAction(updateBranch(BRANCH_A1, {
         name: "Hijacked",
         code: "C",
         address: "A",
         phone: "1",
         email: "",
-      }),
+      })),
     ).rejects.toThrow("Branch not found or you are not authorized to edit it.");
     expect(db.tables.branches[0].name).toBe("Clinic A Branch");
   });
@@ -774,45 +774,45 @@ describe("F2.1 Branches server action characterization tests", () => {
       doctor_branches: [{ id: "db-1", clinic_id: CLINIC_A, branch_id: BRANCH_A1, doctor_id: DOC_A1 }],
     });
 
-    const createdDefault = await createBranch({
+    const createdDefault = await callAction(createBranch({
       name: "Default Active",
       code: "ACT-1",
       address: "A",
       phone: "1",
       email: "",
-    });
+    }));
     expect(createdDefault.branch.status).toBe("Active");
 
-    const createdInactive = await createBranch({
+    const createdInactive = await callAction(createBranch({
       name: "Created Inactive",
       code: "INA-1",
       address: "A",
       phone: "1",
       email: "",
       status: "Inactive",
-    });
+    }));
     expect(createdInactive.branch.status).toBe("Inactive");
 
-    await updateBranch(createdDefault.branch.id, {
+    await callAction(updateBranch(createdDefault.branch.id, {
       name: "Default Active",
       code: "ACT-1",
       address: "A",
       phone: "1",
       email: "",
       status: "Inactive",
-    });
+    }));
     expect(
       db.tables.branches.find((b) => b.id === createdDefault.branch.id)?.status,
     ).toBe("Inactive");
 
-    await updateBranch(createdDefault.branch.id, {
+    await callAction(updateBranch(createdDefault.branch.id, {
       name: "Default Active",
       code: "ACT-1",
       address: "A",
       phone: "1",
       email: "",
       status: "Active",
-    });
+    }));
     expect(
       db.tables.branches.find((b) => b.id === createdDefault.branch.id)?.status,
     ).toBe("Active");
@@ -828,25 +828,25 @@ describe("F2.1 Branches server action characterization tests", () => {
 
     const badStatus = "Paused" as unknown as BranchStatus;
     await expect(
-      createBranch({
+      callAction(createBranch({
         name: "Bad",
         code: "BAD-1",
         address: "A",
         phone: "1",
         email: "",
         status: badStatus,
-      }),
+      })),
     ).rejects.toThrow("Invalid branch status.");
 
     await expect(
-      updateBranch(BRANCH_A1, {
+      callAction(updateBranch(BRANCH_A1, {
         name: "Bad",
         code: "BAD-1",
         address: "A",
         phone: "1",
         email: "",
         status: badStatus,
-      }),
+      })),
     ).rejects.toThrow("Invalid branch status.");
     expect(db.tables.branches).toHaveLength(1);
     expect(db.tables.branches[0].status).toBe("Active");
@@ -860,26 +860,26 @@ describe("F2.1 Branches server action characterization tests", () => {
     });
 
     await expect(
-      updateBranch(BRANCH_A1, {
+      callAction(updateBranch(BRANCH_A1, {
         name: "Main",
         code: "M",
         address: "A",
         phone: "1",
         email: "",
         status: "Inactive",
-      }),
+      })),
     ).rejects.toThrow('You do not have permission ("branch.update")');
 
     mockStaffContext({ id: STAFF_B, clinic_id: CLINIC_B }, STAFF_B);
     await expect(
-      updateBranch(BRANCH_A1, {
+      callAction(updateBranch(BRANCH_A1, {
         name: "Main",
         code: "M",
         address: "A",
         phone: "1",
         email: "",
         status: "Inactive",
-      }),
+      })),
     ).rejects.toThrow("Branch not found or you are not authorized to edit it.");
 
     expect(db.tables.branches[0].status).toBe("Active");
@@ -898,7 +898,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       ],
     });
 
-    const result = await deleteBranch(BRANCH_A1);
+    const result = await callAction(deleteBranch(BRANCH_A1));
 
     expect(result).toEqual({ success: true });
     expect(db.tables.branches).toHaveLength(1);
@@ -911,9 +911,9 @@ describe("F2.1 Branches server action characterization tests", () => {
       branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A }],
     });
 
-    await expect(deleteBranch("")).rejects.toThrow("Invalid branch ID.");
+    await expect(callAction(deleteBranch(""))).rejects.toThrow("Invalid branch ID.");
     await expect(
-      deleteBranch(undefined as unknown as string),
+      callAction(deleteBranch(undefined as unknown as string)),
     ).rejects.toThrow("Invalid branch ID.");
 
     installInMemorySupabase(
@@ -923,7 +923,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "branches:select": "lookup failed" } },
     );
-    await expect(deleteBranch(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(deleteBranch(BRANCH_A1))).rejects.toThrow(
       "Unable to find the branch.",
     );
 
@@ -934,7 +934,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "branches:delete": "violates foreign key constraint" } },
     );
-    await expect(deleteBranch(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(deleteBranch(BRANCH_A1))).rejects.toThrow(
       "Unable to delete this branch. Check whether it has related records.",
     );
   });
@@ -945,17 +945,17 @@ describe("F2.1 Branches server action characterization tests", () => {
       branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A }],
     });
 
-    await expect(deleteBranch(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(deleteBranch(BRANCH_A1))).rejects.toThrow(
       'You do not have permission ("branch.delete")',
     );
 
     mockPlatformAdminContext(ADMIN_USER);
-    await expect(deleteBranch(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(deleteBranch(BRANCH_A1))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
 
-    vi.mocked(getCurrentStaff).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
-    await expect(deleteBranch(BRANCH_A1)).rejects.toThrow("NEXT_REDIRECT");
+    vi.mocked(getCurrentStaff).mockRejectedValueOnce(nextRedirectError("/login"));
+    await expect(callAction(deleteBranch(BRANCH_A1))).rejects.toThrow("NEXT_REDIRECT");
 
     expect(db.tables.branches).toHaveLength(1);
   });
@@ -967,7 +967,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, name: "Clinic A Branch" }],
     });
 
-    await expect(deleteBranch(BRANCH_A1)).rejects.toThrow(
+    await expect(callAction(deleteBranch(BRANCH_A1))).rejects.toThrow(
       "Branch not found or you are not authorized to delete it.",
     );
     expect(db.tables.branches).toHaveLength(1);
@@ -998,12 +998,12 @@ describe("F2.1 Branches server action characterization tests", () => {
         ],
       });
 
-      const limit = await getBranchLimit();
+      const limit = await callAction(getBranchLimit());
       expect(limit).toBe(expected);
     },
   );
 
-  it("S2.1.6:T2 [NG] — getBranchLimit propagates raw clinicError and planError messages", async () => {
+  it("S2.1.6:T2 [NG] — getBranchLimit hides raw clinicError and planError messages behind the generic message", async () => {
     installInMemorySupabase(
       {
         ...makePermissionTables(STAFF_A, CLINIC_A, ["branch.view"]),
@@ -1011,7 +1011,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "clinics:select": "clinics table unavailable" } },
     );
-    await expect(getBranchLimit()).rejects.toThrow("clinics table unavailable");
+    await expect(callAction(getBranchLimit())).rejects.toThrow(new Error(DEFAULT_ACTION_ERROR_MESSAGE));
 
     installInMemorySupabase(
       {
@@ -1021,7 +1021,7 @@ describe("F2.1 Branches server action characterization tests", () => {
       },
       { errors: { "subscription_plans:select": "plans table unavailable" } },
     );
-    await expect(getBranchLimit()).rejects.toThrow("plans table unavailable");
+    await expect(callAction(getBranchLimit())).rejects.toThrow(new Error(DEFAULT_ACTION_ERROR_MESSAGE));
   });
 
   it("S2.1.6:T3 [NG] — NG-Auth denies unauthenticated, platform_admin, and staff lacking branch.view on getBranchLimit", async () => {
@@ -1029,17 +1029,17 @@ describe("F2.1 Branches server action characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, [], ROLE_VIEW_ONLY),
       clinics: [{ id: CLINIC_A, subscription_plan_id: PLAN_BASIC }],
     });
-    await expect(getBranchLimit()).rejects.toThrow(
+    await expect(callAction(getBranchLimit())).rejects.toThrow(
       'You do not have permission ("branch.view")',
     );
 
     mockPlatformAdminContext(ADMIN_USER);
-    await expect(getBranchLimit()).rejects.toThrow(
+    await expect(callAction(getBranchLimit())).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
 
-    vi.mocked(getCurrentStaff).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
-    await expect(getBranchLimit()).rejects.toThrow("NEXT_REDIRECT");
+    vi.mocked(getCurrentStaff).mockRejectedValueOnce(nextRedirectError("/login"));
+    await expect(callAction(getBranchLimit())).rejects.toThrow("NEXT_REDIRECT");
   });
 
   it("S2.1.6:T4 [OK] — as-is characterization: createBranch succeeds even when clinic branch count already equals max_branches", async () => {
@@ -1050,13 +1050,13 @@ describe("F2.1 Branches server action characterization tests", () => {
       branches: [{ id: BRANCH_A1, clinic_id: CLINIC_A, code: "FIRST-01" }],
     });
 
-    const result = await createBranch({
+    const result = await callAction(createBranch({
       name: "Over Limit Branch",
       code: "OVER-02",
       address: "Addr",
       phone: "09170000000",
       email: "",
-    });
+    }));
 
     expect(result.success).toBe(true);
     expect(db.tables.branches).toHaveLength(2);

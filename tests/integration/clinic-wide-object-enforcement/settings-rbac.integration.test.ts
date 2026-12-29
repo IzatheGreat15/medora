@@ -28,6 +28,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S9.2.3)", () => {
   beforeEach(() => {
@@ -45,7 +46,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions([]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(getClinicRoles()).rejects.toThrow(/role\.view/);
+      await expect(callAction(getClinicRoles())).rejects.toThrow(/role\.view/);
     } finally {
       await world.cleanup();
     }
@@ -62,7 +63,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["role.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const roles = await getClinicRoles();
+      const roles = await callAction(getClinicRoles());
       expect(roles.some((r) => r.id === world.existingRoleId && r.name === world.existingRoleName)).toBe(true);
     } finally {
       await world.cleanup();
@@ -77,14 +78,15 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
 
     const world = await createIntegrationRbacWorld();
     try {
-      await world.setStaffPermissions(["role.create"]);
+      // Per S9.1.1 B7, a non-owner may only grant permissions they hold.
+      await world.setStaffPermissions(["role.create", "branch.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       const roleName = `Int Front Desk ${world.tag}`;
-      const created = await createClinicRole({
+      const created = await callAction(createClinicRole({
         name: roleName,
         permissions: ["branch.view"],
-      });
+      }));
       expect(created.name).toBe(roleName);
 
       const admin = createSupabaseAdmin();
@@ -112,7 +114,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
 
       const blockedName = `Int Blocked Role ${world.tag}`;
       await expect(
-        createClinicRole({ name: blockedName, permissions: ["branch.view"] }),
+        callAction(createClinicRole({ name: blockedName, permissions: ["branch.view"] })),
       ).rejects.toThrow(/role\.create/);
 
       const admin = createSupabaseAdmin();
@@ -135,15 +137,16 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
 
     const world = await createIntegrationRbacWorld();
     try {
-      await world.setStaffPermissions(["role.update"]);
+      // Per S9.1.1 B7, a non-owner may only grant permissions they hold.
+      await world.setStaffPermissions(["role.update", "branch.view", "branch.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       const renamed = `Int Renamed Role ${world.tag}`;
-      await updateClinicRole({
+      await callAction(updateClinicRole({
         id: world.existingRoleId,
         name: renamed,
         permissions: ["branch.view", "branch.update"],
-      });
+      }));
 
       const admin = createSupabaseAdmin();
       const { data: row } = await admin
@@ -169,11 +172,11 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        updateClinicRole({
+        callAction(updateClinicRole({
           id: world.existingRoleId,
           name: `Denied Rename ${world.tag}`,
           permissions: ["branch.view"],
-        }),
+        })),
       ).rejects.toThrow(/role\.update/);
 
       const admin = createSupabaseAdmin();
@@ -199,7 +202,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["role.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await deleteClinicRole(world.deletableRoleId);
+      await callAction(deleteClinicRole(world.deletableRoleId));
 
       const admin = createSupabaseAdmin();
       const { data: row } = await admin
@@ -224,7 +227,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["role.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(deleteClinicRole(world.deletableRoleId)).rejects.toThrow(
+      await expect(callAction(deleteClinicRole(world.deletableRoleId))).rejects.toThrow(
         /role\.delete/,
       );
 
@@ -251,7 +254,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["staff.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const list = await getClinicStaff();
+      const list = await callAction(getClinicStaff());
       expect(list.some((s) => s.id === world.targetStaffId && s.name === world.targetStaffName)).toBe(true);
     } finally {
       await world.cleanup();
@@ -269,7 +272,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions([]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(getClinicStaff()).rejects.toThrow(/staff\.view/);
+      await expect(callAction(getClinicStaff())).rejects.toThrow(/staff\.view/);
     } finally {
       await world.cleanup();
     }
@@ -287,11 +290,11 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       const inviteEmail = `int-invited-${world.tag}@example.invalid`;
-      const res = await createClinicStaff({
+      const res = await callAction(createClinicStaff({
         name: `Nina Int ${world.tag}`,
         email: inviteEmail,
         roleIds: [],
-      });
+      }));
       expect(res.success).toBe(true);
 
       const admin = createSupabaseAdmin();
@@ -330,11 +333,11 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
         .eq("clinic_id", world.clinicId);
 
       await expect(
-        createClinicStaff({
+        callAction(createClinicStaff({
           name: `Blocked Int ${world.tag}`,
           email: `int-blocked-staff-${world.tag}@example.invalid`,
           roleIds: [],
-        }),
+        })),
       ).rejects.toThrow(/staff\.create/);
 
       const { count: afterCount } = await admin
@@ -359,11 +362,11 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        updateClinicStaff({
+        callAction(updateClinicStaff({
           id: world.targetStaffId,
           name: `Blocked Update ${world.tag}`,
           email: `int-target-${world.tag}@example.invalid`,
-        }),
+        })),
       ).rejects.toThrow(/staff\.update/);
 
       const admin = createSupabaseAdmin();
@@ -389,7 +392,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["staff.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const res = await deleteClinicStaff(world.targetStaffId);
+      const res = await callAction(deleteClinicStaff(world.targetStaffId));
       expect(res.success).toBe(true);
 
       const admin = createSupabaseAdmin();
@@ -415,7 +418,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["staff.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(deleteClinicStaff(world.targetStaffId)).rejects.toThrow(
+      await expect(callAction(deleteClinicStaff(world.targetStaffId))).rejects.toThrow(
         /staff\.delete/,
       );
 
@@ -442,7 +445,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["email_template.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const templates = await getClinicEmailTemplates();
+      const templates = await callAction(getClinicEmailTemplates());
       expect(templates.some((t) => t.code === "booking_approved")).toBe(true);
     } finally {
       await world.cleanup();
@@ -460,7 +463,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions([]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(getClinicEmailTemplates()).rejects.toThrow(
+      await expect(callAction(getClinicEmailTemplates())).rejects.toThrow(
         /email_template\.view/,
       );
     } finally {
@@ -480,11 +483,11 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        saveClinicEmailTemplate({
+        callAction(saveClinicEmailTemplate({
           code: "booking_approved",
           subject: `Blocked Subject ${world.tag}`,
           body: "<p>Blocked</p>",
-        }),
+        })),
       ).rejects.toThrow(/email_template\.update/);
 
       const admin = createSupabaseAdmin();
@@ -509,7 +512,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       await world.setStaffPermissions(["clinic_settings.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const settings = await getClinicSettings();
+      const settings = await callAction(getClinicSettings());
       expect(settings.clinicName).toBe(world.clinicName);
     } finally {
       await world.cleanup();
@@ -528,7 +531,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        saveClinicSettings({
+        callAction(saveClinicSettings({
           clinicName: `Unauthorized Rename ${world.tag}`,
           clinicEmail: "",
           clinicPhone: "",
@@ -540,7 +543,7 @@ describe("Settings, Staff, Role & Email Template RBAC integration enforcement (S
           removeEmailHeaderImage: false,
           notifications: { appointment_reminder: true },
           reminderDays: 2,
-        }),
+        })),
       ).rejects.toThrow(/clinic_settings\.update/);
 
       const admin = createSupabaseAdmin();

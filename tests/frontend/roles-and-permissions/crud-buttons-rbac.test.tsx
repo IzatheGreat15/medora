@@ -136,7 +136,7 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
   beforeEach(() => {
     vi.clearAllMocks();
 
-    vi.mocked(getBranches).mockResolvedValue([
+    vi.mocked(getBranches).mockResolvedValue({ ok: true, data: [
       {
         id: "branch-1",
         clinic_id: "clinic-1",
@@ -153,10 +153,10 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
         updated_by: null,
         doctors: 2,
       },
-    ]);
-    vi.mocked(getBranchLimit).mockResolvedValue(-1);
+    ] });
+    vi.mocked(getBranchLimit).mockResolvedValue({ ok: true, data: -1 });
 
-    vi.mocked(getDoctors).mockResolvedValue([
+    vi.mocked(getDoctors).mockResolvedValue({ ok: true, data: [
       {
         id: "doc-1",
         name: "Dr. Ana Reyes",
@@ -166,12 +166,12 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
         status: "Active",
         branches: ["Main Clinic"],
       },
-    ]);
-    vi.mocked(getDoctorLimit).mockResolvedValue(-1);
-    vi.mocked(getDoctorBranchOptions).mockResolvedValue([]);
-    vi.mocked(getDoctorSchedules).mockResolvedValue([]);
+    ] });
+    vi.mocked(getDoctorLimit).mockResolvedValue({ ok: true, data: -1 });
+    vi.mocked(getDoctorBranchOptions).mockResolvedValue({ ok: true, data: [] });
+    vi.mocked(getDoctorSchedules).mockResolvedValue({ ok: true, data: [] });
 
-    vi.mocked(getServices).mockResolvedValue([
+    vi.mocked(getServices).mockResolvedValue({ ok: true, data: [
       {
         id: "srv-1",
         clinic_id: "clinic-1",
@@ -184,9 +184,9 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
         created_by: null,
         updated_by: null,
       },
-    ]);
+    ] });
 
-    vi.mocked(getClinicBookings).mockResolvedValue([
+    vi.mocked(getClinicBookings).mockResolvedValue({ ok: true, data: [
       {
         id: "bk-1",
         patient: "Juan Dela Cruz",
@@ -210,9 +210,9 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
           },
         ],
       },
-    ]);
+    ] });
 
-    vi.mocked(getClinicStaff).mockResolvedValue([
+    vi.mocked(getClinicStaff).mockResolvedValue({ ok: true, data: [
       {
         id: "staff-2",
         first_name: "Carlos",
@@ -223,9 +223,9 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
         clinic_role: "staff",
         roles: [{ id: "role-1", name: "Front Desk" }],
       },
-    ]);
+    ] });
 
-    vi.mocked(getClinicRoles).mockResolvedValue([
+    vi.mocked(getClinicRoles).mockResolvedValue({ ok: true, data: [
       {
         id: "role-1",
         clinic_id: "clinic-1",
@@ -233,9 +233,9 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
         permissions: ["booking.view"],
         permissionCount: 1,
       },
-    ]);
+    ] });
 
-    vi.mocked(getClinicEmailTemplates).mockResolvedValue([
+    vi.mocked(getClinicEmailTemplates).mockResolvedValue({ ok: true, data: [
       {
         id: "tpl-1",
         clinic_id: "clinic-1",
@@ -245,9 +245,9 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
         is_active: true,
         is_customized: true,
       },
-    ]);
+    ] });
 
-    vi.mocked(getClinicSettings).mockResolvedValue({
+    vi.mocked(getClinicSettings).mockResolvedValue({ ok: true, data: {
       clinicName: "Medora Clinic",
       clinicEmail: "hello@medora.test",
       clinicPhone: "09170000000",
@@ -257,11 +257,11 @@ describe("RBAC conditional CRUD button visibility across all clinic modules", ()
       emailHeaderImage: "",
       notifications: { appointment_reminder: true },
       reminderDays: 1,
-    });
-    vi.mocked(getClinicSubscription).mockResolvedValue({
+    } });
+    vi.mocked(getClinicSubscription).mockResolvedValue({ ok: true, data: {
       plan: null,
       status: "active",
-    } as never);
+    } as never });
   });
 
   afterEach(() => {

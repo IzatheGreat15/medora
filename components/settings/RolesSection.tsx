@@ -17,6 +17,7 @@ import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import Toast, { type ToastType } from "@/components/shared/Toast";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
 import { ROLE_PRESETS } from "@/lib/auth/role-presets";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 export default function RolesSection() {
   const { hasPermission } = usePermissions();
@@ -51,7 +52,7 @@ export default function RolesSection() {
     setIsLoading(true);
     setAccessError(null);
     try {
-      const data = await getClinicRoles();
+      const data = unwrapActionResult(await getClinicRoles());
       setRoles(data);
     } catch (error) {
       setAccessError(
@@ -147,17 +148,17 @@ export default function RolesSection() {
     try {
       const permissions = Array.from(selectedPermissions);
       if (editingRole) {
-        await updateClinicRole({
+        unwrapActionResult(await updateClinicRole({
           id: editingRole.id,
           name: trimmed,
           permissions,
-        });
+        }));
         setToast({ message: `Updated role "${trimmed}".`, type: "success" });
       } else {
-        await createClinicRole({
+        unwrapActionResult(await createClinicRole({
           name: trimmed,
           permissions,
-        });
+        }));
         setToast({ message: `Created role "${trimmed}".`, type: "success" });
       }
       setIsModalOpen(false);
@@ -175,7 +176,7 @@ export default function RolesSection() {
     if (!deletingRole) return;
     setIsDeleting(true);
     try {
-      await deleteClinicRole(deletingRole.id);
+      unwrapActionResult(await deleteClinicRole(deletingRole.id));
       setToast({
         message: `Deleted role "${deletingRole.name}".`,
         type: "success",

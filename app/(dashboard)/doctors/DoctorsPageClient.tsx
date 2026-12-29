@@ -33,6 +33,7 @@ import {
     type DoctorStatus,
 } from "./actions";
 import Calendar from "@/components/calendar/Calendar";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 function MetricCard({
     title,
@@ -408,7 +409,7 @@ export default function DoctorsPage() {
 
     const loadDoctors = useCallback(async () => {
         try {
-            const doctorData = await getDoctors();
+            const doctorData = unwrapActionResult(await getDoctors());
             setDoctors(doctorData);
         } catch (err) {
             setPageError(
@@ -422,9 +423,9 @@ export default function DoctorsPage() {
     const loadAdditionalData = useCallback(async () => {
         try {
             const [branchData, limitResult, scheduleData] = await Promise.all([
-                getDoctorBranchOptions(),
-                getDoctorLimit(),
-                getDoctorSchedules(),
+                getDoctorBranchOptions().then(unwrapActionResult),
+                getDoctorLimit().then(unwrapActionResult),
+                getDoctorSchedules().then(unwrapActionResult),
             ]);
 
             setBranches(branchData);
@@ -529,7 +530,7 @@ export default function DoctorsPage() {
             );
         }
 
-        await createDoctor(input);
+        unwrapActionResult(await createDoctor(input));
 
         // Refresh the table after a successful database insert.
         await loadDoctors();
@@ -548,7 +549,7 @@ export default function DoctorsPage() {
         setPageError("");
 
         try {
-            await deleteDoctor(doctorToDelete.id);
+            unwrapActionResult(await deleteDoctor(doctorToDelete.id));
 
             setDoctors((current) =>
                 current.filter((doctor) => doctor.id !== doctorToDelete.id),

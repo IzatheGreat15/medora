@@ -25,6 +25,7 @@ Archetype pillars (S3): **EM** CRUD persistence + validation + form states + tra
 - **T8:** mutating E2E `[OK]` verifies persisted state (reload/query), not toasts. Every authenticated action/route needs `[NG]` NG-Auth + NG-Tenant tests asserting denial **and unchanged DB**.
 - **T9:** per-test fixtures via `test.extend` with `try/finally` cleanup `emails → bookings → clinics → auth.users`; never share a mutating clinic across workers.
 - **T10:** every `tests/e2e/**/*.spec.ts` imports `test` from `tests/e2e/fixtures/medora.fixture.ts`, never `@playwright/test`.
+- **T12:** Server Actions resolve `ActionResult`. Function/integration tests call them via `callAction(action(...))` (`tests/helpers/action-result.ts`) so `rejects.toThrow("<user-facing message>")` still applies; simulate redirects with `nextRedirectError(url)`; component tests mock `{ ok: true, data }` / `{ ok: false, error }`. Raw DB errors surface as `DEFAULT_ACTION_ERROR_MESSAGE` — never assert raw Supabase text reaching the caller.
 - Isolation: `EMAIL_TRANSPORT=sink`, no `GMAIL_*`, never production data/credentials.
 
 ## 3. Companion (docs/test_designs/…, mirrors spec path)

@@ -13,6 +13,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 const hasAnonKey = Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
@@ -89,13 +90,15 @@ describe("audit_logs trigger attribution", () => {
       await world.setStaffPermissions(["branch.create"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      const result = await createBranch({
-        name: `Audit Branch ${world.tag}`,
-        code: `AUD-${world.tag}`,
-        address: "1 Audit St",
-        phone: "09170000999",
-        email: "",
-      });
+      const result = await callAction(
+        createBranch({
+          name: `Audit Branch ${world.tag}`,
+          code: `AUD-${world.tag}`,
+          address: "1 Audit St",
+          phone: "09170000999",
+          email: "",
+        }),
+      );
       expect(result.success).toBe(true);
 
       const row = await latestAudit("branches", result.branch.id, "insert");
@@ -125,7 +128,7 @@ describe("audit_logs trigger attribution", () => {
       await world.setStaffPermissions(["branch.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      await deleteBranch(world.deletableBranchId);
+      await callAction(deleteBranch(world.deletableBranchId));
 
       const row = await latestAudit("branches", world.deletableBranchId, "delete");
       expect(row).toMatchObject({

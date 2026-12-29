@@ -22,6 +22,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
   beforeEach(() => {
@@ -39,7 +40,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["doctor.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const doctors = await getDoctors();
+      const doctors = await callAction(getDoctors());
       expect(doctors.some((d) => d.id === world.doctorId && d.name === world.doctorName)).toBe(true);
     } finally {
       await world.cleanup();
@@ -59,14 +60,14 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
 
       const blockedName = `Dr Blocked ${world.tag}`;
       await expect(
-        createDoctor({
+        callAction(createDoctor({
           name: blockedName,
           specialty: "Dermatology",
           email: `dr-blocked-${world.tag}@example.invalid`,
           phone: "09171110002",
           status: "Active",
           branchIds: [],
-        }),
+        })),
       ).rejects.toThrow(/doctor\.create/);
 
       const admin = createSupabaseAdmin();
@@ -92,7 +93,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["doctor.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: {
           id: world.doctorId,
           name: world.doctorName,
@@ -125,7 +126,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
             durationOverride: "",
           },
         ],
-      });
+      }));
 
       const admin = createSupabaseAdmin();
       const { data: row } = await admin
@@ -151,7 +152,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        saveDoctorEdit({
+        callAction(saveDoctorEdit({
           doctor: {
             id: world.doctorId,
             name: world.doctorName,
@@ -164,7 +165,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
           },
           schedules: [],
           assignments: [],
-        }),
+        })),
       ).rejects.toThrow(/doctor\.update/);
 
       const admin = createSupabaseAdmin();
@@ -190,7 +191,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["doctor.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await deleteDoctor(world.deletableDoctorId);
+      await callAction(deleteDoctor(world.deletableDoctorId));
 
       const admin = createSupabaseAdmin();
       const { data: row } = await admin
@@ -215,7 +216,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["doctor.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(deleteDoctor(world.deletableDoctorId)).rejects.toThrow(
+      await expect(callAction(deleteDoctor(world.deletableDoctorId))).rejects.toThrow(
         /doctor\.delete/,
       );
 
@@ -242,7 +243,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["service.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const services = await getServices();
+      const services = await callAction(getServices());
       expect(services.some((s) => s.id === world.serviceId && s.name === world.serviceName)).toBe(true);
     } finally {
       await world.cleanup();
@@ -260,7 +261,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions([]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(getServices()).rejects.toThrow(/service\.view/);
+      await expect(callAction(getServices())).rejects.toThrow(/service\.view/);
     } finally {
       await world.cleanup();
     }
@@ -277,11 +278,11 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["service.create"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const created = await createService({
+      const created = await callAction(createService({
         name: `Int Created Service ${world.tag}`,
         duration: 45,
         rate: 950,
-      });
+      }));
 
       const admin = createSupabaseAdmin();
       const { data: row } = await admin
@@ -311,11 +312,11 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        updateService(world.serviceId, {
+        callAction(updateService(world.serviceId, {
           name: world.serviceName,
           duration: 30,
           rate: 999,
-        }),
+        })),
       ).rejects.toThrow(/service\.update/);
 
       const admin = createSupabaseAdmin();
@@ -341,7 +342,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["service.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await deleteService(world.deletableServiceId);
+      await callAction(deleteService(world.deletableServiceId));
 
       const admin = createSupabaseAdmin();
       const { data: row } = await admin
@@ -366,7 +367,7 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       await world.setStaffPermissions(["service.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(deleteService(world.deletableServiceId)).rejects.toThrow(
+      await expect(callAction(deleteService(world.deletableServiceId))).rejects.toThrow(
         /service\.delete/,
       );
 
@@ -395,11 +396,11 @@ describe("Doctor & Service RBAC integration enforcement (S9.2.1)", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        createService({
+        callAction(createService({
           name: blockedServiceName,
           duration: 30,
           rate: 500,
-        }),
+        })),
       ).rejects.toThrow(/service\.create/);
 
       const admin = createSupabaseAdmin();

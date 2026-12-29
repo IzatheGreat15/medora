@@ -34,6 +34,7 @@ import {
 import Toast, { ToastType } from "@/components/shared/Toast";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type ServiceFormData = {
   name: string;
@@ -86,7 +87,7 @@ export default function ServicesPage() {
     setPageError("");
 
     try {
-      const data = await getServices();
+      const data = unwrapActionResult(await getServices());
       setServices(data);
     } catch (error) {
       setPageError(
@@ -186,19 +187,19 @@ export default function ServicesPage() {
 
     try {
       if (editingService) {
-        await updateService(editingService.id, {
+        unwrapActionResult(await updateService(editingService.id, {
           name,
           duration,
           rate,
-        });
+        }));
         setMessageType("success");
         setSavedMessage("Service updated successfully.");
       } else {
-        await createService({
+        unwrapActionResult(await createService({
           name,
           duration,
           rate,
-        });
+        }));
         setMessageType("success");
         setSavedMessage("Service added successfully.");
       }
@@ -225,7 +226,7 @@ export default function ServicesPage() {
     setSavedMessage("");
 
     try {
-      await setServiceStatus(service.id, nextStatus);
+      unwrapActionResult(await setServiceStatus(service.id, nextStatus));
       await loadServices();
 
       setSavedMessage(
@@ -265,7 +266,7 @@ export default function ServicesPage() {
     setSavedMessage("");
 
     try {
-      await deleteService(service.id);
+      unwrapActionResult(await deleteService(service.id));
 
       setServices((current) =>
         current.filter((item) => item.id !== service.id)

@@ -39,12 +39,35 @@ await createRecord({ table: "services", values: { ...input, clinic_id: staff.cli
 - Clinic business dates/times use `Asia/Manila` (e.g. `Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" })`). Never rely on server-local time for slot/day boundaries.
 - Email: code paths must honor `EMAIL_TRANSPORT=sink` in tests; never hardcode Gmail sends.
 
-## 4. Next.js 16 (cacheComponents + partialPrefetching)
+## 4. Server Action result contract (T12)
+Production React hides thrown Server Action messages ("Minified React error #441"), so client-callable actions never throw to the client:
+```ts
+import { ActionError, type ActionResult } from "@/lib/actions/result";
+import { runAction } from "@/lib/actions/run-action";
+
+export async function getThing(id: string): Promise<ActionResult<Thing>> {
+  return runAction(async () => {
+    const { staff } = await requirePermission("thing.view");
+    // ...tenant-scoped query...
+    if (error) throw new Error(error.message);            // internal → logged, generic message returned
+    if (!data) throw new ActionError("Thing not found."); // user-facing → returned verbatim
+    return data;
+  });
+}
+
+// client component
+const thing = unwrapActionResult(await getThing(id)); // throws client-side Error with the safe message
+```
+- Only `ActionError` messages reach the browser; never put raw Supabase/Auth text in an `ActionError` (map known codes, e.g. `email_exists`, to friendly text).
+- An action called by another action or a server component shares a non-exported throwing helper (see `loadPublicBookingOptions`).
+- `useActionState` form actions keep their own state shape.
+
+## 5. Next.js 16 (cacheComponents + partialPrefetching)
 - Always `await params` / `await searchParams` (they are Promises).
 - Uncached dynamic reads (cookies, headers, per-request DB) go inside `<Suspense>` or a `"use cache"` function.
 - Read `node_modules/next/dist/docs/` **only** for unfamiliar Next 16 APIs (`"use cache"`, routing/proxy), by targeted file.
 
-## 5. Deterministic checks (run, don't eyeball)
+## 6. Deterministic checks (run, don't eyeball)
 ```
 node .agents/skills/medora-implement/scripts/check-tenancy.mjs            # git-changed files in app/ lib/ components/
 node .agents/skills/medora-implement/scripts/check-tenancy.mjs lib/booking # explicit paths
@@ -53,7 +76,7 @@ Heuristic: ERROR when a file calls `createSupabaseAdmin(`/`createRecord(`/`updat
 
 Then run focused tests only (inner loop); full regression + lint + build is the Verifier's job (load `medora-verify`).
 
-## 6. Circuit breaker (O14)
+## 7. Circuit breaker (O14)
 Same error twice → stop and escalate a brief (failing assertion + minimal context) to the supervisor/user.
 
 Statute wins on conflict; read only the linked heading.

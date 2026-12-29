@@ -15,6 +15,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 describe("Booking RBAC integration enforcement (S9.2.2)", () => {
   beforeEach(() => {
@@ -32,7 +33,7 @@ describe("Booking RBAC integration enforcement (S9.2.2)", () => {
       await world.setStaffPermissions(["booking.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const bookings = await getClinicBookings();
+      const bookings = await callAction(getClinicBookings());
       expect(
         bookings.some(
           (b) => b.id === world.bookingId && b.patient === world.patientName,
@@ -54,7 +55,7 @@ describe("Booking RBAC integration enforcement (S9.2.2)", () => {
       await world.setStaffPermissions(["booking.create"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const res = await createBooking({
+      const res = await callAction(createBooking({
         branchId: world.branchId,
         date: world.availableDate,
         services: [
@@ -70,7 +71,7 @@ describe("Booking RBAC integration enforcement (S9.2.2)", () => {
           phone: "09178880001",
           notes: "Manual int test",
         },
-      });
+      }));
       expect(res.success).toBe(true);
 
       const admin = createSupabaseAdmin();
@@ -107,7 +108,7 @@ describe("Booking RBAC integration enforcement (S9.2.2)", () => {
 
       const blockedName = `Int Blocked Patient ${world.tag}`;
       await expect(
-        createBooking({
+        callAction(createBooking({
           branchId: world.branchId,
           date: world.availableDate,
           services: [
@@ -123,7 +124,7 @@ describe("Booking RBAC integration enforcement (S9.2.2)", () => {
             phone: "09178880002",
             notes: "",
           },
-        }),
+        })),
       ).rejects.toThrow(/booking\.create/);
 
       const admin = createSupabaseAdmin();
@@ -150,7 +151,7 @@ describe("Booking RBAC integration enforcement (S9.2.2)", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        updateBookingStatus(world.bookingId, "Approved"),
+        callAction(updateBookingStatus(world.bookingId, "Approved")),
       ).rejects.toThrow(/booking\.update/);
 
       const admin = createSupabaseAdmin();

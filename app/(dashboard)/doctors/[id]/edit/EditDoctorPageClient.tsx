@@ -17,6 +17,7 @@ import DoctorBranchAssignment from "./DoctorBranchAssignment";
 import DoctorUnavailableTimes from "./DoctorUnavailableTimes";
 import CustomSelect from "@/components/shared/CustomSelect";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
+import { unwrapActionResult } from "@/lib/actions/result";
 const days: { key: DayKey; label: string; short: string }[] = [
   { key: "monday", label: "Monday", short: "Mon" },
   { key: "tuesday", label: "Tuesday", short: "Tue" },
@@ -112,7 +113,7 @@ function EditDoctorForm() {
     async function loadDoctor() {
       setIsLoading(true);
       try {
-        const data = await getDoctorEditData(doctorId);
+        const data = unwrapActionResult(await getDoctorEditData(doctorId));
         if (cancelled) return;
         setForm(data.doctor);
         setBranches(data.branches);
@@ -300,7 +301,7 @@ function EditDoctorForm() {
     setIsSaving(true);
     setSavedMessage("");
     try {
-      await saveDoctorEdit({ doctor: form, schedules, assignments });
+      unwrapActionResult(await saveDoctorEdit({ doctor: form, schedules, assignments }));
       setMessageType("success");
       setSavedMessage("Doctor profile, branch hours, and service assignments saved successfully.");
       router.refresh();

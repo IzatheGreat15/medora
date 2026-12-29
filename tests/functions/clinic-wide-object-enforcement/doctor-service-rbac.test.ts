@@ -22,6 +22,7 @@ import {
   updateService,
 } from "@/app/(dashboard)/services/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const STAFF_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -81,20 +82,20 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
       doctor_branch_services: [],
     });
 
-    const list = await getDoctors();
+    const list = await callAction(getDoctors());
     expect(list).toHaveLength(1);
 
-    const created = await createDoctor({
+    const created = await callAction(createDoctor({
       name: "Dr. Sofia Lim",
       specialty: "Pediatrics",
       email: "sofia@clinic.test",
       phone: "09170000002",
       status: "Active",
       branchIds: [],
-    });
+    }));
     expect(created.success).toBe(true);
 
-    await saveDoctorEdit({
+    await callAction(saveDoctorEdit({
       doctor: {
         id: DOC_1,
         name: "Dr. Mateo",
@@ -107,12 +108,12 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
       },
       schedules: [],
       assignments: [],
-    });
+    }));
     expect(db.tables.doctors.find((d) => d.id === DOC_1)?.specialty).toBe(
       "Interventional Cardiology",
     );
 
-    await deleteDoctor(DOC_1);
+    await callAction(deleteDoctor(DOC_1));
     expect(db.tables.doctors.some((d) => d.id === DOC_1)).toBe(false);
   });
 
@@ -138,18 +139,18 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
       ],
     });
 
-    expect(await getServices()).toHaveLength(1);
+    expect(await callAction(getServices())).toHaveLength(1);
 
-    await createService({ name: "Follow-up", duration: 15, rate: 500 });
+    await callAction(createService({ name: "Follow-up", duration: 15, rate: 500 }));
     expect(db.tables.services).toHaveLength(2);
 
-    await updateService(SVC_1, {
+    await callAction(updateService(SVC_1, {
       name: "General Consultation",
       duration: 30,
       rate: 900,
-    });
-    await setServiceStatus(SVC_1, "Inactive");
-    await deleteService(SVC_1);
+    }));
+    await callAction(setServiceStatus(SVC_1, "Inactive"));
+    await callAction(deleteService(SVC_1));
     expect(db.tables.services.some((s) => s.id === SVC_1)).toBe(false);
   });
 
@@ -172,19 +173,19 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
       doctor_branches: [],
     });
 
-    await expect(getDoctors()).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(getDoctors())).rejects.toThrow(/authorized|permission/i);
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Blocked",
         specialty: "ENT",
         email: "blocked@clinic.test",
         phone: "09170000003",
         status: "Active",
         branchIds: [],
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
     await expect(
-      saveDoctorEdit({
+      callAction(saveDoctorEdit({
         doctor: {
           id: DOC_1,
           name: "Dr. Mateo",
@@ -197,9 +198,9 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
         },
         schedules: [],
         assignments: [],
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
-    await expect(deleteDoctor(DOC_1)).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(deleteDoctor(DOC_1))).rejects.toThrow(/authorized|permission/i);
     expect(db.tables.doctors).toHaveLength(1);
     expect(db.tables.doctors[0].specialty).toBe("Cardiology");
   });
@@ -221,21 +222,21 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
       ],
     });
 
-    await expect(getServices()).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(getServices())).rejects.toThrow(/authorized|permission/i);
     await expect(
-      createService({ name: "Blocked", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Blocked", duration: 30, rate: 500 })),
     ).rejects.toThrow(/authorized|permission/i);
     await expect(
-      updateService(SVC_1, {
+      callAction(updateService(SVC_1, {
         name: "Blocked",
         duration: 30,
         rate: 800,
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
-    await expect(setServiceStatus(SVC_1, "Inactive")).rejects.toThrow(
+    await expect(callAction(setServiceStatus(SVC_1, "Inactive"))).rejects.toThrow(
       /authorized|permission/i,
     );
-    await expect(deleteService(SVC_1)).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(deleteService(SVC_1))).rejects.toThrow(/authorized|permission/i);
     expect(db.tables.services).toHaveLength(1);
     expect(db.tables.services[0].status).toBe("Active");
   });
@@ -273,17 +274,17 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
     });
 
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Blocked",
         specialty: "ENT",
         email: "blocked@clinic.test",
         phone: "09170000003",
         status: "Active",
         branchIds: [],
-      }),
+      })),
     ).rejects.toThrow(/doctor\.create/);
     await expect(
-      saveDoctorEdit({
+      callAction(saveDoctorEdit({
         doctor: {
           id: DOC_1,
           name: "Dr. Mateo",
@@ -296,20 +297,20 @@ describe("Doctor & Service RBAC enforcement (S9.2.1)", () => {
         },
         schedules: [],
         assignments: [],
-      }),
+      })),
     ).rejects.toThrow(/doctor\.update/);
-    await expect(deleteDoctor(DOC_1)).rejects.toThrow(/doctor\.delete/);
+    await expect(callAction(deleteDoctor(DOC_1))).rejects.toThrow(/doctor\.delete/);
 
     await expect(
-      createService({ name: "Blocked", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Blocked", duration: 30, rate: 500 })),
     ).rejects.toThrow(/service\.create/);
     await expect(
-      updateService(SVC_1, { name: "Blocked", duration: 30, rate: 900 }),
+      callAction(updateService(SVC_1, { name: "Blocked", duration: 30, rate: 900 })),
     ).rejects.toThrow(/service\.update/);
-    await expect(setServiceStatus(SVC_1, "Inactive")).rejects.toThrow(
+    await expect(callAction(setServiceStatus(SVC_1, "Inactive"))).rejects.toThrow(
       /service\.update/,
     );
-    await expect(deleteService(SVC_1)).rejects.toThrow(/service\.delete/);
+    await expect(callAction(deleteService(SVC_1))).rejects.toThrow(/service\.delete/);
 
     expect(db.tables.doctors).toHaveLength(1);
     expect(db.tables.doctors[0].specialty).toBe("Cardiology");

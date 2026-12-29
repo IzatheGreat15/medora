@@ -32,6 +32,7 @@ import Toast, { ToastType } from "../shared/Toast";
 import LoadingSpinner from "../shared/LoadingSpinner";
 import CustomSelect from "../shared/CustomSelect";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type StaffStatus = "Active" | "Inactive";
 type StaffMember = ClinicStaffMember;
@@ -92,11 +93,11 @@ export default function StaffSection() {
     setAccessError(null);
 
     try {
-      const result = await getClinicStaff();
+      const result = unwrapActionResult(await getClinicStaff());
       let rolesResult: ClinicRole[] = [];
       if (canViewRoles) {
         try {
-          rolesResult = await getClinicRoles();
+          rolesResult = unwrapActionResult(await getClinicRoles());
           setRolesAccessDenied(false);
         } catch {
           setRolesAccessDenied(true);
@@ -202,12 +203,12 @@ export default function StaffSection() {
 
     try {
       if (editingStaff) {
-        const result = await updateClinicStaff({
+        const result = unwrapActionResult(await updateClinicStaff({
           id: editingStaff.id,
           name: cleanName,
           email: cleanEmail,
           roleIds: rolesAccessDenied ? undefined : selectedRoleIds,
-        });
+        }));
 
         if (!result.success) {
           throw new Error(result.message || "Failed to update staff member.");
@@ -223,11 +224,11 @@ export default function StaffSection() {
 
         await loadStaff();
       } else {
-        const result = await createClinicStaff({
+        const result = unwrapActionResult(await createClinicStaff({
           name: cleanName,
           email: cleanEmail,
           roleIds: selectedRoleIds,
-        });
+        }));
 
         if (!result.success) {
           throw new Error(result.message || "Failed to create staff member.");
@@ -269,10 +270,10 @@ export default function StaffSection() {
     setProcessingId(member.id);
 
     try {
-      const result = await updateClinicStaffStatus({
+      const result = unwrapActionResult(await updateClinicStaffStatus({
         id: member.id,
         status: nextStatus,
-      });
+      }));
 
       if (!result.success) {
         throw new Error(result.message || `Failed to ${action} staff member.`);
@@ -315,7 +316,7 @@ export default function StaffSection() {
     setProcessingId(member.id);
 
     try {
-      const result = await deleteClinicStaff(member.id);
+      const result = unwrapActionResult(await deleteClinicStaff(member.id));
 
       if (!result.success) {
         throw new Error(result.message || "Failed to delete staff member.");
