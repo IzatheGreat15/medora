@@ -59,7 +59,7 @@ const initialNotifications: NotificationEvent[] = [
   {
     id: "booking_cancelled",
     title: "Booking cancelled",
-    description: "Notify patients when their appointment is cancelled.",
+    description: "Notify patients when their appointment is cancelled or declined.",
     icon: CalendarX,
     email: true,
   },

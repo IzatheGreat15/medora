@@ -22,7 +22,7 @@ export async function createRecord<T extends DatabaseRow>({
   values,
 }: InsertOptions<T>) {
   const { staff } = await getCurrentStaff();
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const payload = {
     ...values,
@@ -49,7 +49,7 @@ export async function updateRecord<T extends DatabaseRow>({
   match,
 }: UpdateOptions<T>) {
   const { staff } = await getCurrentStaff();
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const payload = {
     ...values,

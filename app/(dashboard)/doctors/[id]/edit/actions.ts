@@ -204,7 +204,7 @@ function validateSchedules(schedules: BranchSchedule[]) {
 
 export async function getDoctorEditData(doctorId: string) {
   const { staff, clinicId } = await requirePermission("doctor.view");
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data: doctor, error: doctorError } = await supabase
     .from("doctors")
@@ -450,8 +450,8 @@ export async function saveDoctorUnavailableTime(
   doctorId: string,
   input: SaveDoctorUnavailableTimeInput,
 ) {
-  const { clinicId } = await requirePermission("doctor.update");
-  const supabase = createSupabaseAdmin();
+  const { clinicId, staff } = await requirePermission("doctor.update");
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   validateUnavailableTime(input);
 
@@ -522,8 +522,8 @@ export async function deleteDoctorUnavailableTime(
   doctorId: string,
   unavailableTimeId: string,
 ) {
-  const { clinicId } = await requirePermission("doctor.update");
-  const supabase = createSupabaseAdmin();
+  const { clinicId, staff } = await requirePermission("doctor.update");
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const { data: doctor, error: doctorError } = await supabase
     .from("doctors")
@@ -562,7 +562,7 @@ export async function deleteDoctorUnavailableTime(
 
 export async function saveDoctorEdit(input: SaveInput) {
   const { staff, clinicId } = await requirePermission("doctor.update");
-  const supabase = createSupabaseAdmin();
+  const supabase = createSupabaseAdmin({ actorId: staff.id });
 
   const doctorId = input.doctor.id;
 

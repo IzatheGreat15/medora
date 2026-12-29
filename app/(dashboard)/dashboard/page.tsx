@@ -14,6 +14,7 @@ async function DashboardDataContent() {
   const effectivePermissions = await getEffectivePermissions(
     staff.id,
     clinicId,
+    staff.role,
     staff.clinic_role,
   );
 

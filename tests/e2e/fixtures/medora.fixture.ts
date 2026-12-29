@@ -91,8 +91,18 @@ export type SeededRbacWorld = {
   assignExistingRoleToTargetStaff: (roleId: string) => Promise<void>;
 };
 
+export type SeededPlatformAdminWorld = {
+  tag: string;
+  adminId: string;
+  adminEmail: string;
+  adminPassword: string;
+  clinicId: string;
+  clinicName: string;
+};
+
 export const test = base.extend<{
   activeClinicWorld: SeededClinicWorld;
+  platformAdminWorld: SeededPlatformAdminWorld;
   inactiveClinicId: string;
   rbacClinicWorld: SeededRbacWorld;
   seedPatientResponseBooking: PatientResponseBookingFactory;
@@ -395,6 +405,107 @@ export const test = base.extend<{
       await provide(clinicId);
     } finally {
       await removeClinicFixtures([clinicId]);
+    }
+  },
+
+  platformAdminWorld: async ({}, provide) => {
+    base.skip(
+      !hasE2eDatabase(),
+      "Set E2E_TEST_DATABASE=1 and isolated E2E Supabase credentials to run database-backed E2E cases.",
+    );
+
+    const db = getE2eAdminClient();
+    const clinicId = randomUUID();
+    const planId = randomUUID();
+    const tag = clinicId.slice(0, 8);
+    const adminEmail = `platform-admin-${tag}@example.invalid`;
+    const adminPassword = `AdminPass-${tag}!1`;
+    const clinicName = `E2E Admin Target Clinic ${tag}`;
+    let adminId = "";
+
+    try {
+      const { error: planErr } = await db.from("subscription_plans").insert({
+        id: planId,
+        name: `E2E Platform Admin Plan ${tag}`,
+        price: 0,
+        billing_interval: "monthly",
+        features: [],
+        max_doctors: -1,
+        max_branches: -1,
+        is_active: true,
+      });
+      if (planErr) throw new Error(planErr.message);
+
+      const { error: clinicErr } = await db.from("clinics").insert({
+        id: clinicId,
+        name: clinicName,
+        contact_email: `admin-target-${tag}@example.invalid`,
+        status: "active",
+        subscription_plan_id: planId,
+      });
+      if (clinicErr) throw new Error(clinicErr.message);
+
+      const { data: adminAuth, error: adminAuthErr } =
+        await db.auth.admin.createUser({
+          email: adminEmail,
+          password: adminPassword,
+          email_confirm: true,
+        });
+      if (adminAuthErr || !adminAuth.user) {
+        throw new Error(
+          adminAuthErr?.message ?? "Failed to create platform admin user",
+        );
+      }
+      adminId = adminAuth.user.id;
+
+      const { error: adminStaffErr } = await db.from("staff").insert({
+        id: adminId,
+        clinic_id: null,
+        first_name: "Pia",
+        last_name: "Platform",
+        role: "platform_admin",
+        clinic_role: null,
+      });
+      if (adminStaffErr) throw new Error(adminStaffErr.message);
+
+      await provide({
+        tag,
+        adminId,
+        adminEmail,
+        adminPassword,
+        clinicId,
+        clinicName,
+      });
+    } finally {
+      const cleanupErrors: string[] = [];
+
+      if (adminId) {
+        // Platform admin staff rows have clinic_id = null, so the
+        // clinic-scoped cleanup below does not remove them.
+        const { error: adminStaffDeleteErr } = await db
+          .from("staff")
+          .delete()
+          .eq("id", adminId);
+        if (adminStaffDeleteErr) cleanupErrors.push(adminStaffDeleteErr.message);
+      }
+
+      try {
+        await removeClinicFixtures([clinicId], adminId ? [adminId] : []);
+      } catch (error) {
+        cleanupErrors.push(error instanceof Error ? error.message : String(error));
+      }
+
+      const { error: planDeleteErr } = await db
+        .from("subscription_plans")
+        .delete()
+        .eq("id", planId);
+      if (planDeleteErr) cleanupErrors.push(planDeleteErr.message);
+
+      if (cleanupErrors.length > 0) {
+        throw new Error(
+          `platformAdminWorld cleanup failed: ${cleanupErrors.join("; ")}`,
+        );
+      }
     }
   },
 

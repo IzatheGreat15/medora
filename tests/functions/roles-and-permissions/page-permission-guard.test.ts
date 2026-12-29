@@ -109,8 +109,8 @@ describe("Server-side page RBAC guard & self-privilege checks", () => {
     const result = await getEffectivePermissions(
       STAFF_A,
       null,
-      null,
       "platform_admin",
+      null,
     );
 
     expect(result.size).toBe(ALL_PERMISSION_KEYS.size);
@@ -129,8 +129,8 @@ describe("Server-side page RBAC guard & self-privilege checks", () => {
     const result = await getEffectivePermissions(
       STAFF_A,
       null,
-      "staff",
       "clinic_user",
+      "staff",
     );
 
     expect(result.size).toBe(0);

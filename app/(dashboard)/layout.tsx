@@ -14,10 +14,14 @@ async function AuthenticatedDashboard({
 }) {
   await connection();
 
+  // requireClinicUser() only admits clinic users. Platform-admin override
+  // mode (signed clinic-context cookie) is wired in a later [M-08] step;
+  // never derive it from a cookie without verifying the caller's role.
   const { staff, clinicId } = await requireClinicUser();
   const effectivePermissions = await getEffectivePermissions(
     staff.id,
     clinicId,
+    staff.role,
     staff.clinic_role,
   );
 
@@ -33,6 +37,9 @@ async function AuthenticatedDashboard({
         clinic_id: staff.clinic_id!,
         clinic_name: staff.clinic_name,
       }}
+      isPlatformAdmin={false}
+      clinics={[]}
+      selectedClinicId={null}
       permissions={Array.from(effectivePermissions)}
     >
       {children}

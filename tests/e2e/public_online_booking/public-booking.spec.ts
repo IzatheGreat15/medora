@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/medora.fixture";
 import { escapeRegExp } from "../fixtures/rbac-helpers";
 import { getE2eAdminClient } from "../fixtures/supabase";
@@ -278,6 +279,63 @@ test("S1.1.2:T15 [NG] - unscheduled future date displays no available times and 
     page.getByText(/No doctors are available for this service on the selected date|No available times for this date/i),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+});
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test("S1.1.4:T12 [NG] - 375px mobile viewport hides the BookingSummary panel without horizontal overflow", async ({
+  page,
+  activeClinicWorld: world,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/book-an-appointment?clinic=${world.clinicId}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Choose a branch" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Your booking" }),
+  ).toBeHidden();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("S1.1.4:T13 [NG] - 768px tablet viewport hides the BookingSummary panel without horizontal overflow", async ({
+  page,
+  activeClinicWorld: world,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`/book-an-appointment?clinic=${world.clinicId}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Choose a branch" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Your booking" }),
+  ).toBeHidden();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("S1.1.4:T14 [OK] - 1280px desktop viewport shows the sticky BookingSummary panel without horizontal overflow", async ({
+  page,
+  activeClinicWorld: world,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/book-an-appointment?clinic=${world.clinicId}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Choose a branch" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Your booking" }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });
 
 test("S1.1.4:T10 [NG] - competing actor taking slot before submission blocks first actor and writes only second booking", async ({

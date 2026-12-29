@@ -2,6 +2,7 @@
 import "server-only";
 
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { createBookingActionToken } from "@/lib/booking/action-token";
 import type { EmailVariables } from "../types";
 
 export async function resolveBookingVariables(
@@ -163,6 +164,8 @@ export async function resolveBookingVariables(
     services,
 
     booking_id: booking.id,
-    decline_url: `${process.env.NEXT_PUBLIC_APP_URL}/bookings/${booking.id}/decline-changes`,
+    decline_url: `${process.env.NEXT_PUBLIC_APP_URL}/bookings/${booking.id}/decline-changes?token=${createBookingActionToken(
+      { bookingId: booking.id, clinicId: booking.clinic_id },
+    )}`,
   };
 }

@@ -12,12 +12,21 @@ type Staff = {
   clinic_role: string | null;
 };
 
+type Clinic = {
+  id: string;
+  name: string;
+};
+
 export default function PlatformAdminLayout({
   children,
   staff,
+  clinics,
+  selectedClinicId,
 }: {
   children: React.ReactNode;
   staff: Staff;
+  clinics: Clinic[];
+  selectedClinicId: string | null;
 }) {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -27,6 +36,8 @@ export default function PlatformAdminLayout({
         <PlatformAdminSidebar
           collapsed={collapsed}
           onToggle={() => setCollapsed((value) => !value)}
+          clinics={clinics}
+          selectedClinicId={selectedClinicId}
         />
       </div>
 

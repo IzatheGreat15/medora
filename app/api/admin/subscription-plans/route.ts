@@ -1,7 +1,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { requirePlatformAdmin } from "@/lib/auth/require-platform-admin";
+import { requirePlatformAdminApi } from "@/lib/auth/require-platform-admin";
+import { isUuid } from "@/lib/uuid";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 const PLAN_COLUMNS =
@@ -122,9 +123,10 @@ function errorResponse(error: unknown) {
 // GET /api/admin/subscription-plans
 export async function GET() {
   try {
-    await requirePlatformAdmin();
+    const auth = await requirePlatformAdminApi();
+    if (!auth.ok) return auth.response;
 
-    const supabase = createSupabaseAdmin();
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data, error } = await supabase
       .from("subscription_plans")
@@ -142,17 +144,6 @@ export async function GET() {
 
     return NextResponse.json({ plans: data ?? [] });
   } catch (error) {
-    // Preserve Next.js redirect behavior.
-    if (
-      error &&
-      typeof error === "object" &&
-      "digest" in error &&
-      typeof error.digest === "string" &&
-      error.digest.startsWith("NEXT_REDIRECT")
-    ) {
-      throw error;
-    }
-
     return errorResponse(error);
   }
 }
@@ -160,15 +151,20 @@ export async function GET() {
 // POST /api/admin/subscription-plans
 export async function POST(request: NextRequest) {
   try {
-    await requirePlatformAdmin();
+    const auth = await requirePlatformAdminApi();
+    if (!auth.ok) return auth.response;
 
     const body = (await request.json()) as PlanInput;
     const plan = validatePlan(body);
-    const supabase = createSupabaseAdmin();
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data, error } = await supabase
       .from("subscription_plans")
-      .insert(plan)
+      .insert({
+        ...plan,
+        id_user_created: auth.staff.id,
+        id_user_last_modified: auth.staff.id,
+      })
       .select(PLAN_COLUMNS)
       .single();
 
@@ -190,17 +186,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ plan: data }, { status: 201 });
   } catch (error) {
-    // Preserve Next.js redirect behavior.
-    if (
-      error &&
-      typeof error === "object" &&
-      "digest" in error &&
-      typeof error.digest === "string" &&
-      error.digest.startsWith("NEXT_REDIRECT")
-    ) {
-      throw error;
-    }
-
     if (error instanceof SyntaxError) {
       return NextResponse.json(
         { error: "Invalid JSON request." },
@@ -215,13 +200,14 @@ export async function POST(request: NextRequest) {
 // PATCH /api/admin/subscription-plans
 export async function PATCH(request: NextRequest) {
   try {
-    await requirePlatformAdmin();
+    const auth = await requirePlatformAdminApi();
+    if (!auth.ok) return auth.response;
 
     const body = (await request.json()) as PlanInput & {
       id?: unknown;
     };
 
-    if (typeof body.id !== "string" || !body.id.trim()) {
+    if (!isUuid(body.id)) {
       return NextResponse.json(
         { error: "A valid plan ID is required." },
         { status: 400 },
@@ -229,11 +215,15 @@ export async function PATCH(request: NextRequest) {
     }
 
     const plan = validatePlan(body);
-    const supabase = createSupabaseAdmin();
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data, error } = await supabase
       .from("subscription_plans")
-      .update(plan)
+      .update({
+        ...plan,
+        id_user_last_modified: auth.staff.id,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", body.id)
       .select(PLAN_COLUMNS)
       .maybeSingle();
@@ -263,17 +253,6 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ plan: data });
   } catch (error) {
-    // Preserve Next.js redirect behavior.
-    if (
-      error &&
-      typeof error === "object" &&
-      "digest" in error &&
-      typeof error.digest === "string" &&
-      error.digest.startsWith("NEXT_REDIRECT")
-    ) {
-      throw error;
-    }
-
     if (error instanceof SyntaxError) {
       return NextResponse.json(
         { error: "Invalid JSON request." },
@@ -288,7 +267,8 @@ export async function PATCH(request: NextRequest) {
 // DELETE /api/admin/subscription-plans?id=<plan-id>
 export async function DELETE(request: NextRequest) {
   try {
-    await requirePlatformAdmin();
+    const auth = await requirePlatformAdminApi();
+    if (!auth.ok) return auth.response;
 
     const id = request.nextUrl.searchParams.get("id");
 
@@ -299,7 +279,14 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    const supabase = createSupabaseAdmin();
+    if (!isUuid(id)) {
+      return NextResponse.json(
+        { error: "A valid plan ID is required." },
+        { status: 400 },
+      );
+    }
+
+    const supabase = createSupabaseAdmin({ actorId: auth.staff.id });
 
     const { data: clinicReference, error: referenceError } =
       await supabase
@@ -359,17 +346,6 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    // Preserve Next.js redirect behavior.
-    if (
-      error &&
-      typeof error === "object" &&
-      "digest" in error &&
-      typeof error.digest === "string" &&
-      error.digest.startsWith("NEXT_REDIRECT")
-    ) {
-      throw error;
-    }
-
     return errorResponse(error);
   }
 }

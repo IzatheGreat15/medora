@@ -1,7 +1,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { requirePlatformAdmin } from "@/lib/auth/require-platform-admin";
+import { requirePlatformAdminApi } from "@/lib/auth/require-platform-admin";
+import { isUuid } from "@/lib/uuid";
 import { sendEmail } from "@/lib/email/send-email";
 import { getEmailTemplate } from "@/lib/email/render-email-template";
 
@@ -53,9 +54,10 @@ async function getOwnerEmails(
 // GET /api/admin/clinics
 export async function GET() {
     try {
-        await requirePlatformAdmin();
+        const auth = await requirePlatformAdminApi();
+        if (!auth.ok) return auth.response;
 
-        const admin = createSupabaseAdmin();
+        const admin = createSupabaseAdmin({ actorId: auth.staff.id });
 
         const [
             { data: clinics, error: clinicsError },
@@ -176,10 +178,14 @@ export async function GET() {
 export async function POST(request: NextRequest) {
     let clinicId: string | null = null;
     let invitedUserId: string | null = null;
+    let actorId: string | undefined;
 
     try {
-        const { user, staff: platformAdmin } = await requirePlatformAdmin();
-        const admin = createSupabaseAdmin();
+        const auth = await requirePlatformAdminApi();
+        if (!auth.ok) return auth.response;
+        const { user, staff: platformAdmin } = auth;
+        actorId = platformAdmin.id;
+        const admin = createSupabaseAdmin({ actorId });
         const body = await request.json();
 
         const name = String(body.name ?? "").trim();
@@ -199,6 +205,10 @@ export async function POST(request: NextRequest) {
             return errorResponse(
                 "Clinic name, contact email, plan, and status are required.",
             );
+        }
+
+        if (!isUuid(planId)) {
+            return errorResponse("The subscription plan ID is invalid.");
         }
 
         if (status === "trial" && !trialEndsAt) {
@@ -345,7 +355,7 @@ export async function POST(request: NextRequest) {
         console.error("POST clinic error:", error);
 
         // Best-effort cleanup if setup failed after creating the clinic.
-        const admin = createSupabaseAdmin();
+        const admin = createSupabaseAdmin(actorId ? { actorId } : undefined);
 
         if (invitedUserId) {
             await admin.auth.admin.deleteUser(invitedUserId);
@@ -370,8 +380,10 @@ export async function POST(request: NextRequest) {
 // PATCH /api/admin/clinics
 export async function PATCH(request: NextRequest) {
     try {
-        const { user } = await requirePlatformAdmin();
-        const admin = createSupabaseAdmin();
+        const auth = await requirePlatformAdminApi();
+        if (!auth.ok) return auth.response;
+        const { user } = auth;
+        const admin = createSupabaseAdmin({ actorId: auth.staff.id });
         const body = await request.json();
 
         const id = String(body.id ?? "");
@@ -388,6 +400,14 @@ export async function PATCH(request: NextRequest) {
             return errorResponse(
                 "Clinic ID, name, contact email, plan, and status are required.",
             );
+        }
+
+        if (!isUuid(id)) {
+            return errorResponse("The clinic ID is invalid.");
+        }
+
+        if (!isUuid(planId)) {
+            return errorResponse("The subscription plan ID is invalid.");
         }
 
         if (status === "trial" && !trialEndsAt) {
@@ -468,13 +488,19 @@ export async function PATCH(request: NextRequest) {
 // Deactivate the clinic instead of permanently deleting its history.
 export async function DELETE(request: NextRequest) {
     try {
-        const { user } = await requirePlatformAdmin();
-        const admin = createSupabaseAdmin();
+        const auth = await requirePlatformAdminApi();
+        if (!auth.ok) return auth.response;
+        const { user } = auth;
+        const admin = createSupabaseAdmin({ actorId: auth.staff.id });
 
         const id = request.nextUrl.searchParams.get("id");
 
         if (!id) {
             return errorResponse("A clinic ID is required.");
+        }
+
+        if (!isUuid(id)) {
+            return errorResponse("The clinic ID is invalid.");
         }
 
         const { data, error } = await admin

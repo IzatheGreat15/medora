@@ -5,6 +5,8 @@ import { connection } from "next/server";
 import PlatformAdminLayout from "@/components/admin/PlatformAdminLayout";
 import { requirePlatformAdmin } from "@/lib/auth/require-platform-admin";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { getAdminClinicContext } from "@/lib/auth/admin-clinic-context";
 
 async function AuthenticatedAdminLayout({
   children,
@@ -15,6 +17,11 @@ async function AuthenticatedAdminLayout({
   await connection();
 
   const { staff } = await requirePlatformAdmin();
+  const admin = createSupabaseAdmin();
+  const [{ data: clinics }, clinicContext] = await Promise.all([
+    admin.from("clinics").select("id, name").order("name"),
+    getAdminClinicContext(staff.id),
+  ]);
 
   return (
     <PlatformAdminLayout
@@ -24,6 +31,11 @@ async function AuthenticatedAdminLayout({
         role: staff.role,
         clinic_role: null,
       }}
+      clinics={(clinics ?? []).map((clinic) => ({
+        id: clinic.id,
+        name: clinic.name,
+      }))}
+      selectedClinicId={clinicContext?.clinicId ?? null}
     >
       {children}
     </PlatformAdminLayout>

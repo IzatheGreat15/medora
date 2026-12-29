@@ -84,6 +84,12 @@ const bottomNavigation: NavigationItem[] = [
     requiredPermission: ROUTE_VIEW_PERMISSIONS["/settings"],
     children: [
       {
+        label: "Clinic Settings",
+        href: "/settings",
+        icon: Settings,
+        requiredPermission: ROUTE_VIEW_PERMISSIONS["/settings"],
+      },
+      {
         label: "Staff",
         href: "/settings/staff",
         icon: Users,
@@ -145,6 +151,10 @@ export default function DashboardSidebar({
 
   function isActive(href: string) {
     if (href === "/dashboard") {
+      return pathname === href;
+    }
+
+    if (href === "/settings") {
       return pathname === href;
     }
 

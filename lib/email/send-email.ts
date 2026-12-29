@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import { processEmailQueue } from "./process-email-queue";
 import { redactSensitiveEmailContent } from "./redact-sensitive-email";
+import { isEmailNotificationEnabled } from "./notification-preferences";
 
 export async function sendEmail({
   templateId,
@@ -61,6 +62,11 @@ export async function sendEmail({
       template.clinic_id !== clinicId
     ) {
       throw new Error("Email template does not belong to this clinic.");
+    }
+
+    // Respect the clinic's notification preferences before doing any work.
+    if (clinicId && !(await isEmailNotificationEnabled(clinicId, template.code))) {
+      return { success: true, status: "skipped" };
     }
 
     // Resolve variables using supplied record IDs.
@@ -121,15 +127,29 @@ export async function sendEmail({
       );
     }
 
-    // Process the email queue in the background. This is a best-effort attempt to send emails immediately after they are queued, but it does not block the response to the caller.
-    let status = "queued";
+    // Best-effort immediate delivery. The queue may hold other rows and
+    // processEmailQueue() records per-row failures instead of throwing, so
+    // the result is read back from this email's own persisted row.
+    let status: string = "queued";
     try {
       await processEmailQueue();
-      status = "sent";
     } catch (error) {
       // Do not fail the original operation just because
       // email processing encountered an unexpected error.
       console.error("Email queue processing error:", error);
+    }
+
+    const { data: persisted, error: statusError } = await supabase
+      .from("emails")
+      .select("status")
+      .eq("id", emailRecord.id)
+      .eq("clinic_id", clinicId)
+      .maybeSingle();
+
+    if (statusError) {
+      console.error("Unable to read email status:", statusError.message);
+    } else if (persisted?.status) {
+      status = persisted.status;
     }
 
     return {

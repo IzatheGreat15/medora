@@ -566,7 +566,7 @@ export default function BookingWizard({
             )}
           </section>
 
-          <div className="min-w-0 lg:sticky lg:top-6">
+          <div className="hidden min-w-0 lg:sticky lg:top-6 lg:block">
             <BookingSummary
               branch={branch}
               services={scheduledServices}

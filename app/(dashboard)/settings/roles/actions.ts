@@ -77,6 +77,7 @@ async function assertCallerHoldsRequestedPermissions(
   const callerPermissions = await getEffectivePermissions(
     staff.id,
     clinicId,
+    staff.role,
     staff.clinic_role,
   );
   const disallowed = requestedPermissions.filter(
