@@ -44,19 +44,20 @@ jobs:
       - name: Build
         run: pnpm build
 
-  db-migrate:
+  db-migrate-test:
     # Runs only when a feature branch is merged (pushed) into main, after checks pass.
+    # Migrations are applied to the test Supabase project first.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
-    environment: production
+    environment: test
     concurrency:
-      group: db-migrate-production
+      group: db-migrate-test
       cancel-in-progress: false
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_TEST_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_TEST_PROJECT_REF }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,19 +70,59 @@ jobs:
           missing=0
           for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing required secret: $name"
+              echo "::error::Missing required secret for test environment: $name"
               missing=1
             fi
           done
           exit $missing
 
-      - name: Link Supabase project
+      - name: Link test Supabase project
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
-      - name: Trial push (dry run)
+      - name: Trial push to test (dry run)
         run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
 
-      - name: Push migrations to database
+      - name: Push migrations to test database
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+
+  db-migrate-production:
+    # Runs only after migrations were applied successfully to the test database.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: db-migrate-test
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: db-migrate-production
+      cancel-in-progress: false
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROD_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: latest
+
+      - name: Verify Supabase secrets are configured
+        run: |
+          missing=0
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required secret for production environment: $name"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Link production Supabase project
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Trial push to production (dry run)
+        run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Push migrations to production database
         run: supabase db push --password "$SUPABASE_DB_PASSWORD"
 
   db-integration-e2e:
