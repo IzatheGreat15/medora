@@ -48,6 +48,16 @@ test("[OK] - platform admin selects a clinic in the admin sidebar and the signed
     sidebar.getByRole("button", { name: world.clinicName, exact: true }),
   ).toBeVisible({ timeout: 20_000 });
 
+  // The URL and the open menu already match before the switch action answers,
+  // so wait for its Set-Cookie instead of reading the jar once.
+  await expect
+    .poll(
+      async () =>
+        (await context.cookies()).some((cookie) => cookie.name === CONTEXT_COOKIE),
+      { message: "signed clinic-context cookie is set", timeout: 25_000 },
+    )
+    .toBe(true);
+
   const cookies = await context.cookies();
   const contextCookie = cookies.find((cookie) => cookie.name === CONTEXT_COOKIE);
   expect(contextCookie, "signed clinic-context cookie is set").toBeDefined();
