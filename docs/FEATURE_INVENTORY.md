@@ -147,7 +147,7 @@ Platform operators manage clinic accounts and subscription plans across the serv
 | Story ID | Story | Story statement | Spec | Test evidence |
 |---|---|---|---|---|
 | S4.1.1 | List and view clinics | As a platform administrator, I can view clinics with their plan, status, and counts, so that I can monitor the customer base. | — | — |
-| S4.1.2 | Create a clinic and invite an administrator | As a platform administrator, I can create a clinic and invite its administrator, so that a new customer can begin setup. | — | — |
+| S4.1.2 | Create a clinic and invite an administrator | As a platform administrator, I can create a clinic and invite its administrator, so that a new customer can begin setup. | [4.1.2_create_a_clinic_and_invite_an_administrator.md](./specs/4_platform_administration/4.1_clinics/4.1.2_create_a_clinic_and_invite_an_administrator.md) | — |
 | S4.1.3 | Update a clinic | As a platform administrator, I can update a clinic's platform-managed details, so that its account information remains accurate. | — | — |
 | S4.1.4 | Deactivate a clinic | As a platform administrator, I can deactivate a clinic while preserving its records, so that access can be stopped without erasing its history. | — | — |
 
@@ -310,6 +310,7 @@ Clinic administrators create custom clinic-scoped roles from an extensible, hard
 | S9.3.4 | Row-level security as a second layer | As a clinic, I can rely on the database refusing cross-clinic reads made with a user token, so that tenant isolation has a second layer. | [9.3.4_row_level_security_as_a_second_layer.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.4_row_level_security_as_a_second_layer.md) | — |
 | S9.3.5 | No implicit platform admin permissions | As a clinic, I can rely on platform admins holding no permissions in my clinic outside the audited override, so that no blanket grant exists. | [9.3.5_no_implicit_platform_admin_permissions.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.5_no_implicit_platform_admin_permissions.md) | — |
 | S9.3.6 | Only clinic owners assign roles | As a clinic owner, I am the only one who decides which roles each staff member holds, so that no one else can grant access. | [9.3.6_only_owners_assign_roles.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.6_only_owners_assign_roles.md) | — |
+| S9.3.7 | New clinics start with template roles | As a Platform Admin, I can rely on every new clinic starting with Manager and Staff roles copied once from the platform templates, so that clinics never start without working roles. | [9.3.7_new_clinics_start_with_template_roles.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.7_new_clinics_start_with_template_roles.md) | — |
 
 ### E11+ forward-compatible RBAC expansion
 
@@ -317,7 +318,7 @@ Clinic administrators create custom clinic-scoped roles from an extensible, hard
 
 **Decided redesign (product owner, 2027-01-01; not yet specced or built):**
 - Platform admins author role templates (Clinic Admin, Manager, Staff, Doctor), stored as platform-owned `roles` rows with no `clinic_id`; a stored, editable platform admin role can be held by several platform admins and excludes patient-data objects.
-- Creating a clinic copies the templates into that clinic's roles once; later template edits never change existing clinic roles.
+- Creating a clinic copies the templates into that clinic's roles once; later template edits never change existing clinic roles. *Brought forward on 2027-01-01 for the Manager and Staff templates: S9.3.7.*
 - Clinic Admin is a locked system role (owner = clinic admin) holding every clinic key, including new objects; the last active holder cannot be removed. Only owners/admins may manage roles; no other role may hold `role.*`.
 - New users get their user type's default role (staff, manager, doctor), configurable by the clinic admin and adjustable on the create screen. Every doctor record gets a sign-in account with the `doctor` user type, and doctor users see only their own bookings.
 - Role presets are retired in favour of the templates; new objects still extend `PERMISSION_REGISTRY`.
@@ -352,12 +353,12 @@ These IDs are retained for traceability and must not be reused. Their behavior i
 | E1 Bookings & Appointments | TF, EM | 3 | 12 | 0 | 12 | 12 stories (function/frontend/E2E) |
 | E2 Clinic Configuration | EM | 3 | 20 | 0 | 20 | 6 F2.1 + 8 F2.2 + 6 F2.3 stories (function/frontend/integration/E2E passing) |
 | E3 Clinic Settings | EM, RA, TF | 5 | 19 | 0 | 6 | 0 |
-| E4 Platform Administration | EM, AC | 3 | 12 | 0 | 3 | 0 |
+| E4 Platform Administration | EM, AC | 3 | 12 | 0 | 4 | 0 |
 | E5 Transactional Email | TF | 4 | 9 | 5 | 0 | 0 |
 | E6 Auth & Access | TF, AC | 3 | 7 | 3 | 0 | 0 |
 | E7 Analytics & Dashboard | RA | 2 | 10 | 0 | 1 | 1 story (`S7.1.6` frontend/function) |
 | E8 Help Center | RA | 1 | 4 | 1 | 0 | 0 |
-| E9 Role-Based Access Control (RBAC) | EM, AC | 3 | 12 | 0 | 12 | 6 stories (unit/function/frontend/integration/E2E) |
+| E9 Role-Based Access Control (RBAC) | EM, AC | 3 | 13 | 0 | 13 | 6 stories (unit/function/frontend/integration/E2E) |
 | **Total** | — | **24** | **93** | **9** | **42** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 stories covered** |
 
 ## How to use this inventory
