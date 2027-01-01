@@ -1140,7 +1140,7 @@ export const helpArticles: HelpArticleData[] = [
         readTime: "6 min read",
         overviewTitle: "Manage who can access your clinic",
         overview:
-            "The Staff members section lets you review the people registered to access your clinic workspace. You can search for staff, filter the list by status, review access information, and use the available actions to manage staff records. The current interface indicates that active staff members have full access to clinic features, with role-based permissions planned for a future phase.",
+            "The Staff members section lets you review the people registered to access your clinic workspace. You can search for staff, filter the list by status, review access information, and use the available actions to manage staff records. What each staff member can see and do depends on the roles assigned to them; clinic owners manage roles under Settings.",
         steps: [
             {
                 title: "Open the Staff section",

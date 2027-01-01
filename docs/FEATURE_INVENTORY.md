@@ -294,9 +294,14 @@ Clinic administrators create custom clinic-scoped roles from an extensible, hard
 
 ### E11+ forward-compatible RBAC expansion
 
-- `staff.clinic_role` remains the narrow legacy role hint (`owner`, `manager`, `staff`) for owner fast-path behavior and clinic UI; custom authorization is driven by `public.staff_roles` and `PERMISSION_REGISTRY`.
-- E11+ clinical permissions may extend `PERMISSION_REGISTRY` and the existing role preset model without converting it back to a hardcoded role enum.
-- Forward-compatible presets include Clinic Manager, Front Desk, and Dentist; clinics may still create arbitrary custom roles with valid registry keys.
+**Current state (2027-01-01):** `staff.clinic_role` (`owner`, `manager`, `staff`) still drives the owner fast path; custom authorization is driven by `public.staff_roles` and `PERMISSION_REGISTRY`; `lib/auth/role-presets.ts` offers Clinic Manager, Front Desk, and Dentist as optional starter presets.
+
+**Decided redesign (product owner, 2027-01-01; not yet specced or built):**
+- Platform admins author role templates (Clinic Admin, Manager, Staff, Doctor), stored as platform-owned `roles` rows with no `clinic_id`; a stored, editable platform admin role can be held by several platform admins and excludes patient-data objects.
+- Creating a clinic copies the templates into that clinic's roles once; later template edits never change existing clinic roles.
+- Clinic Admin is a locked system role (owner = clinic admin) holding every clinic key, including new objects; the last active holder cannot be removed. Only owners/admins may manage roles; no other role may hold `role.*`.
+- New users get their user type's default role (staff, manager, doctor), configurable by the clinic admin and adjustable on the create screen. Every doctor record gets a sign-in account with the `doctor` user type, and doctor users see only their own bookings.
+- Role presets are retired in favour of the templates; new objects still extend `PERMISSION_REGISTRY`.
 
 ---
 
