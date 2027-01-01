@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  # Pin the Supabase CLI so a new CLI release cannot change CI without notice.
+  # Keep it in step with the CLI used for local development.
+  SUPABASE_CLI_VERSION: 3.8.0
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -44,51 +49,73 @@ jobs:
       - name: Build
         run: pnpm build
 
-  db-migrate-test:
-    # Runs only when a feature branch is merged (pushed) into main, after checks pass.
-    # Migrations are applied to the test Supabase project first.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: check
+  db-migrations-local:
+    # Checks every migration against a throwaway local Supabase database on the
+    # runner: no hosted project and no secrets. Runs on pull requests (before
+    # merge) and on pushes to main (before production is migrated).
+    # It builds the database from empty, so it cannot catch failures that only
+    # happen against existing production data.
     runs-on: ubuntu-latest
-    environment: test
     concurrency:
-      group: db-migrate-test
-      cancel-in-progress: false
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_TEST_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_TEST_PROJECT_REF }}
+      group: db-migrations-local-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
 
+      - name: New migrations must be newer than the base branch
+        # Hosted databases apply only migrations newer than their history, so a
+        # file dated before the newest one on main would be skipped or rejected.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          base="origin/$BASE_REF"
+          latest=$(git ls-tree --name-only "$base" supabase/migrations/ | sed 's#.*/##' | grep -E '^[0-9]{14}_' | sort | tail -1 || true)
+          latest_ts="${latest%%_*}"
+          echo "Newest migration on $BASE_REF: ${latest:-none}"
+          bad=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            name="${file##*/}"
+            if ! [[ "$name" =~ ^[0-9]{14}_[a-z0-9_]+\.sql$ ]]; then
+              echo "::error file=$file::Migration file names must look like YYYYMMDDHHMMSS_short_name.sql"
+              bad=1
+              continue
+            fi
+            ts="${name%%_*}"
+            if [ -n "$latest_ts" ] && { [ "$ts" \< "$latest_ts" ] || [ "$ts" = "$latest_ts" ]; }; then
+              echo "::error file=$file::$name is not newer than $latest. Give it a timestamp after $latest_ts so hosted databases apply it in order."
+              bad=1
+            else
+              echo "OK $name"
+            fi
+          done < <(git diff --name-only --diff-filter=A "$base" HEAD -- supabase/migrations/)
+          exit $bad
+
       - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: ${{ env.SUPABASE_CLI_VERSION }}
 
-      - name: Verify Supabase secrets are configured
-        run: |
-          missing=0
-          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing required secret for test environment: $name"
-              missing=1
-            fi
-          done
-          exit $missing
+      - name: Apply all migrations and the seed to a local database
+        # Starts Postgres only. The CLI applies every file in supabase/migrations
+        # in order, then supabase/seed.sql, and exits non-zero on the first error.
+        run: >-
+          supabase start
+          -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
-      - name: Link test Supabase project
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: List applied migrations
+        run: supabase migration list --local
 
-      - name: Trial push to test (dry run)
-        run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
-
-      - name: Push migrations to test database
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
 
   db-migrate-production:
-    # Runs only after migrations were applied successfully to the test database.
+    # Runs only when a feature branch is merged (pushed) into main, after the
+    # checks and the local migration check pass.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: db-migrate-test
+    needs: [check, db-migrations-local]
     runs-on: ubuntu-latest
     environment: production
     concurrency:
@@ -96,14 +123,14 @@ jobs:
       cancel-in-progress: false
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROD_PROJECT_REF }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: ${{ env.SUPABASE_CLI_VERSION }}
 
       - name: Verify Supabase secrets are configured
         run: |
@@ -120,6 +147,8 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
       - name: Trial push to production (dry run)
+        # Lists the pending migrations and fails if production's migration
+        # history does not match the files in the repository.
         run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
 
       - name: Push migrations to production database
@@ -144,7 +173,7 @@ jobs:
 
       - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: ${{ env.SUPABASE_CLI_VERSION }}
 
       - name: Start local Supabase
         id: start-supabase
