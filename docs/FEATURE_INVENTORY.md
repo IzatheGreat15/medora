@@ -155,6 +155,14 @@ The existing “delete” operation marks a clinic inactive and preserves histor
 | S4.2.4 | Delete a plan | As a platform administrator, I can remove a plan that is no longer offered, so that clinics cannot newly select it. | — | — |
 | S4.2.5 | View active plans publicly | As a prospective clinic customer, I can view active subscription plans, so that I can compare the available options. | — | — |
 
+### F4.3 · Platform admin clinic access (AC)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S4.3.1 | Enter and exit a clinic workspace | As a platform administrator, I can enter a clinic's workspace with a banner naming it, switch clinics, and exit, so that I can support a clinic without an account in it. | [4.3.1_enter_and_exit_a_clinic_workspace.md](./specs/4_platform_administration/4.3_platform_admin_clinic_access/4.3.1_enter_and_exit_a_clinic_workspace.md) | — |
+| S4.3.2 | Configure a clinic in override mode | As a platform administrator in a clinic's workspace, I can view and change that clinic's configuration, scoped to that clinic and audited, so that I can fix setup issues for it. | [4.3.2_configure_a_clinic_in_override_mode.md](./specs/4_platform_administration/4.3_platform_admin_clinic_access/4.3.2_configure_a_clinic_in_override_mode.md) | — |
+| S4.3.3 | Keep patient data out of reach | As a clinic's patient, I can rely on platform administrators never seeing my personal or clinical data, so that the clinic stays compliant with RA 10173. | [4.3.3_keep_patient_data_out_of_reach.md](./specs/4_platform_administration/4.3_platform_admin_clinic_access/4.3.3_keep_patient_data_out_of_reach.md) | — |
+
 ## E5 · Transactional Email
 Personalized message content, queue delivery, and provider setup for transactional email.
 
@@ -320,7 +328,7 @@ These IDs are retained for traceability and must not be reused. Their behavior i
 | E1 Bookings & Appointments | TF, EM | 3 | 12 | 0 | 12 | 12 stories (function/frontend/E2E) |
 | E2 Clinic Configuration | EM | 3 | 20 | 0 | 20 | 6 F2.1 + 8 F2.2 + 6 F2.3 stories (function/frontend/integration/E2E passing) |
 | E3 Clinic Settings | EM, RA | 4 | 16 | 0 | 3 | 0 |
-| E4 Platform Administration | EM | 2 | 9 | 0 | 0 | 0 |
+| E4 Platform Administration | EM, AC | 3 | 12 | 0 | 3 | 0 |
 | E5 Transactional Email | TF | 4 | 9 | 5 | 0 | 0 |
 | E6 Auth & Access | TF, AC | 3 | 7 | 3 | 0 | 0 |
 | E7 Analytics & Dashboard | RA | 2 | 10 | 0 | 1 | 1 story (`S7.1.6` frontend/function) |
