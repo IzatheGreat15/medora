@@ -131,6 +131,14 @@ Read-only history of every change to clinic data (all staff roles, public visito
 | S3.4.2 | Filter the audit log | As a clinic administrator, I can narrow the audit log by date, record type, person and action, so that I can quickly find who made a specific change. | [3.4.2_filter_the_audit_log.md](./specs/3_clinic_settings/3.4_audit_logs/3.4.2_filter_the_audit_log.md) | — |
 | S3.4.3 | Export the audit log | As a clinic administrator, I can download the audit entries I am looking at as a CSV file, so that I can keep or share a record of changes outside Medora. | [3.4.3_export_the_audit_log.md](./specs/3_clinic_settings/3.4_audit_logs/3.4.3_export_the_audit_log.md) | — |
 
+### F3.5 · Audit trail recording (TF)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S3.5.1 | Record sign-in email changes | As a clinic owner, I can see who changed a staff member's sign-in email and from what to what, so that a redirected account can always be traced. | [3.5.1_record_sign_in_email_changes.md](./specs/3_clinic_settings/3.5_audit_trail_recording/3.5.1_record_sign_in_email_changes.md) | — |
+| S3.5.2 | Identify permission and assignment rows | As a clinic owner reviewing the audit log, I can tell which permission or role assignment each entry is about, so that every change identifies its record. | [3.5.2_identify_permission_and_assignment_rows.md](./specs/3_clinic_settings/3.5_audit_trail_recording/3.5.2_identify_permission_and_assignment_rows.md) | — |
+| S3.5.3 | Keep the clinic on cascaded-delete rows | As a clinic owner, I can see every record removed by a delete in my clinic's audit log, so that none silently drops out of my history. | [3.5.3_keep_the_clinic_on_cascaded_delete_rows.md](./specs/3_clinic_settings/3.5_audit_trail_recording/3.5.3_keep_the_clinic_on_cascaded_delete_rows.md) | — |
+
 ## E4 · Platform Administration
 Platform operators manage clinic accounts and subscription plans across the service.
 
@@ -292,6 +300,17 @@ Clinic administrators create custom clinic-scoped roles from an extensible, hard
 | S9.2.2 | Enforce booking permissions | As a clinic system, I enforce `booking.*` RBAC permissions on clinic booking management actions, so that staff can only view, create, edit, approve, or decline bookings granted by their clinic roles. | [9.2.2_enforce_booking_permissions.md](./specs/9_rbac/9.2_clinic_wide_object_enforcement/9.2.2_enforce_booking_permissions.md) | [Function](../tests/functions/clinic-wide-object-enforcement/booking-rbac.test.ts) · [Integration](../tests/integration/clinic-wide-object-enforcement/booking-rbac.integration.test.ts) · [E2E](../tests/e2e/clinic-wide-object-enforcement/booking-rbac.spec.ts) |
 | S9.2.3 | Enforce settings, staff, role & email template permissions | As a clinic system, I enforce `staff.*`, `role.*`, `email_template.*`, and `clinic_settings.*` permissions across clinic settings modules, so that administrative configuration is protected by RBAC. | [9.2.3_enforce_settings_staff_role_and_email_permissions.md](./specs/9_rbac/9.2_clinic_wide_object_enforcement/9.2.3_enforce_settings_staff_role_and_email_permissions.md) | [Function](../tests/functions/clinic-wide-object-enforcement/settings-rbac.test.ts) · [Integration](../tests/integration/clinic-wide-object-enforcement/settings-rbac.integration.test.ts) · [E2E](../tests/e2e/clinic-wide-object-enforcement/settings-rbac.spec.ts) |
 
+### F9.3 · RBAC & tenancy hardening (AC)
+
+| Story ID | Story | Story statement | Spec | Test evidence |
+|---|---|---|---|---|
+| S9.3.1 | Only clinic owners manage roles | As a clinic owner, I am the only one who can manage roles and permissions, so that staff can never widen access by editing roles. | [9.3.1_only_owners_manage_roles.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.1_only_owners_manage_roles.md) | — |
+| S9.3.2 | Move non-owners off the full-access role | As a clinic owner, I can rely on managers and staff holding only their user type's access, so that the seeded full-access role no longer over-grants. | [9.3.2_move_non_owners_off_the_full_access_role.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.2_move_non_owners_off_the_full_access_role.md) | — |
+| S9.3.3 | Database enforces same-clinic links | As a clinic, I can rely on the database refusing to link my records to another clinic's, so that an application bug cannot leak across tenants. | [9.3.3_database_enforces_same_clinic_links.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.3_database_enforces_same_clinic_links.md) | — |
+| S9.3.4 | Row-level security as a second layer | As a clinic, I can rely on the database refusing cross-clinic reads made with a user token, so that tenant isolation has a second layer. | [9.3.4_row_level_security_as_a_second_layer.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.4_row_level_security_as_a_second_layer.md) | — |
+| S9.3.5 | No implicit platform admin permissions | As a clinic, I can rely on platform admins holding no permissions in my clinic outside the audited override, so that no blanket grant exists. | [9.3.5_no_implicit_platform_admin_permissions.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.5_no_implicit_platform_admin_permissions.md) | — |
+| S9.3.6 | Only clinic owners assign roles | As a clinic owner, I am the only one who decides which roles each staff member holds, so that no one else can grant access. | [9.3.6_only_owners_assign_roles.md](./specs/9_rbac/9.3_rbac_and_tenancy_hardening/9.3.6_only_owners_assign_roles.md) | — |
+
 ### E11+ forward-compatible RBAC expansion
 
 **Current state (2027-01-01):** `staff.clinic_role` (`owner`, `manager`, `staff`) still drives the owner fast path; custom authorization is driven by `public.staff_roles` and `PERMISSION_REGISTRY`; `lib/auth/role-presets.ts` offers Clinic Manager, Front Desk, and Dentist as optional starter presets.
@@ -332,13 +351,13 @@ These IDs are retained for traceability and must not be reused. Their behavior i
 |---|---|---:|---:|---:|---:|---|
 | E1 Bookings & Appointments | TF, EM | 3 | 12 | 0 | 12 | 12 stories (function/frontend/E2E) |
 | E2 Clinic Configuration | EM | 3 | 20 | 0 | 20 | 6 F2.1 + 8 F2.2 + 6 F2.3 stories (function/frontend/integration/E2E passing) |
-| E3 Clinic Settings | EM, RA | 4 | 16 | 0 | 3 | 0 |
+| E3 Clinic Settings | EM, RA, TF | 5 | 19 | 0 | 6 | 0 |
 | E4 Platform Administration | EM, AC | 3 | 12 | 0 | 3 | 0 |
 | E5 Transactional Email | TF | 4 | 9 | 5 | 0 | 0 |
 | E6 Auth & Access | TF, AC | 3 | 7 | 3 | 0 | 0 |
 | E7 Analytics & Dashboard | RA | 2 | 10 | 0 | 1 | 1 story (`S7.1.6` frontend/function) |
 | E8 Help Center | RA | 1 | 4 | 1 | 0 | 0 |
-| E9 Role-Based Access Control (RBAC) | EM, AC | 2 | 6 | 0 | 6 | 6 stories (unit/function/frontend/integration/E2E) |
+| E9 Role-Based Access Control (RBAC) | EM, AC | 3 | 12 | 0 | 12 | 6 stories (unit/function/frontend/integration/E2E) |
 | **Total** | — | **24** | **93** | **9** | **42** | **12 E1 + 6 F2.1 + 8 F2.2 + 6 F2.3 + 1 E7 + 6 E9 stories covered** |
 
 ## How to use this inventory
