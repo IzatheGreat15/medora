@@ -287,7 +287,8 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
       doctor_branch_services: [],
     });
 
-    const options = await callAction(getPublicBookingOptions(CLINIC_A));
+    // Public booking actions return data directly (not an ActionResult).
+    const options = await getPublicBookingOptions(CLINIC_A);
     expect(options.clinicId).toBe(CLINIC_A);
     expect(options.branches).toHaveLength(1);
     expect(getCurrentStaff).not.toHaveBeenCalled();
