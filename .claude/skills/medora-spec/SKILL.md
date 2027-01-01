@@ -17,7 +17,7 @@ Condensed procedure. The statutes listed under Sources are authoritative.
 ## 2. Scaffold (deterministic — do not hand-create paths)
 ```
 node .agents/skills/medora-spec/scripts/new-spec.mjs <epic_dir> <feature_dir> <story_file_slug> <S#.#.#> "<Story title>"
-# e.g. node .agents/skills/medora-spec/scripts/new-spec.mjs 1_bookings_appointments 2_public_booking 3_pick_slot S1.2.3 "Patient picks a slot"
+# e.g. node .agents/skills/medora-spec/scripts/new-spec.mjs 1_bookings_appointments 1.2_public_booking 1.2.3_pick_slot S1.2.3 "Patient picks a slot"
 ```
 Creates `docs/specs/<epic>/<feature>/<story>.md` and the mirrored `docs/test_designs/...` companion from `templates/`, with IDs, dates and relative links filled in. Refuses to overwrite (exit 1). Then add the story row to `docs/specs/README.md`.
 
