@@ -27,6 +27,7 @@ import {
   saveClinicSettings,
   type ClinicNotificationPreference,
 } from "@/components/settings/settings-data-actions";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type NotificationEvent = {
   id: string;
@@ -134,7 +135,7 @@ export default function SettingsPage() {
 
     async function loadSettings() {
       try {
-        const data = await getClinicSettings();
+        const data = unwrapActionResult(await getClinicSettings());
         if (!active) return;
 
         // Clinic information
@@ -186,7 +187,7 @@ export default function SettingsPage() {
   useEffect(() => {
     async function loadSubscription() {
       try {
-        const data = await getClinicSubscription();
+        const data = unwrapActionResult(await getClinicSubscription());
         setSubscription(data);
       } catch (error) {
         console.error("Failed to load subscription:", error);
@@ -315,7 +316,7 @@ export default function SettingsPage() {
         notifications.map((item) => [item.id, item.email]),
       );
 
-      const result = await saveClinicSettings({
+      const result = unwrapActionResult(await saveClinicSettings({
         clinicName,
         clinicEmail,
         clinicPhone,
@@ -331,7 +332,7 @@ export default function SettingsPage() {
         // Email header image
         emailHeaderImageFile,
         removeEmailHeaderImage,
-      });
+      }));
 
       // Update clinic information
       setLogo(result.logo ?? "");

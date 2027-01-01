@@ -35,8 +35,10 @@ import * as actions from "@/app/(dashboard)/bookings/actions";
 import BookingsPage from "@/app/(dashboard)/bookings/BookingsPageClient";
 import Drawer from "@/components/bookings/SelectedBookingDrawer";
 import Modal from "@/components/bookings/EditBookingModal";
+import { actionOk } from "@/tests/helpers/action-result";
 
 type User = ReturnType<typeof userEvent.setup>;
+type BookingStatusResult = { success: boolean };
 
 const booking: DashboardBooking = {
   id: "booking-one",
@@ -198,12 +200,12 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(actions.getClinicBookings).mockResolvedValue([booking, second]);
-  vi.mocked(actions.getBookingEditOptions).mockResolvedValue(options);
-  vi.mocked(actions.getPendingBookingEditSlots).mockResolvedValue([
+  vi.mocked(actions.getClinicBookings).mockResolvedValue({ ok: true, data: [booking, second] });
+  vi.mocked(actions.getBookingEditOptions).mockResolvedValue({ ok: true, data: options });
+  vi.mocked(actions.getPendingBookingEditSlots).mockResolvedValue({ ok: true, data: [
     "9:00 AM",
     "9:30 AM",
-  ]);
+  ] });
 });
 
 afterEach(() => {
@@ -331,7 +333,7 @@ describe("staff booking interactions", () => {
       branch: i % 2 ? "North" : "Central",
       status: i % 2 ? ("Approved" as const) : ("Pending" as const),
     }));
-    vi.mocked(actions.getClinicBookings).mockResolvedValue(rows);
+    vi.mocked(actions.getClinicBookings).mockResolvedValue({ ok: true, data: rows });
     const view = render(<BookingsPage />);
     await screen.findByText("Person 0");
 
@@ -366,9 +368,12 @@ describe("staff booking interactions", () => {
 
     vi.mocked(actions.getClinicBookings)
       .mockReset()
-      .mockResolvedValueOnce(rows)
-      .mockResolvedValueOnce(rows.slice(0, 15));
-    vi.mocked(actions.updateBookingStatus).mockResolvedValue({ success: true });
+      .mockResolvedValueOnce({ ok: true, data: rows })
+      .mockResolvedValueOnce({ ok: true, data: rows.slice(0, 15) });
+    vi.mocked(actions.updateBookingStatus).mockResolvedValue({
+      ok: true,
+      data: { success: true },
+    });
     render(<BookingsPage />);
     await screen.findByText("Person 0");
     await user.click(screen.getByRole("button", { name: "Next page" }));
@@ -384,7 +389,7 @@ describe("staff booking interactions", () => {
   it("S1.2.1:T7 [OK] distinguishes loading, empty, and no-match states", async () => {
     const user = userEvent.setup();
     const pending = deferred<DashboardBooking[]>();
-    vi.mocked(actions.getClinicBookings).mockReturnValueOnce(pending.promise);
+    vi.mocked(actions.getClinicBookings).mockReturnValueOnce(pending.promise.then(actionOk));
     const view = render(<BookingsPage />);
     expect(screen.getByText("Loading bookings...")).toBeInTheDocument();
 
@@ -394,7 +399,7 @@ describe("staff booking interactions", () => {
     ).toBeInTheDocument();
     view.unmount();
 
-    vi.mocked(actions.getClinicBookings).mockResolvedValueOnce([booking]);
+    vi.mocked(actions.getClinicBookings).mockResolvedValueOnce({ ok: true, data: [booking] });
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
     await user.type(screen.getByLabelText("Search bookings"), "missing");
@@ -404,8 +409,8 @@ describe("staff booking interactions", () => {
   });
 
   it("S1.2.1:T9 [NG] displays load error alert without rendering booking rows", async () => {
-    vi.mocked(actions.getClinicBookings).mockRejectedValueOnce(
-      new Error("network failed"),
+    vi.mocked(actions.getClinicBookings).mockResolvedValueOnce(
+      { ok: false, error: "network failed" },
     );
 
     render(<BookingsPage />);
@@ -422,8 +427,8 @@ describe("staff booking interactions", () => {
   it("S1.2.1:T11 [OK-RECOVERY] retries loading bookings via Try again after an initial load error", async () => {
     const user = userEvent.setup();
     vi.mocked(actions.getClinicBookings)
-      .mockRejectedValueOnce(new Error("network failed"))
-      .mockResolvedValueOnce([booking]);
+      .mockResolvedValueOnce({ ok: false, error: "network failed" })
+      .mockResolvedValueOnce({ ok: true, data: [booking] });
 
     render(<BookingsPage />);
     expect(await screen.findByText("network failed")).toBeInTheDocument();
@@ -471,8 +476,8 @@ describe("staff booking interactions", () => {
 
   it("S1.2.2:T7 [OK] disables controls and reports approval success", async () => {
     const user = userEvent.setup();
-    const pending = deferred<{ success: boolean }>();
-    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
+    const pending = deferred<BookingStatusResult>();
+    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise.then(actionOk));
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
@@ -491,7 +496,9 @@ describe("staff booking interactions", () => {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
 
-    await act(async () => pending.resolve({ success: true }));
+    await act(async () =>
+      pending.resolve({ success: true }),
+    );
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -503,8 +510,8 @@ describe("staff booking interactions", () => {
 
   it("S1.2.2:T10 [NG] keeps drawer open and displays error when approval rejects", async () => {
     const user = userEvent.setup();
-    const pending = deferred<{ success: boolean }>();
-    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
+    const pending = deferred<BookingStatusResult>();
+    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise.then(actionOk));
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
@@ -523,8 +530,8 @@ describe("staff booking interactions", () => {
 
   it("S1.2.3:T6 [OK] disables controls and reports rejection success", async () => {
     const user = userEvent.setup();
-    const pending = deferred<{ success: boolean }>();
-    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
+    const pending = deferred<BookingStatusResult>();
+    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise.then(actionOk));
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
@@ -547,7 +554,9 @@ describe("staff booking interactions", () => {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
 
-    await act(async () => pending.resolve({ success: true }));
+    await act(async () =>
+      pending.resolve({ success: true }),
+    );
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
@@ -559,8 +568,8 @@ describe("staff booking interactions", () => {
 
   it("S1.2.3:T10 [NG] keeps drawer open and displays error when rejection fails", async () => {
     const user = userEvent.setup();
-    const pending = deferred<{ success: boolean }>();
-    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise);
+    const pending = deferred<BookingStatusResult>();
+    vi.mocked(actions.updateBookingStatus).mockReturnValueOnce(pending.promise.then(actionOk));
 
     render(<BookingsPage />);
     await screen.findByText("Alice Patient");
@@ -616,7 +625,7 @@ describe("staff booking interactions", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2030-01-01T18:00:00Z"));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    vi.mocked(actions.getClinicBookings).mockResolvedValue([]);
+    vi.mocked(actions.getClinicBookings).mockResolvedValue({ ok: true, data: [] });
 
     render(<BookingsPage />);
     const addButton = await screen.findByRole("button", { name: "Add booking" });
@@ -635,8 +644,8 @@ describe("staff booking interactions", () => {
     const user = userEvent.setup();
     const later = deferred<string[]>();
     vi.mocked(actions.getPendingBookingEditSlots)
-      .mockResolvedValueOnce(["9:00 AM"])
-      .mockReturnValueOnce(later.promise);
+      .mockResolvedValueOnce({ ok: true, data: ["9:00 AM"] })
+      .mockReturnValueOnce(later.promise.then(actionOk));
 
     render(
       <Modal
@@ -717,9 +726,9 @@ describe("staff booking interactions", () => {
     const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
-    vi.mocked(actions.updatePendingBooking).mockResolvedValueOnce({
+    vi.mocked(actions.updatePendingBooking).mockResolvedValueOnce({ ok: true, data: {
       success: true,
-    });
+    } });
 
     render(
       <Modal
@@ -749,8 +758,8 @@ describe("staff booking interactions", () => {
     const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
-    vi.mocked(actions.updatePendingBooking).mockRejectedValueOnce(
-      new Error("save failed"),
+    vi.mocked(actions.updatePendingBooking).mockResolvedValueOnce(
+      { ok: false, error: "save failed" },
     );
 
     render(
@@ -785,10 +794,10 @@ describe("staff booking interactions", () => {
     const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
-    vi.mocked(actions.createBooking).mockResolvedValueOnce({
+    vi.mocked(actions.createBooking).mockResolvedValueOnce({ ok: true, data: {
       success: true,
       bookingId: "new-id",
-    });
+    } });
 
     render(
       <Modal
@@ -825,8 +834,8 @@ describe("staff booking interactions", () => {
     const user = userEvent.setup();
     const onSaved = vi.fn().mockResolvedValue(undefined);
     const onMessage = vi.fn();
-    vi.mocked(actions.createBooking).mockRejectedValueOnce(
-      new Error("save failed"),
+    vi.mocked(actions.createBooking).mockResolvedValueOnce(
+      { ok: false, error: "save failed" },
     );
 
     render(

@@ -19,6 +19,7 @@ import {
   updateClinicStaffStatus,
 } from "@/components/settings/actions";
 import { createInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const CLINIC_B = "22222222-2222-2222-2222-222222222222";
@@ -117,7 +118,7 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
       },
     );
 
-    const list = await getClinicStaff();
+    const list = await callAction(getClinicStaff());
     const elena = list.find((m) => m.id === STAFF_A1);
 
     expect(elena).toBeDefined();
@@ -139,18 +140,18 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
       staff_roles: [],
     });
 
-    await createClinicStaff({
+    await callAction(createClinicStaff({
       name: "Zero Role",
       email: "zero@clinic.test",
       roleIds: [],
-    });
+    }));
     expect(db.tables.staff_roles).toHaveLength(0);
 
-    await createClinicStaff({
+    await callAction(createClinicStaff({
       name: "Multi Role",
       email: "multi@clinic.test",
       roleIds: [ROLE_A1, ROLE_A2],
-    });
+    }));
     expect(db.tables.staff_roles).toHaveLength(2);
   });
 
@@ -176,12 +177,12 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
       { [STAFF_A1]: { email: "elena@clinic.test" } },
     );
 
-    await updateClinicStaff({
+    await callAction(updateClinicStaff({
       id: STAFF_A1,
       name: "Elena Santos",
       email: "elena@clinic.test",
       roleIds: [ROLE_A2],
-    });
+    }));
 
     expect(db.tables.staff_roles).toEqual([
       expect.objectContaining({ staff_id: STAFF_A1, role_id: ROLE_A2 }),
@@ -208,20 +209,20 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
     );
 
     await expect(
-      createClinicStaff({
+      callAction(createClinicStaff({
         name: "Bad Role",
         email: "bad@clinic.test",
         roleIds: [ROLE_B1],
-      }),
+      })),
     ).rejects.toThrow(/role|invalid|authorized/i);
 
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: STAFF_A1,
         name: "Elena Santos",
         email: "elena@clinic.test",
         roleIds: [ROLE_B1],
-      }),
+      })),
     ).rejects.toThrow(/role|invalid|authorized/i);
 
     expect(db.tables.staff_roles).toHaveLength(0);
@@ -244,12 +245,12 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
     });
 
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: OWNER_A,
         name: "Ana Cruz",
         email: "ana@clinic.test",
         roleIds: [ROLE_A1],
-      }),
+      })),
     ).rejects.toThrow(/owner/i);
 
     vi.mocked(getCurrentStaff).mockResolvedValue({
@@ -266,11 +267,11 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
     });
 
     await expect(
-      createClinicStaff({
+      callAction(createClinicStaff({
         name: "Admin Attempt",
         email: "x@clinic.test",
         roleIds: [],
-      }),
+      })),
     ).rejects.toThrow(/authorized/i);
 
     expect(db.tables.staff_roles).toHaveLength(0);
@@ -306,12 +307,12 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
     });
 
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: STAFF_A1,
         name: "Hijacked",
         email: "hijack@clinic.test",
         roleIds: [ROLE_B1],
-      }),
+      })),
     ).rejects.toThrow(/not found|authorized/i);
     expect(db.tables.staff[0].first_name).toBe("Elena");
   });
@@ -376,20 +377,20 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
 
     // Missing role.view blocks assigning roles during create/update
     await expect(
-      createClinicStaff({
+      callAction(createClinicStaff({
         name: "No Role View",
         email: "nrv@clinic.test",
         roleIds: [ROLE_A1],
-      }),
+      })),
     ).rejects.toThrow(/role\.view/i);
 
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: STAFF_A1,
         name: "Elena Santos",
         email: "elena@clinic.test",
         roleIds: [ROLE_A1],
-      }),
+      })),
     ).rejects.toThrow(/role\.view/i);
 
     // Grant role.view, but still lack doctor.delete -> escalation rejected
@@ -399,36 +400,36 @@ describe("Staff role assignment server actions (S9.1.2)", () => {
     });
 
     await expect(
-      createClinicStaff({
+      callAction(createClinicStaff({
         name: "Escalated Staff",
         email: "esc@clinic.test",
         roleIds: [ROLE_A2],
-      }),
+      })),
     ).rejects.toThrow(/cannot assign roles that grant permissions you do not hold/i);
 
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: STAFF_A1,
         name: "Elena Santos",
         email: "elena@clinic.test",
         roleIds: [ROLE_A2],
-      }),
+      })),
     ).rejects.toThrow(/cannot assign roles that grant permissions you do not hold/i);
 
     // Self-account guards
     await expect(
-      updateClinicStaff({
+      callAction(updateClinicStaff({
         id: CALLER_STAFF,
         name: "Marco Self",
         email: "marco@clinic.test",
-      }),
+      })),
     ).rejects.toThrow(/cannot edit your own staff account/i);
 
     await expect(
-      updateClinicStaffStatus({ id: CALLER_STAFF, status: "Inactive" }),
+      callAction(updateClinicStaffStatus({ id: CALLER_STAFF, status: "Inactive" })),
     ).rejects.toThrow(/cannot deactivate your own account/i);
 
-    await expect(deleteClinicStaff(CALLER_STAFF)).rejects.toThrow(
+    await expect(callAction(deleteClinicStaff(CALLER_STAFF))).rejects.toThrow(
       /cannot delete your own account/i,
     );
 

@@ -26,7 +26,7 @@ import {
     updateBookingStatus as saveBookingStatus,
     type DashboardBooking,
 } from "./actions";
-import Toast from "@/components/shared/Toast";
+import Toast, { type ToastType } from "@/components/shared/Toast";
 import type { CalendarEvent } from "@/lib/calendar/types";
 import Calendar from "@/components/calendar/Calendar";
 import SelectedBookingDrawer from "@/components/bookings/SelectedBookingDrawer";
@@ -35,6 +35,7 @@ import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import CustomSelect from "@/components/shared/CustomSelect";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
 import { DashboardAppointmentStatus } from "@/lib/dashboard/get-dashboard-data";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 const statuses: DashboardAppointmentStatus[] = [
     "Pending",
@@ -147,7 +148,7 @@ export default function BookingsPage() {
 
     const [loadError, setLoadError] = useState("");
     const [actionMessage, setActionMessage] = useState("");
-    const [messageType, setMessageType] = useState<"success" | "error">("success");
+    const [messageType, setMessageType] = useState<ToastType>("success");
 
     const openEditBooking = useCallback((booking: DashboardBooking) => {
         if (!canUpdateBooking || booking.status !== "Pending") return;
@@ -175,7 +176,7 @@ export default function BookingsPage() {
         setLoadError("");
 
         try {
-            const result = await getClinicBookings();
+            const result = unwrapActionResult(await getClinicBookings());
             setBookings(result);
 
             // Keep the selected drawer in sync after refreshing.
@@ -333,11 +334,11 @@ export default function BookingsPage() {
         setActionMessage("");
 
         try {
-            await saveBookingStatus(
+            unwrapActionResult(await saveBookingStatus(
                 booking.id,
                 status === "Approved" ? "Approved" : "Rejected",
                 clinicRejectReason,
-            );
+            ));
 
             await loadBookings();
 
@@ -890,7 +891,7 @@ export default function BookingsPage() {
                         // After editing, refresh and reselect the updated booking.
                         // When creating, simply refresh the list.
                         if (bookingToEdit) {
-                            const refreshedBookings = await getClinicBookings();
+                            const refreshedBookings = unwrapActionResult(await getClinicBookings());
                             const updatedBooking = refreshedBookings.find(
                                 (item) => item.id === bookingToEdit.id
                             );

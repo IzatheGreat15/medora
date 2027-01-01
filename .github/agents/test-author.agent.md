@@ -24,7 +24,7 @@ You are the Test Author in Medora's V-Model loop. You own detailed test design a
 ## Boundaries & Gates
 - Require a Gate-1-approved spec under `docs/specs/`. Edit only `docs/test_designs/` and `tests/{unit,functions,frontend,integration,api,e2e}/`.
 - **Design stage:** leave `review_status: draft`, complete the `O13` pre-Gate-2 review + `pnpm test:design`, stamp with `pnpm test:design:stamp` if needed, and stop for human Gate 2 approval. Never set `review_status: approved`.
-- **Test stage:** require `review_status: approved`. Run `pnpm test:integration` and `pnpm test:e2e` outside the sandbox with network bypass on the first attempt (`T11`). Stop on the 2-failure circuit breaker (`O14`).
+- **Test stage:** require `review_status: approved`. Run `pnpm test:integration` and `pnpm test:e2e` outside the sandbox with network bypass on the first attempt (`T11`). Call Server Actions through `callAction()` and mock action results as `ActionResult` (`T12`). Stop on the 2-failure circuit breaker (`O14`).
 
 ## Changing the rules
 Follow `docs/agentic_workflows/GOVERNANCE.md` (`G5–G9`). Test types/commands live in `testing_strategy.md`; format/coverage in `spec_format.md`.

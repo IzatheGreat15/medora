@@ -16,6 +16,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 describe("Branch RBAC integration enforcement (S9.1.3)", () => {
   beforeEach(() => {
@@ -33,7 +34,7 @@ describe("Branch RBAC integration enforcement (S9.1.3)", () => {
       await world.setStaffPermissions(["branch.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const branches = await getBranches();
+      const branches = await callAction(getBranches());
       expect(branches.some((b) => b.id === world.branchId && b.name === world.branchName)).toBe(true);
     } finally {
       await world.cleanup();
@@ -51,14 +52,14 @@ describe("Branch RBAC integration enforcement (S9.1.3)", () => {
       await world.setStaffPermissions(["branch.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const res = await updateBranch(world.branchId, {
+      const res = await callAction(updateBranch(world.branchId, {
         name: world.branchName,
         code: `IB-${world.tag}`,
         address: "99 Int Updated Ave",
         phone: "09170000101",
         email: "",
         status: "Active",
-      });
+      }));
       expect(res.success).toBe(true);
 
       const admin = createSupabaseAdmin();
@@ -85,14 +86,14 @@ describe("Branch RBAC integration enforcement (S9.1.3)", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        updateBranch(world.branchId, {
+        callAction(updateBranch(world.branchId, {
           name: world.branchName,
           code: `IB-${world.tag}`,
           address: "Unauthorized Int Ave",
           phone: "09170000101",
           email: "",
           status: "Active",
-        }),
+        })),
       ).rejects.toThrow(/branch\.update/);
 
       const admin = createSupabaseAdmin();
@@ -118,7 +119,7 @@ describe("Branch RBAC integration enforcement (S9.1.3)", () => {
       await world.setStaffPermissions(["branch.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      const res = await deleteBranch(world.deletableBranchId);
+      const res = await callAction(deleteBranch(world.deletableBranchId));
       expect(res.success).toBe(true);
 
       const admin = createSupabaseAdmin();
@@ -144,7 +145,7 @@ describe("Branch RBAC integration enforcement (S9.1.3)", () => {
       await world.setStaffPermissions(["branch.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
-      await expect(deleteBranch(world.deletableBranchId)).rejects.toThrow(
+      await expect(callAction(deleteBranch(world.deletableBranchId))).rejects.toThrow(
         /branch\.delete/,
       );
 
@@ -173,14 +174,14 @@ describe("Branch RBAC integration enforcement (S9.1.3)", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext as never);
 
       await expect(
-        createBranch({
+        callAction(createBranch({
           name: `Blocked Branch ${world.tag}`,
           code: blockedCode,
           address: "100 Readonly Ave",
           phone: "09170000102",
           email: "",
           status: "Active",
-        }),
+        })),
       ).rejects.toThrow(/branch\.create/);
 
       const admin = createSupabaseAdmin();

@@ -17,6 +17,7 @@ import {
 import Toast, { ToastType } from "@/components/shared/Toast";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import { usePermissions } from "@/components/providers/PermissionsProvider";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 export default function EmailTemplatePage() {
   const params = useParams<{ code: string }>();
@@ -60,7 +61,7 @@ export default function EmailTemplatePage() {
         setLoading(true);
         setError(null);
 
-        const result = await getClinicEmailTemplateByCode(code);
+        const result = unwrapActionResult(await getClinicEmailTemplateByCode(code));
 
         if (!result) {
           throw new Error("Email template not found.");
@@ -121,11 +122,11 @@ export default function EmailTemplatePage() {
       setSaving(true);
       setToast(null);
 
-      const savedTemplate = await saveClinicEmailTemplate({
+      const savedTemplate = unwrapActionResult(await saveClinicEmailTemplate({
         code: template.code,
         subject,
         body,
-      });
+      }));
 
       setTemplate(savedTemplate);
       setSubject(savedTemplate.subject);

@@ -10,6 +10,7 @@ Status values — **Spec**: Undocumented / As-is specced / Forward specced (mapp
 | Transactional email | Undocumented | None | — | Template rendering, queued delivery, and Gmail sender setup (includes Google OAuth routes `F5.4`); isolate external side effects with `EMAIL_TRANSPORT=sink` |
 | Auth | Undocumented | None | — | Credential authentication, password lifecycle, and authorization boundaries (`F6.1`, `F6.3`, `F6.4`; `F6.2` retired) |
 | Settings (staff, email templates) | Undocumented | None | — | |
+| Audit logs (view, filter, export) | Forward specced (3 stories, F3.4) | None | — | [F3.4 audit logs](../FEATURE_INVENTORY.md#f34--audit-logs-ra) · adds `audit_log.view` / `audit_log.export` to the RBAC registry ([S9.1.1](./9_rbac/9.1_roles_and_permissions/9.1.1_roles_crud.md)) |
 | Platform admin (clinics, subscription plans) | Undocumented | None | — | |
 | Branches / doctors / services (clinic CRUD) | As-is specced (20 stories, F2.1–F2.3) | Characterized (function/frontend/integration/E2E passing) | Yes | [F2.1 branches (6 stories)](../FEATURE_INVENTORY.md#f21--branches-em) · [F2.2 doctors (8 stories)](../FEATURE_INVENTORY.md#f22--doctors-em) · [F2.3 services (6 stories)](../FEATURE_INVENTORY.md#f23--services-em) |
 | Dashboard | As-is specced (1 story, S7.1.6; S7.1.1–S7.1.5 & F7.2 unspecced) | Partial (frontend/function characterization passing for S7.1.6) | — | [F7.1 dashboard overview (S7.1.6)](../FEATURE_INVENTORY.md#f71--dashboard-overview-ra) |

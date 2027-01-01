@@ -27,6 +27,8 @@ import { getCurrentStaff } from "@/lib/auth/get-current-staff";
 import type { CurrentStaff } from "@/lib/auth/types";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
 import { revalidatePath } from "next/cache";
+import { callAction, nextRedirectError } from "@/tests/helpers/action-result";
+import { DEFAULT_ACTION_ERROR_MESSAGE } from "@/lib/actions/result";
 
 const CLINIC_A = "11111111-1111-4111-8111-111111111111";
 const CLINIC_B = "22222222-2222-4222-8222-222222222222";
@@ -183,7 +185,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       branchIds: [BRANCH_A1, BRANCH_A1],
     };
 
-    const result = await createDoctor(input);
+    const result = await callAction(createDoctor(input));
     expect(result).toEqual({ success: true });
     expect(db.tables.doctors).toHaveLength(1);
     expect(db.tables.doctors[0]).toMatchObject({
@@ -213,14 +215,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_branches: [],
     });
 
-    const result = await createDoctor({
+    const result = await callAction(createDoctor({
       name: "Dr. Idle One",
       specialty: "Dermatology",
       email: "idle@clinic.test",
       phone: "09170002222",
       status: "Inactive",
       branchIds: [],
-    });
+    }));
 
     expect(result).toEqual({ success: true });
     expect(db.tables.doctors[0]).toMatchObject({
@@ -245,7 +247,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Valid",
         specialty: "Pediatrics",
         email: "doc@clinic.test",
@@ -253,38 +255,38 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         status: "Active",
         branchIds: [BRANCH_A1],
         ...patch,
-      }),
+      })),
     ).rejects.toThrow("Please complete all required fields.");
 
     expect(db.tables.doctors).toHaveLength(0);
   });
 
   it("S2.2.1:T4 [NG] — NG-Auth: createDoctor denies unauthenticated, platform_admin, and callers lacking doctor.create", async () => {
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase({ doctors: [] });
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Unauth",
         specialty: "General",
         email: "u@clinic.test",
         phone: "09171111111",
         status: "Active",
         branchIds: [],
-      }),
-    ).rejects.toThrow("Unauthorized");
+      })),
+    ).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.doctors).toHaveLength(0);
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase({ doctors: [] });
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Admin",
         specialty: "General",
         email: "a@clinic.test",
         phone: "09171111111",
         status: "Active",
         branchIds: [],
-      }),
+      })),
     ).rejects.toThrow("You are not authorized to perform this action.");
     expect(adminDb.tables.doctors).toHaveLength(0);
 
@@ -294,14 +296,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctors: [],
     });
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Denied",
         specialty: "General",
         email: "d@clinic.test",
         phone: "09171111111",
         status: "Active",
         branchIds: [],
-      }),
+      })),
     ).rejects.toThrow(
       'You do not have permission ("doctor.create") to perform this action.',
     );
@@ -321,14 +323,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Cross",
         specialty: "General",
         email: "cross@clinic.test",
         phone: "09170004444",
         status: "Active",
         branchIds: [BRANCH_B1],
-      }),
+      })),
     ).rejects.toThrow("One or more selected branches are invalid.");
     expect(db.tables.doctors).toHaveLength(0);
 
@@ -340,14 +342,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       { errors: { "branches:select": "DB branches error" } },
     );
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. DbErr",
         specialty: "General",
         email: "err@clinic.test",
         phone: "09170004444",
         status: "Active",
         branchIds: [BRANCH_A1],
-      }),
+      })),
     ).rejects.toThrow("Unable to validate the selected branches.");
   });
 
@@ -363,14 +365,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     );
 
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. InsertFail",
         specialty: "General",
         email: "fail@clinic.test",
         phone: "09170005555",
         status: "Active",
         branchIds: [BRANCH_A1],
-      }),
+      })),
     ).rejects.toThrow("Unable to create the doctor.");
 
     const rollbackDb = installInMemorySupabase(
@@ -384,14 +386,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     );
 
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. Rollback",
         specialty: "General",
         email: "rb@clinic.test",
         phone: "09170005555",
         status: "Active",
         branchIds: [BRANCH_A1],
-      }),
+      })),
     ).rejects.toThrow("The doctor could not be assigned to the selected branches.");
     expect(rollbackDb.tables.doctors).toHaveLength(0);
 
@@ -412,14 +414,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     );
 
     await expect(
-      createDoctor({
+      callAction(createDoctor({
         name: "Dr. RollbackFail",
         specialty: "General",
         email: "rbf@clinic.test",
         phone: "09170005555",
         status: "Active",
         branchIds: [BRANCH_A1],
-      }),
+      })),
     ).rejects.toThrow("The doctor could not be assigned to the selected branches.");
     errSpy.mockRestore();
   });
@@ -474,7 +476,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    const doctors = await getDoctors();
+    const doctors = await callAction(getDoctors());
     expect(doctors).toEqual([
       {
         id: DOC_A1,
@@ -496,7 +498,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
     ]);
 
-    const options = await getDoctorBranchOptions();
+    const options = await callAction(getDoctorBranchOptions());
     expect(options).toEqual([
       { id: BRANCH_A1, name: "Alpha Branch" },
       { id: BRANCH_A2, name: "Zebra Branch" },
@@ -509,7 +511,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       doctor_branches: [],
     });
-    expect(await getDoctorSchedules()).toEqual([]);
+    expect(await callAction(getDoctorSchedules())).toEqual([]);
 
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
@@ -534,7 +536,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    const schedules = await getDoctorSchedules();
+    const schedules = await callAction(getDoctorSchedules());
     expect(schedules).toEqual([
       {
         id: "h3",
@@ -578,19 +580,19 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       { errors: { "doctors:select": "doctors fail" } },
     );
-    await expect(getDoctors()).rejects.toThrow("Unable to load doctors.");
+    await expect(callAction(getDoctors())).rejects.toThrow("Unable to load doctors.");
 
     installInMemorySupabase(
       makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       { errors: { "branches:select": "branches fail" } },
     );
-    await expect(getDoctorBranchOptions()).rejects.toThrow("Unable to load branches.");
+    await expect(callAction(getDoctorBranchOptions())).rejects.toThrow("Unable to load branches.");
 
     installInMemorySupabase(
       makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       { errors: { "doctor_branches:select": "db fail" } },
     );
-    await expect(getDoctorSchedules()).rejects.toThrow("Unable to load doctor schedules.");
+    await expect(callAction(getDoctorSchedules())).rejects.toThrow("Unable to load doctor schedules.");
 
     installInMemorySupabase(
       {
@@ -599,7 +601,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       { errors: { "doctor_working_hours:select": "hours fail" } },
     );
-    await expect(getDoctorSchedules()).rejects.toThrow("Unable to load doctor working hours.");
+    await expect(callAction(getDoctorSchedules())).rejects.toThrow("Unable to load doctor working hours.");
 
     installInMemorySupabase(
       {
@@ -608,7 +610,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       { errors: { "doctors:select": "docs fail" } },
     );
-    await expect(getDoctorSchedules()).rejects.toThrow("Unable to load doctors for the schedule.");
+    await expect(callAction(getDoctorSchedules())).rejects.toThrow("Unable to load doctors for the schedule.");
 
     installInMemorySupabase(
       {
@@ -617,36 +619,36 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       { errors: { "branches:select": "branches fail" } },
     );
-    await expect(getDoctorSchedules()).rejects.toThrow("Unable to load branches for the schedule.");
+    await expect(callAction(getDoctorSchedules())).rejects.toThrow("Unable to load branches for the schedule.");
   });
 
   it("S2.2.2:T4 [NG] — NG-Auth: getDoctors, getDoctorBranchOptions, and getDoctorSchedules reject unauthorized callers", async () => {
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(getDoctors()).rejects.toThrow("Unauthorized");
-    await expect(getDoctorBranchOptions()).rejects.toThrow("Unauthorized");
-    await expect(getDoctorSchedules()).rejects.toThrow("Unauthorized");
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
+    await expect(callAction(getDoctors())).rejects.toThrow("NEXT_REDIRECT");
+    await expect(callAction(getDoctorBranchOptions())).rejects.toThrow("NEXT_REDIRECT");
+    await expect(callAction(getDoctorSchedules())).rejects.toThrow("NEXT_REDIRECT");
 
     mockPlatformAdminContext();
     installInMemorySupabase({});
-    await expect(getDoctors()).rejects.toThrow(
+    await expect(callAction(getDoctors())).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
-    await expect(getDoctorBranchOptions()).rejects.toThrow(
+    await expect(callAction(getDoctorBranchOptions())).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
-    await expect(getDoctorSchedules()).rejects.toThrow(
+    await expect(callAction(getDoctorSchedules())).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
 
     mockStaffContext();
     installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["branch.view"], ROLE_LIMITED));
-    await expect(getDoctors()).rejects.toThrow(
+    await expect(callAction(getDoctors())).rejects.toThrow(
       'You do not have permission ("doctor.view") to perform this action.',
     );
-    await expect(getDoctorBranchOptions()).rejects.toThrow(
+    await expect(callAction(getDoctorBranchOptions())).rejects.toThrow(
       'You do not have permission ("doctor.view") to perform this action.',
     );
-    await expect(getDoctorSchedules()).rejects.toThrow(
+    await expect(callAction(getDoctorSchedules())).rejects.toThrow(
       'You do not have permission ("doctor.view") to perform this action.',
     );
   });
@@ -693,7 +695,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    const data = await getDoctorEditData(DOC_A1);
+    const data = await callAction(getDoctorEditData(DOC_A1));
     expect(data.doctor).toEqual({
       id: DOC_A1,
       name: "Dr. Maria",
@@ -727,14 +729,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctors: [{ id: DOC_B1, clinic_id: CLINIC_B, name: "Dr. B", specialty: "Ent", email: "b@t.com", status: "Active" }],
     });
 
-    await expect(getDoctorEditData(DOC_B1)).rejects.toThrow("Doctor not found.");
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow("Doctor not found.");
+    await expect(callAction(getDoctorEditData(DOC_B1))).rejects.toThrow("Doctor not found.");
+    await expect(callAction(getDoctorEditData(DOC_A1))).rejects.toThrow("Doctor not found.");
 
     installInMemorySupabase(
       makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       { errors: { "doctors:select": "DB error" } },
     );
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow("Failed to load doctor: DB error");
+    await expect(callAction(getDoctorEditData(DOC_A1))).rejects.toThrow("Failed to load doctor: DB error");
 
     installInMemorySupabase(
       {
@@ -743,7 +745,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       { errors: { "branches:select": "Branch DB fail" } },
     );
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow("Failed to load branches: Branch DB fail");
+    await expect(callAction(getDoctorEditData(DOC_A1))).rejects.toThrow("Failed to load branches: Branch DB fail");
   });
 
   it("S2.2.3:T3 [OK] — saveDoctorEdit updates doctor personal profile, nulls blank optional fields, sets updated_by, and revalidates paths", async () => {
@@ -767,7 +769,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_branches: [],
     });
 
-    const res = await saveDoctorEdit({
+    const res = await callAction(saveDoctorEdit({
       doctor: {
         id: DOC_A1,
         name: "  Dr. Updated  ",
@@ -780,7 +782,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       schedules: [],
       assignments: [],
-    });
+    }));
 
     expect(res).toEqual({ success: true });
     expect(db.tables.doctors[0]).toMatchObject({
@@ -838,7 +840,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. A", specialty: "Gen", email: "a@t.com", status: "Active" }],
     });
 
-    await expect(saveDoctorEdit(input())).rejects.toThrow(expected);
+    await expect(callAction(saveDoctorEdit(input()))).rejects.toThrow(expected);
     expect(db.tables.doctors[0].name).toBe("Dr. A");
   });
 
@@ -852,7 +854,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       { errors: { "doctors:update": "update failed" } },
     );
 
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput({ schedules: [] })))).rejects.toThrow(
       "Failed to update doctor: update failed",
     );
     expect(db.tables.doctors[0].name).toBe("Dr. A");
@@ -863,18 +865,18 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Original", specialty: "Gen", email: "a@t.com", status: "Active" }],
     });
 
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase(seedTarget());
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow("Unauthorized");
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow("Unauthorized");
+    await expect(callAction(getDoctorEditData(DOC_A1))).rejects.toThrow("NEXT_REDIRECT");
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput({ schedules: [] })))).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.doctors[0].name).toBe("Dr. Original");
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase(seedTarget());
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow(
+    await expect(callAction(getDoctorEditData(DOC_A1))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput({ schedules: [] })))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
     expect(adminDb.tables.doctors[0].name).toBe("Dr. Original");
@@ -884,7 +886,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
       ...seedTarget(),
     });
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules: [] }))).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput({ schedules: [] })))).rejects.toThrow(
       'You do not have permission ("doctor.update") to perform this action.',
     );
     expect(viewOnlyDb.tables.doctors[0].name).toBe("Dr. Original");
@@ -893,7 +895,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.update"], ROLE_LIMITED),
       ...seedTarget(),
     });
-    await expect(getDoctorEditData(DOC_A1)).rejects.toThrow(
+    await expect(callAction(getDoctorEditData(DOC_A1))).rejects.toThrow(
       'You do not have permission ("doctor.view") to perform this action.',
     );
     expect(updateOnlyDb.tables.doctors[0].name).toBe("Dr. Original");
@@ -907,7 +909,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      saveDoctorEdit({
+      callAction(saveDoctorEdit({
         doctor: {
           id: DOC_B1,
           name: "Dr. Hacked",
@@ -920,7 +922,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         },
         schedules: [],
         assignments: [],
-      }),
+      })),
     ).rejects.toThrow("Doctor not found or you do not have permission to edit it.");
 
     expect(db.tables.doctors[0].name).toBe("Dr. B");
@@ -952,7 +954,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    const res = await deleteDoctor(DOC_A1);
+    const res = await callAction(deleteDoctor(DOC_A1));
     expect(res).toEqual({ success: true });
     expect(db.tables.doctor_working_hours.map((r) => r.id)).toEqual(["h-b1"]);
     expect(db.tables.doctor_branch_services.map((r) => r.id)).toEqual(["s-b1"]);
@@ -968,7 +970,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_branches: [],
     });
 
-    const res = await deleteDoctor(DOC_A1);
+    const res = await callAction(deleteDoctor(DOC_A1));
     expect(res).toEqual({ success: true });
     expect(db.tables.doctors).toHaveLength(0);
     expect(db.calls.filter((c) => c.table === "doctor_working_hours")).toHaveLength(0);
@@ -981,7 +983,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.delete"]),
       doctors: [],
     });
-    await expect(deleteDoctor(DOC_A1)).rejects.toThrow("Doctor not found.");
+    await expect(callAction(deleteDoctor(DOC_A1))).rejects.toThrow("Doctor not found.");
 
     const stageErrors: Array<[string, Record<string, string>, string]> = [
       ["doctors select", { "doctors:select": "verify err" }, "Unable to verify this doctor."],
@@ -1001,23 +1003,23 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         },
         { errors },
       );
-      await expect(deleteDoctor(DOC_A1)).rejects.toThrow(expected);
+      await expect(callAction(deleteDoctor(DOC_A1))).rejects.toThrow(expected);
     }
   });
 
   it("S2.2.4:T4 [NG] — NG-Auth & NG-Tenant: deleteDoctor denies unauthorized callers and cross-clinic targets", async () => {
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase({
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Protected" }],
     });
-    await expect(deleteDoctor(DOC_A1)).rejects.toThrow("Unauthorized");
+    await expect(callAction(deleteDoctor(DOC_A1))).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.doctors).toHaveLength(1);
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase({
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Protected" }],
     });
-    await expect(deleteDoctor(DOC_A1)).rejects.toThrow(
+    await expect(callAction(deleteDoctor(DOC_A1))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
     expect(adminDb.tables.doctors).toHaveLength(1);
@@ -1027,7 +1029,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. Protected" }],
     });
-    await expect(deleteDoctor(DOC_A1)).rejects.toThrow(
+    await expect(callAction(deleteDoctor(DOC_A1))).rejects.toThrow(
       'You do not have permission ("doctor.delete") to perform this action.',
     );
     expect(viewOnlyDb.tables.doctors).toHaveLength(1);
@@ -1037,7 +1039,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctors: [{ id: DOC_B1, clinic_id: CLINIC_B, name: "Dr. Foreign" }],
       doctor_branches: [{ id: ASSIGN_B1, clinic_id: CLINIC_B, doctor_id: DOC_B1, branch_id: BRANCH_B1 }],
     });
-    await expect(deleteDoctor(DOC_B1)).rejects.toThrow("Doctor not found.");
+    await expect(callAction(deleteDoctor(DOC_B1))).rejects.toThrow("Doctor not found.");
     expect(tenantDb.tables.doctors).toHaveLength(1);
     expect(tenantDb.tables.doctor_branches).toHaveLength(1);
   });
@@ -1064,14 +1066,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_branch_services: [],
     });
 
-    await saveDoctorEdit(
+    await callAction(saveDoctorEdit(
       makeValidSaveInput({
         schedules: [
           { branchId: BRANCH_A1, rules: [] },
           { branchId: BRANCH_A2, rules: [{ id: "r2", selectedDays: ["tuesday"], startTime: "09:00", endTime: "13:00" }] },
         ],
       }),
-    );
+    ));
 
     const remainingBranches = db.tables.doctor_branches.map((row) => row.branch_id).sort();
     expect(remainingBranches).toEqual([BRANCH_A1, BRANCH_A2].sort());
@@ -1090,7 +1092,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_branch_services: [],
     });
 
-    await saveDoctorEdit(makeValidSaveInput({ schedules: [], assignments: [] }));
+    await callAction(saveDoctorEdit(makeValidSaveInput({ schedules: [], assignments: [] })));
     expect(db.tables.doctor_branches).toHaveLength(0);
   });
 
@@ -1107,22 +1109,22 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [
             { branchId: BRANCH_A1, rules: [] },
             { branchId: BRANCH_A1, rules: [] },
           ],
         }),
-      ),
+      )),
     ).rejects.toThrow("A branch has been assigned more than once.");
 
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [{ branchId: BRANCH_B1, rules: [] }],
         }),
-      ),
+      )),
     ).rejects.toThrow("One or more selected branches are invalid.");
 
     installInMemorySupabase(
@@ -1133,7 +1135,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       { errors: { "branches:select": "branch lookup error" } },
     );
     await expect(
-      saveDoctorEdit(makeValidSaveInput({ schedules: [{ branchId: BRANCH_A1, rules: [] }] })),
+      callAction(saveDoctorEdit(makeValidSaveInput({ schedules: [{ branchId: BRANCH_A1, rules: [] }] }))),
     ).rejects.toThrow("Failed to validate branches: branch lookup error");
   });
 
@@ -1143,14 +1145,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_branches: [{ id: ASSIGN_A1, clinic_id: CLINIC_A, doctor_id: DOC_A1, branch_id: BRANCH_A1 }],
     });
 
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase(seedBranchState());
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow("Unauthorized");
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput()))).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.doctor_branches).toHaveLength(1);
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase(seedBranchState());
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput()))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
     expect(adminDb.tables.doctor_branches).toHaveLength(1);
@@ -1160,7 +1162,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
       ...seedBranchState(),
     });
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput()))).rejects.toThrow(
       'You do not have permission ("doctor.update") to perform this action.',
     );
     expect(viewOnlyDb.tables.doctor_branches).toHaveLength(1);
@@ -1199,7 +1201,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         },
         { errors: c.errors },
       );
-      await expect(saveDoctorEdit(makeValidSaveInput({ schedules: c.schedules }))).rejects.toThrow(c.callErrorMatch);
+      await expect(callAction(saveDoctorEdit(makeValidSaveInput({ schedules: c.schedules })))).rejects.toThrow(c.callErrorMatch);
     }
 
     let selectCount = 0;
@@ -1221,7 +1223,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
     );
     await expect(
-      saveDoctorEdit(makeValidSaveInput({ schedules: [{ branchId: BRANCH_A1, rules: [] }] })),
+      callAction(saveDoctorEdit(makeValidSaveInput({ schedules: [{ branchId: BRANCH_A1, rules: [] }] }))),
     ).rejects.toThrow("Failed to reload doctor branches: reload fail");
   });
 
@@ -1248,7 +1250,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_branch_services: [],
     });
 
-    await saveDoctorEdit(
+    await callAction(saveDoctorEdit(
       makeValidSaveInput({
         schedules: [
           {
@@ -1264,7 +1266,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
           },
         ],
       }),
-    );
+    ));
 
     expect(db.tables.doctor_working_hours.some((row) => row.id === "old-h")).toBe(false);
     expect(db.tables.doctor_working_hours).toHaveLength(4);
@@ -1293,7 +1295,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_unavailable_times: [],
     });
 
-    const data = await getDoctorEditData(DOC_A1);
+    const data = await callAction(getDoctorEditData(DOC_A1));
     expect(data.schedules).toEqual([
       {
         branchId: BRANCH_A1,
@@ -1356,7 +1358,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctors: [{ id: DOC_A1, clinic_id: CLINIC_A, name: "Dr. A1", specialty: "Gen", email: "a@t.com", status: "Active" }],
     });
 
-    await expect(saveDoctorEdit(makeValidSaveInput({ schedules }))).rejects.toThrow(expected);
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput({ schedules })))).rejects.toThrow(expected);
   });
 
   it("S2.2.6:T16 [NG] — saveDoctorEdit propagates doctor_working_hours delete and insert DB errors", async () => {
@@ -1370,7 +1372,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       { errors: { "doctor_working_hours:delete": "del hours fail" } },
     );
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput()))).rejects.toThrow(
       "Failed to update working hours: del hours fail",
     );
 
@@ -1383,7 +1385,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       { errors: { "doctor_working_hours:insert": "ins hours fail" } },
     );
-    await expect(saveDoctorEdit(makeValidSaveInput())).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(makeValidSaveInput()))).rejects.toThrow(
       "Failed to save working hours: ins hours fail",
     );
   });
@@ -1396,13 +1398,13 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_unavailable_times: [],
     });
 
-    const createdId = await saveDoctorUnavailableTime(DOC_A1, {
+    const createdId = await callAction(saveDoctorUnavailableTime(DOC_A1, {
       startDate: "2026-12-25",
       endDate: "2026-12-26",
       startTime: "09:00",
       endTime: "17:00",
       reason: "  Holiday break  ",
-    });
+    }));
 
     expect(createdId).toBeTruthy();
     expect(db.tables.doctor_unavailable_times).toHaveLength(1);
@@ -1413,14 +1415,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
     expect(revalidatePath).toHaveBeenCalledWith(`/doctors/${DOC_A1}/edit`);
 
-    const updatedId = await saveDoctorUnavailableTime(DOC_A1, {
+    const updatedId = await callAction(saveDoctorUnavailableTime(DOC_A1, {
       id: createdId,
       startDate: "2026-12-27",
       endDate: "2026-12-27",
       startTime: "10:00",
       endTime: "14:00",
       reason: "  Medical conference  ",
-    });
+    }));
     expect(updatedId).toBe(createdId);
     expect(db.tables.doctor_unavailable_times[0]).toMatchObject({
       start_date: "2026-12-27",
@@ -1464,7 +1466,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_unavailable_times: [],
     });
 
-    await expect(saveDoctorUnavailableTime(DOC_A1, input)).rejects.toThrow(expected);
+    await expect(callAction(saveDoctorUnavailableTime(DOC_A1, input))).rejects.toThrow(expected);
   });
 
   it("S2.2.6:T17 [NG] — saveDoctorUnavailableTime rejects missing target id and DB insert errors", async () => {
@@ -1476,14 +1478,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      saveDoctorUnavailableTime(DOC_A1, {
+      callAction(saveDoctorUnavailableTime(DOC_A1, {
         id: UNAVAIL_A1,
         startDate: "2026-12-25",
         endDate: "2026-12-25",
         startTime: "09:00",
         endTime: "12:00",
         reason: "Missing row",
-      }),
+      })),
     ).rejects.toThrow("Unavailable time not found.");
 
     installInMemorySupabase(
@@ -1494,13 +1496,13 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       { errors: { "doctor_unavailable_times:insert": "insert fail" } },
     );
     await expect(
-      saveDoctorUnavailableTime(DOC_A1, {
+      callAction(saveDoctorUnavailableTime(DOC_A1, {
         startDate: "2026-12-25",
         endDate: "2026-12-25",
         startTime: "09:00",
         endTime: "12:00",
         reason: "Leave",
-      }),
+      })),
     ).rejects.toThrow("Failed to add unavailable time: insert fail");
   });
 
@@ -1514,7 +1516,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    await deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1);
+    await callAction(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1));
     expect(db.tables.doctor_unavailable_times).toHaveLength(0);
     expect(revalidatePath).toHaveBeenCalledWith(`/doctors/${DOC_A1}/edit`);
   });
@@ -1534,19 +1536,19 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase(seedUnavailState());
-    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow("Unauthorized");
-    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow("Unauthorized");
+    await expect(callAction(saveDoctorUnavailableTime(DOC_A1, validInput))).rejects.toThrow("NEXT_REDIRECT");
+    await expect(callAction(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1))).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.doctor_unavailable_times).toHaveLength(1);
     expect(unauthDb.tables.doctor_unavailable_times[0].reason).toBe("Keep");
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase(seedUnavailState());
-    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow(
+    await expect(callAction(saveDoctorUnavailableTime(DOC_A1, validInput))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
-    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow(
+    await expect(callAction(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
     expect(adminDb.tables.doctor_unavailable_times).toHaveLength(1);
@@ -1557,10 +1559,10 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
       ...seedUnavailState(),
     });
-    await expect(saveDoctorUnavailableTime(DOC_A1, validInput)).rejects.toThrow(
+    await expect(callAction(saveDoctorUnavailableTime(DOC_A1, validInput))).rejects.toThrow(
       'You do not have permission ("doctor.update") to perform this action.',
     );
-    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1)).rejects.toThrow(
+    await expect(callAction(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_A1))).rejects.toThrow(
       'You do not have permission ("doctor.update") to perform this action.',
     );
     expect(viewOnlyDb.tables.doctor_unavailable_times).toHaveLength(1);
@@ -1581,19 +1583,19 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      saveDoctorUnavailableTime(DOC_B1, {
+      callAction(saveDoctorUnavailableTime(DOC_B1, {
         startDate: "2026-12-25",
         endDate: "2026-12-25",
         startTime: "09:00",
         endTime: "12:00",
         reason: "Cross",
-      }),
+      })),
     ).rejects.toThrow("Doctor not found or you do not have permission to edit it.");
 
-    await expect(deleteDoctorUnavailableTime(DOC_B1, UNAVAIL_B1)).rejects.toThrow(
+    await expect(callAction(deleteDoctorUnavailableTime(DOC_B1, UNAVAIL_B1))).rejects.toThrow(
       "Doctor not found or you do not have permission to edit it.",
     );
-    await expect(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_B1)).rejects.toThrow(
+    await expect(callAction(deleteDoctorUnavailableTime(DOC_A1, UNAVAIL_B1))).rejects.toThrow(
       "Unavailable time not found.",
     );
     expect(db.tables.doctor_unavailable_times).toHaveLength(1);
@@ -1623,7 +1625,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       doctor_unavailable_times: [],
     });
 
-    const data = await getDoctorEditData(DOC_A1);
+    const data = await callAction(getDoctorEditData(DOC_A1));
     expect(data.services).toEqual([
       { id: SERVICE_A2, name: "Checkup", defaultPrice: 500, defaultDuration: 20 },
       { id: SERVICE_A1, name: "Consult", defaultPrice: 850, defaultDuration: 30 },
@@ -1651,7 +1653,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    await saveDoctorEdit(
+    await callAction(saveDoctorEdit(
       makeValidSaveInput({
         schedules: [{ branchId: BRANCH_A1, rules: [] }],
         assignments: [
@@ -1659,7 +1661,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
           { branchId: BRANCH_A1, serviceId: SERVICE_A2, assigned: false, priceOverride: "", durationOverride: "" },
         ],
       }),
-    );
+    ));
 
     expect(db.tables.doctor_branch_services).toHaveLength(1);
     expect(db.tables.doctor_branch_services[0]).toMatchObject({
@@ -1669,14 +1671,14 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       duration_override: 45,
     });
 
-    await saveDoctorEdit(
+    await callAction(saveDoctorEdit(
       makeValidSaveInput({
         schedules: [{ branchId: BRANCH_A1, rules: [] }],
         assignments: [
           { branchId: BRANCH_A1, serviceId: SERVICE_A1, assigned: true, priceOverride: "1250.5", durationOverride: "" },
         ],
       }),
-    );
+    ));
     expect(db.tables.doctor_branch_services[0]).toMatchObject({
       price_override: 1250.5,
       duration_override: null,
@@ -1697,21 +1699,21 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [{ branchId: BRANCH_A1, rules: [] }],
           assignments: [{ branchId: BRANCH_A1, serviceId: SERVICE_B1, assigned: true, priceOverride: "", durationOverride: "" }],
         }),
-      ),
+      )),
     ).rejects.toThrow("One or more selected services are invalid.");
 
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [],
           assignments: [{ branchId: BRANCH_A1, serviceId: SERVICE_A1, assigned: true, priceOverride: "", durationOverride: "" }],
         }),
-      ),
+      )),
     ).rejects.toThrow("A service is assigned to a branch that is not selected.");
 
     installInMemorySupabase(
@@ -1723,12 +1725,12 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       { errors: { "services:select": "svc lookup fail" } },
     );
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [{ branchId: BRANCH_A1, rules: [] }],
           assignments: [{ branchId: BRANCH_A1, serviceId: SERVICE_A1, assigned: true, priceOverride: "", durationOverride: "" }],
         }),
-      ),
+      )),
     ).rejects.toThrow("Failed to validate services: svc lookup fail");
   });
 
@@ -1774,12 +1776,12 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
     });
 
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [{ branchId: BRANCH_A1, rules: [] }],
           assignments: [assignment],
         }),
-      ),
+      )),
     ).rejects.toThrow(expected);
   });
 
@@ -1796,12 +1798,12 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       { errors: { "doctor_branch_services:delete": "del svc fail" } },
     );
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [{ branchId: BRANCH_A1, rules: [] }],
           assignments: [{ branchId: BRANCH_A1, serviceId: SERVICE_A1, assigned: true, priceOverride: "", durationOverride: "" }],
         }),
-      ),
+      )),
     ).rejects.toThrow("Failed to update service assignments: del svc fail");
 
     installInMemorySupabase(
@@ -1815,12 +1817,12 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       { errors: { "doctor_branch_services:insert": "ins svc fail" } },
     );
     await expect(
-      saveDoctorEdit(
+      callAction(saveDoctorEdit(
         makeValidSaveInput({
           schedules: [{ branchId: BRANCH_A1, rules: [] }],
           assignments: [{ branchId: BRANCH_A1, serviceId: SERVICE_A1, assigned: true, priceOverride: "", durationOverride: "" }],
         }),
-      ),
+      )),
     ).rejects.toThrow("Failed to save service assignments: ins svc fail");
   });
 
@@ -1839,15 +1841,15 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ],
     });
 
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase(seedAssignmentState());
-    await expect(saveDoctorEdit(payload)).rejects.toThrow("Unauthorized");
+    await expect(callAction(saveDoctorEdit(payload))).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.doctor_branch_services).toHaveLength(1);
     expect(unauthDb.tables.doctor_branch_services[0].price_override).toBe(500);
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase(seedAssignmentState());
-    await expect(saveDoctorEdit(payload)).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(payload))).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
     expect(adminDb.tables.doctor_branch_services).toHaveLength(1);
@@ -1858,7 +1860,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"], ROLE_LIMITED),
       ...seedAssignmentState(),
     });
-    await expect(saveDoctorEdit(payload)).rejects.toThrow(
+    await expect(callAction(saveDoctorEdit(payload))).rejects.toThrow(
       'You do not have permission ("doctor.update") to perform this action.',
     );
     expect(viewOnlyDb.tables.doctor_branch_services).toHaveLength(1);
@@ -1882,48 +1884,48 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         { id: PLAN_UNLIMITED, max_doctors: -1 },
       ],
     });
-    expect(await getDoctorLimit()).toBe(5);
+    expect(await callAction(getDoctorLimit())).toBe(5);
 
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       clinics: [{ id: CLINIC_A, status: "active", subscription_plan_id: PLAN_UNLIMITED }],
       subscription_plans: [{ id: PLAN_UNLIMITED, max_doctors: -1 }],
     });
-    expect(await getDoctorLimit()).toBe(-1);
+    expect(await callAction(getDoctorLimit())).toBe(-1);
 
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       clinics: [{ id: CLINIC_A, status: "active", subscription_plan_id: null }],
       subscription_plans: [],
     });
-    expect(await getDoctorLimit()).toBe(0);
+    expect(await callAction(getDoctorLimit())).toBe(0);
 
     installInMemorySupabase({
       ...makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
       clinics: [{ id: CLINIC_A, status: "active", subscription_plan_id: PLAN_NULL_LIMIT }],
       subscription_plans: [{ id: PLAN_NULL_LIMIT, max_doctors: null }],
     });
-    expect(await getDoctorLimit()).toBe(0);
+    expect(await callAction(getDoctorLimit())).toBe(0);
   });
 
   it("S2.2.8:T2 [NG] — NG-Auth: getDoctorLimit rejects unauthenticated, platform_admin, and callers lacking doctor.view", async () => {
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("Unauthorized"));
-    await expect(getDoctorLimit()).rejects.toThrow("Unauthorized");
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
+    await expect(callAction(getDoctorLimit())).rejects.toThrow("NEXT_REDIRECT");
 
     mockPlatformAdminContext();
     installInMemorySupabase({});
-    await expect(getDoctorLimit()).rejects.toThrow(
+    await expect(callAction(getDoctorLimit())).rejects.toThrow(
       "You are not authorized to perform this action.",
     );
 
     mockStaffContext();
     installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["branch.view"], ROLE_LIMITED));
-    await expect(getDoctorLimit()).rejects.toThrow(
+    await expect(callAction(getDoctorLimit())).rejects.toThrow(
       'You do not have permission ("doctor.view") to perform this action.',
     );
   });
 
-  it("S2.2.8:T3 [NG] — getDoctorLimit throws raw error message on clinics or subscription_plans lookup failure", async () => {
+  it("S2.2.8:T3 [NG] — getDoctorLimit hides raw clinics or subscription_plans lookup errors behind the generic message", async () => {
     mockStaffContext();
     installInMemorySupabase(
       makePermissionTables(STAFF_A, CLINIC_A, ["doctor.view"]),
@@ -1936,7 +1938,7 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
         },
       },
     );
-    await expect(getDoctorLimit()).rejects.toThrow("clinic plan err");
+    await expect(callAction(getDoctorLimit())).rejects.toThrow(new Error(DEFAULT_ACTION_ERROR_MESSAGE));
 
     installInMemorySupabase(
       {
@@ -1945,6 +1947,6 @@ describe("F2.2 Doctors Server Actions characterization tests", () => {
       },
       { errors: { "subscription_plans:select": "plan lookup err" } },
     );
-    await expect(getDoctorLimit()).rejects.toThrow("plan lookup err");
+    await expect(callAction(getDoctorLimit())).rejects.toThrow(new Error(DEFAULT_ACTION_ERROR_MESSAGE));
   });
 });

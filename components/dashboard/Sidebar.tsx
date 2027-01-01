@@ -18,6 +18,7 @@ import {
   Users,
   Mail,
   ShieldCheck,
+  History,
 } from "lucide-react";
 
 import { DashboardStaff } from "./DashboardLayoutClient";
@@ -106,6 +107,12 @@ const bottomNavigation: NavigationItem[] = [
         href: "/settings/email-templates",
         icon: Mail,
         requiredPermission: ROUTE_VIEW_PERMISSIONS["/settings/email-templates"],
+      },
+      {
+        label: "Audit Logs",
+        href: "/settings/audit-logs",
+        icon: History,
+        requiredPermission: ROUTE_VIEW_PERMISSIONS["/settings/audit-logs"],
       },
     ],
   },

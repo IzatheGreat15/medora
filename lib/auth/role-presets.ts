@@ -38,6 +38,7 @@ export const ROLE_PRESETS: readonly RolePreset[] = [
       "email_template.update",
       "clinic_settings.view",
       "clinic_settings.update",
+      "audit_log.view",
     ],
   },
   {

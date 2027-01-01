@@ -19,6 +19,7 @@ import {
   type ServiceStatus,
 } from "@/app/(dashboard)/services/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction, nextRedirectError } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-4111-8111-111111111111";
 const CLINIC_B = "22222222-2222-4222-8222-222222222222";
@@ -117,7 +118,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       clinic_id: CLINIC_B,
     } as ServiceInput;
 
-    const first = await createService(payloadWithExtra);
+    const first = await callAction(createService(payloadWithExtra));
     expect(first).toMatchObject({
       clinic_id: CLINIC_A,
       name: "General Consultation",
@@ -128,11 +129,11 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       updated_by: STAFF_A,
     });
 
-    const maxBoundary = await createService({
+    const maxBoundary = await callAction(createService({
       name: "A".repeat(100),
       duration: 1440,
       rate: 99999999.99,
-    });
+    }));
     expect(maxBoundary).toMatchObject({
       duration: 1440,
       rate: 99999999.99,
@@ -160,20 +161,20 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [],
     });
 
-    await expect(createService(input)).rejects.toThrow(expected);
+    await expect(callAction(createService(input))).rejects.toThrow(expected);
     expect(db.tables.services).toHaveLength(0);
   });
 
   it("S2.3.1:T3 [NG] — NG-Auth: createService enforces three-way auth outcome (unauthenticated redirect, platform_admin, missing service.create)", async () => {
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     await expect(
-      createService({ name: "Consult", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("NEXT_REDIRECT");
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase({ services: [] });
     await expect(
-      createService({ name: "Consult", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("You are not authorized to manage services.");
     expect(adminDb.tables.services).toHaveLength(0);
 
@@ -183,7 +184,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [],
     });
     await expect(
-      createService({ name: "Consult", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow('You do not have permission ("service.create") to perform this action.');
     expect(limitedDb.tables.services).toHaveLength(0);
   });
@@ -199,7 +200,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
     );
 
     await expect(
-      createService({ name: "Consult", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("Something went wrong while saving services. Please try again.");
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -252,7 +253,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ],
     });
 
-    const list = await getServices();
+    const list = await callAction(getServices());
     expect(list).toHaveLength(2);
     expect(list.map((s) => s.id)).toEqual([SVC_A2, SVC_A1]);
     expect(list[1].duration).toBe(30);
@@ -266,20 +267,20 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       { errors: { "services:select": "connection dropped" } },
     );
 
-    await expect(getServices()).rejects.toThrow("Unable to load services.");
+    await expect(callAction(getServices())).rejects.toThrow("Unable to load services.");
   });
 
   it("S2.3.2:T3 [NG] — NG-Auth: getServices enforces three-way auth outcome", async () => {
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
-    await expect(getServices()).rejects.toThrow("NEXT_REDIRECT");
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
+    await expect(callAction(getServices())).rejects.toThrow("NEXT_REDIRECT");
 
     mockPlatformAdminContext();
     installInMemorySupabase({ services: [] });
-    await expect(getServices()).rejects.toThrow("You are not authorized to manage services.");
+    await expect(callAction(getServices())).rejects.toThrow("You are not authorized to manage services.");
 
     mockStaffContext();
     installInMemorySupabase(makePermissionTables(STAFF_A, CLINIC_A, ["branch.view"], ROLE_VIEW_ONLY));
-    await expect(getServices()).rejects.toThrow(
+    await expect(callAction(getServices())).rejects.toThrow(
       'You do not have permission ("service.view") to perform this action.',
     );
   });
@@ -308,11 +309,11 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ],
     });
 
-    const updated = await updateService(SVC_A1, {
+    const updated = await callAction(updateService(SVC_A1, {
       name: "  Updated Consult  ",
       duration: 60,
       rate: 1500,
-    });
+    }));
 
     expect(updated).toMatchObject({
       id: SVC_A1,
@@ -338,7 +339,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Original", duration: 30, rate: 500, status: "Active" }],
     });
 
-    await expect(updateService(serviceId, input)).rejects.toThrow(expected);
+    await expect(callAction(updateService(serviceId, input))).rejects.toThrow(expected);
   });
 
   it("S2.3.3:T3 [NG] — updateService propagates lookup and update database errors", async () => {
@@ -348,7 +349,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       { errors: { "services:select": "lookup failed" } },
     );
     await expect(
-      updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 }),
+      callAction(updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("Unable to validate the service.");
 
     installInMemorySupabase(
@@ -359,7 +360,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       { errors: { "services:update": { code: "50000", message: "write err" } } },
     );
     await expect(
-      updateService(SVC_A1, { name: "Consult", duration: 45, rate: 600 }),
+      callAction(updateService(SVC_A1, { name: "Consult", duration: 45, rate: 600 })),
     ).rejects.toThrow("Something went wrong while saving services. Please try again.");
   });
 
@@ -368,17 +369,17 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Original", duration: 30, rate: 500, status: "Active" }],
     });
 
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase(seedService());
     await expect(
-      updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 }),
+      callAction(updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.services[0].name).toBe("Original");
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase(seedService());
     await expect(
-      updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 }),
+      callAction(updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("You are not authorized to manage services.");
     expect(adminDb.tables.services[0].name).toBe("Original");
 
@@ -388,7 +389,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ...seedService(),
     });
     await expect(
-      updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 }),
+      callAction(updateService(SVC_A1, { name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow('You do not have permission ("service.update") to perform this action.');
     expect(viewOnlyDb.tables.services[0].name).toBe("Original");
   });
@@ -401,10 +402,10 @@ describe("F2.3 Services Server Actions characterization tests", () => {
     });
 
     await expect(
-      updateService(SVC_B1, { name: "Hijacked", duration: 45, rate: 1 }),
+      callAction(updateService(SVC_B1, { name: "Hijacked", duration: 45, rate: 1 })),
     ).rejects.toThrow("Service not found or you are not authorized to edit it.");
     await expect(
-      updateService(SVC_A1, { name: "Missing", duration: 45, rate: 1 }),
+      callAction(updateService(SVC_A1, { name: "Missing", duration: 45, rate: 1 })),
     ).rejects.toThrow("Service not found or you are not authorized to edit it.");
     expect(db.tables.services[0].name).toBe("Foreign Svc");
   });
@@ -420,10 +421,10 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Consult", duration: 30, rate: 500, status: "Active" }],
     });
 
-    await setServiceStatus(SVC_A1, "Inactive");
+    await callAction(setServiceStatus(SVC_A1, "Inactive"));
     expect(db.tables.services[0]).toMatchObject({ status: "Inactive", updated_by: STAFF_A });
 
-    await setServiceStatus(SVC_A1, "Active");
+    await callAction(setServiceStatus(SVC_A1, "Active"));
     expect(db.tables.services[0]).toMatchObject({ status: "Active", updated_by: STAFF_A });
     expect(revalidatePath).toHaveBeenCalledTimes(2);
   });
@@ -435,9 +436,9 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Consult", status: "Active" }],
     });
 
-    await expect(setServiceStatus("", "Inactive")).rejects.toThrow("Invalid service ID.");
+    await expect(callAction(setServiceStatus("", "Inactive"))).rejects.toThrow("Invalid service ID.");
     await expect(
-      setServiceStatus(SVC_A1, "Archived" as unknown as ServiceStatus),
+      callAction(setServiceStatus(SVC_A1, "Archived" as unknown as ServiceStatus)),
     ).rejects.toThrow("Invalid service status.");
   });
 
@@ -451,7 +452,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       { errors: { "services:update": "status write failed" } },
     );
 
-    await expect(setServiceStatus(SVC_A1, "Inactive")).rejects.toThrow(
+    await expect(callAction(setServiceStatus(SVC_A1, "Inactive"))).rejects.toThrow(
       "Unable to update service status.",
     );
   });
@@ -461,14 +462,14 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Consult", duration: 30, rate: 500, status: "Active" }],
     });
 
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase(seedService());
-    await expect(setServiceStatus(SVC_A1, "Inactive")).rejects.toThrow("NEXT_REDIRECT");
+    await expect(callAction(setServiceStatus(SVC_A1, "Inactive"))).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.services[0].status).toBe("Active");
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase(seedService());
-    await expect(setServiceStatus(SVC_A1, "Inactive")).rejects.toThrow(
+    await expect(callAction(setServiceStatus(SVC_A1, "Inactive"))).rejects.toThrow(
       "You are not authorized to manage services.",
     );
     expect(adminDb.tables.services[0].status).toBe("Active");
@@ -478,7 +479,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY),
       ...seedService(),
     });
-    await expect(setServiceStatus(SVC_A1, "Inactive")).rejects.toThrow(
+    await expect(callAction(setServiceStatus(SVC_A1, "Inactive"))).rejects.toThrow(
       'You do not have permission ("service.update") to perform this action.',
     );
     expect(viewOnlyDb.tables.services[0].status).toBe("Active");
@@ -491,7 +492,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_B1, clinic_id: CLINIC_B, name: "Foreign", status: "Active" }],
     });
 
-    await expect(setServiceStatus(SVC_B1, "Inactive")).rejects.toThrow(
+    await expect(callAction(setServiceStatus(SVC_B1, "Inactive"))).rejects.toThrow(
       "Service not found or you are not authorized to update it.",
     );
     expect(db.tables.services[0].status).toBe("Active");
@@ -512,7 +513,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ],
     });
 
-    await deleteService(SVC_A1);
+    await callAction(deleteService(SVC_A1));
     expect(db.tables.services.map((s) => s.id)).toEqual([SVC_A2, SVC_B1]);
     expect(revalidatePath).toHaveBeenCalledWith("/services");
   });
@@ -523,7 +524,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["service.delete"]),
       services: [],
     });
-    await expect(deleteService("")).rejects.toThrow("Invalid service ID.");
+    await expect(callAction(deleteService(""))).rejects.toThrow("Invalid service ID.");
 
     installInMemorySupabase(
       {
@@ -532,7 +533,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       },
       { errors: { "services:delete": "FK violation" } },
     );
-    await expect(deleteService(SVC_A1)).rejects.toThrow(
+    await expect(callAction(deleteService(SVC_A1))).rejects.toThrow(
       "Unable to delete this service. It may be referenced by existing records.",
     );
   });
@@ -542,14 +543,14 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_A1, clinic_id: CLINIC_A, name: "Consult", duration: 30, rate: 500, status: "Active" }],
     });
 
-    vi.mocked(getCurrentStaff).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    vi.mocked(getCurrentStaff).mockRejectedValue(nextRedirectError("/login"));
     const unauthDb = installInMemorySupabase(seedService());
-    await expect(deleteService(SVC_A1)).rejects.toThrow("NEXT_REDIRECT");
+    await expect(callAction(deleteService(SVC_A1))).rejects.toThrow("NEXT_REDIRECT");
     expect(unauthDb.tables.services).toHaveLength(1);
 
     mockPlatformAdminContext();
     const adminDb = installInMemorySupabase(seedService());
-    await expect(deleteService(SVC_A1)).rejects.toThrow(
+    await expect(callAction(deleteService(SVC_A1))).rejects.toThrow(
       "You are not authorized to manage services.",
     );
     expect(adminDb.tables.services).toHaveLength(1);
@@ -559,7 +560,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ...makePermissionTables(STAFF_A, CLINIC_A, ["service.view"], ROLE_VIEW_ONLY),
       ...seedService(),
     });
-    await expect(deleteService(SVC_A1)).rejects.toThrow(
+    await expect(callAction(deleteService(SVC_A1))).rejects.toThrow(
       'You do not have permission ("service.delete") to perform this action.',
     );
     expect(viewOnlyDb.tables.services).toHaveLength(1);
@@ -572,10 +573,10 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       services: [{ id: SVC_B1, clinic_id: CLINIC_B, name: "Foreign" }],
     });
 
-    await expect(deleteService(SVC_B1)).rejects.toThrow(
+    await expect(callAction(deleteService(SVC_B1))).rejects.toThrow(
       "Service not found or you are not authorized to delete it.",
     );
-    await expect(deleteService(SVC_A1)).rejects.toThrow(
+    await expect(callAction(deleteService(SVC_A1))).rejects.toThrow(
       "Service not found or you are not authorized to delete it.",
     );
     expect(db.tables.services).toHaveLength(1);
@@ -595,18 +596,18 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       ],
     });
 
-    const recased = await updateService(SVC_A1, {
+    const recased = await callAction(updateService(SVC_A1, {
       name: "consultation",
       duration: 30,
       rate: 500,
-    });
+    }));
     expect(recased.name).toBe("consultation");
 
-    const crossClinicSame = await createService({
+    const crossClinicSame = await callAction(createService({
       name: "Shared Service",
       duration: 45,
       rate: 700,
-    });
+    }));
     expect(crossClinicSame.clinic_id).toBe(CLINIC_A);
     expect(crossClinicSame.name).toBe("Shared Service");
     expect(db.tables.services).toHaveLength(3);
@@ -623,11 +624,11 @@ describe("F2.3 Services Server Actions characterization tests", () => {
     });
 
     await expect(
-      createService({ name: "  CONSULTATION  ", duration: 45, rate: 900 }),
+      callAction(createService({ name: "  CONSULTATION  ", duration: 45, rate: 900 })),
     ).rejects.toThrow("A service with this name already exists.");
 
     await expect(
-      updateService(SVC_A1, { name: "follow-up", duration: 30, rate: 500 }),
+      callAction(updateService(SVC_A1, { name: "follow-up", duration: 30, rate: 500 })),
     ).rejects.toThrow("A service with this name already exists.");
   });
 
@@ -638,7 +639,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       { errors: { "services:select": "ilike err" } },
     );
     await expect(
-      createService({ name: "Consult", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("Unable to validate the service name.");
 
     installInMemorySupabase(
@@ -649,7 +650,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       { errors: { "services:insert": { code: "23505", message: "services_clinic_name_unique" } } },
     );
     await expect(
-      createService({ name: "Race Consult", duration: 30, rate: 500 }),
+      callAction(createService({ name: "Race Consult", duration: 30, rate: 500 })),
     ).rejects.toThrow("A service with this name already exists.");
 
     let svcSelectCount = 0;
@@ -669,7 +670,7 @@ describe("F2.3 Services Server Actions characterization tests", () => {
       },
     );
     await expect(
-      updateService(SVC_A1, { name: "New", duration: 30, rate: 500 }),
+      callAction(updateService(SVC_A1, { name: "New", duration: 30, rate: 500 })),
     ).rejects.toThrow("Unable to validate the service name.");
   });
 });

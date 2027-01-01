@@ -20,6 +20,7 @@ import {
 } from "@/app/(dashboard)/bookings/actions";
 import { getPublicBookingOptions } from "@/app/book-an-appointment/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const STAFF_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -134,10 +135,10 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
       ...createBookingSeedTables(),
     });
 
-    const list = await getClinicBookings();
+    const list = await callAction(getClinicBookings());
     expect(list).toHaveLength(1);
 
-    const created = await createBooking({
+    const created = await callAction(createBooking({
       branchId: BRANCH_1,
       date: "2030-01-03",
       services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "10:00 AM" }],
@@ -147,11 +148,11 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
         phone: "09170001111",
         notes: "",
       },
-    });
+    }));
     expect(created.success).toBe(true);
     expect(db.tables.bookings).toHaveLength(2);
 
-    const updated = await updatePendingBooking({
+    const updated = await callAction(updatePendingBooking({
       bookingId: BOOKING_1,
       branchId: BRANCH_1,
       date: "2030-01-03",
@@ -163,10 +164,10 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
         phone: "09171234567",
         notes: "",
       },
-    });
+    }));
     expect(updated.success).toBe(true);
 
-    await updateBookingStatus(BOOKING_1, "Approved");
+    await callAction(updateBookingStatus(BOOKING_1, "Approved"));
     expect(db.tables.bookings.find((b) => b.id === BOOKING_1)?.status).toBe("Approved");
   });
 
@@ -178,9 +179,9 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
       ...createBookingSeedTables(),
     });
 
-    await expect(getClinicBookings()).rejects.toThrow(/authorized|permission/i);
+    await expect(callAction(getClinicBookings())).rejects.toThrow(/authorized|permission/i);
     await expect(
-      createBooking({
+      callAction(createBooking({
         branchId: BRANCH_1,
         date: "2030-01-03",
         services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "10:00 AM" }],
@@ -190,10 +191,10 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
           phone: "09170001111",
           notes: "",
         },
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
     await expect(
-      updatePendingBooking({
+      callAction(updatePendingBooking({
         bookingId: BOOKING_1,
         branchId: BRANCH_1,
         date: "2030-01-03",
@@ -205,9 +206,9 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
           phone: "09171234567",
           notes: "",
         },
-      }),
+      })),
     ).rejects.toThrow(/authorized|permission/i);
-    await expect(updateBookingStatus(BOOKING_1, "Approved")).rejects.toThrow(
+    await expect(callAction(updateBookingStatus(BOOKING_1, "Approved"))).rejects.toThrow(
       /authorized|permission/i,
     );
     expect(db.tables.bookings).toHaveLength(1);
@@ -226,7 +227,7 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
     });
 
     await expect(
-      createBooking({
+      callAction(createBooking({
         branchId: BRANCH_1,
         date: "2030-01-03",
         services: [{ serviceId: SERVICE_1, doctorId: DOCTOR_1, time: "10:00 AM" }],
@@ -236,11 +237,11 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
           phone: "09170001111",
           notes: "",
         },
-      }),
+      })),
     ).rejects.toThrow(/booking\.create/);
 
     await expect(
-      updatePendingBooking({
+      callAction(updatePendingBooking({
         bookingId: BOOKING_1,
         branchId: BRANCH_1,
         date: "2030-01-03",
@@ -252,10 +253,10 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
           phone: "09171234567",
           notes: "",
         },
-      }),
+      })),
     ).rejects.toThrow(/booking\.update/);
 
-    await expect(updateBookingStatus(BOOKING_1, "Approved")).rejects.toThrow(
+    await expect(callAction(updateBookingStatus(BOOKING_1, "Approved"))).rejects.toThrow(
       /booking\.update/,
     );
     expect(db.tables.bookings).toHaveLength(1);
@@ -286,7 +287,7 @@ describe("Booking RBAC enforcement (S9.2.2)", () => {
       doctor_branch_services: [],
     });
 
-    const options = await getPublicBookingOptions(CLINIC_A);
+    const options = await callAction(getPublicBookingOptions(CLINIC_A));
     expect(options.clinicId).toBe(CLINIC_A);
     expect(options.branches).toHaveLength(1);
     expect(getCurrentStaff).not.toHaveBeenCalled();

@@ -9,6 +9,7 @@ export const ROUTE_VIEW_PERMISSIONS = {
   "/settings/staff": "staff.view",
   "/settings/roles": "role.view",
   "/settings/email-templates": "email_template.view",
+  "/settings/audit-logs": "audit_log.view",
 } as const satisfies Record<string, PermissionKey>;
 
 export type NavigationChildItem = {

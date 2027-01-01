@@ -8,6 +8,7 @@ import {
   saveDoctorUnavailableTime,
   type DoctorUnavailableTime as DoctorUnavailableTimeData,
 } from "./actions";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type UnavailableTimeRow = DoctorUnavailableTimeData & {
   rowKey: string;
@@ -82,14 +83,14 @@ export default function DoctorUnavailableTimes({
     updateRow(row.rowKey, { isSaving: true });
 
     try {
-      const id = await saveDoctorUnavailableTime(doctorId, {
+      const id = unwrapActionResult(await saveDoctorUnavailableTime(doctorId, {
         id: row.id || undefined,
         startDate: row.startDate,
         endDate: row.endDate,
         startTime: row.startTime,
         endTime: row.endTime,
         reason: row.reason,
-      });
+      }));
 
       setRows((current) =>
         current.map((item) =>
@@ -120,7 +121,7 @@ export default function DoctorUnavailableTimes({
     updateRow(row.rowKey, { isSaving: true });
 
     try {
-      await deleteDoctorUnavailableTime(doctorId, row.id);
+      unwrapActionResult(await deleteDoctorUnavailableTime(doctorId, row.id));
       setRows((current) =>
         current.filter((item) => item.rowKey !== row.rowKey),
       );

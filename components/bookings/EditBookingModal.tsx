@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import LoadingSpinner from "../shared/LoadingSpinner";
 import CustomSelect from "../shared/CustomSelect";
+import { unwrapActionResult } from "@/lib/actions/result";
 
 type Props = {
   booking: DashboardBooking | null;
@@ -171,7 +172,7 @@ export default function EditBookingModal({
 
     async function loadOptions() {
       try {
-        const result = await getBookingEditOptions();
+        const result = unwrapActionResult(await getBookingEditOptions());
 
         if (!active) return;
 
@@ -491,7 +492,7 @@ export default function EditBookingModal({
       const results = await Promise.all(
         completeSelections.map(async (selection) => {
           try {
-            const slots = await getPendingBookingEditSlots(
+            const slots = unwrapActionResult(await getPendingBookingEditSlots(
               slotRequest.bookingId,
               {
                 branchId: slotRequest.branchId,
@@ -499,7 +500,7 @@ export default function EditBookingModal({
                 doctorId: selection.doctorId,
                 date: slotRequest.date,
               },
-            );
+            ));
 
             return {
               serviceId: selection.serviceId,
@@ -622,15 +623,15 @@ export default function EditBookingModal({
       };
 
       if (booking) {
-        await updatePendingBooking({
+        unwrapActionResult(await updatePendingBooking({
           bookingId: booking.id,
           ...input,
           clinicEditReason: clinicEditReason.trim(),
-        });
+        }));
 
         onMessage("Booking updated successfully.", "success");
       } else {
-        await createBooking(input);
+        unwrapActionResult(await createBooking(input));
 
         onMessage("Booking created successfully.", "success");
       }

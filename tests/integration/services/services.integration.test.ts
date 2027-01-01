@@ -18,6 +18,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 describe("F2.3 Services integration characterization tests", () => {
   beforeEach(() => {
@@ -35,11 +36,11 @@ describe("F2.3 Services integration characterization tests", () => {
       await world.setStaffPermissions(["service.create"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      const created = await createService({
+      const created = await callAction(createService({
         name: "  Integ Ultrasound  ",
         duration: 45,
         rate: 1850.5,
-      });
+      }));
 
       expect(created).toMatchObject({
         clinic_id: world.clinicId,
@@ -89,7 +90,7 @@ describe("F2.3 Services integration characterization tests", () => {
         .eq("clinic_id", world.clinicId);
 
       await expect(
-        createService({ name: "Blocked Svc", duration: 30, rate: 500 }),
+        callAction(createService({ name: "Blocked Svc", duration: 30, rate: 500 })),
       ).rejects.toThrow(
         'You do not have permission ("service.create") to perform this action.',
       );
@@ -131,7 +132,7 @@ describe("F2.3 Services integration characterization tests", () => {
       await worldA.setStaffPermissions(["service.view"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
-      const list = await getServices();
+      const list = await callAction(getServices());
       expect(list[0].id).toBe(newerId);
       expect(list.some((s) => s.id === worldA.serviceId)).toBe(true);
       expect(list.some((s) => s.id === worldB.serviceId || s.clinic_id === worldB.clinicId)).toBe(false);
@@ -151,11 +152,11 @@ describe("F2.3 Services integration characterization tests", () => {
       await world.setStaffPermissions(["service.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      const updated = await updateService(world.serviceId, {
+      const updated = await callAction(updateService(world.serviceId, {
         name: "  Updated Integ Svc  ",
         duration: 60,
         rate: 1499.99,
-      });
+      }));
       expect(updated.name).toBe("Updated Integ Svc");
 
       const admin = createSupabaseAdmin();
@@ -196,7 +197,7 @@ describe("F2.3 Services integration characterization tests", () => {
         .single();
 
       await expect(
-        updateService(worldA.serviceId, { name: "Tampered", duration: 99, rate: 1 }),
+        callAction(updateService(worldA.serviceId, { name: "Tampered", duration: 99, rate: 1 })),
       ).rejects.toThrow("Service not found or you are not authorized to edit it.");
 
       const { data: after } = await admin
@@ -222,7 +223,7 @@ describe("F2.3 Services integration characterization tests", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
       const admin = createSupabaseAdmin();
 
-      await setServiceStatus(world.serviceId, "Inactive");
+      await callAction(setServiceStatus(world.serviceId, "Inactive"));
       const { data: inactiveRow } = await admin
         .from("services")
         .select("status, updated_by")
@@ -230,7 +231,7 @@ describe("F2.3 Services integration characterization tests", () => {
         .single();
       expect(inactiveRow).toEqual({ status: "Inactive", updated_by: world.staffId });
 
-      await setServiceStatus(world.serviceId, "Active");
+      await callAction(setServiceStatus(world.serviceId, "Active"));
       const { data: activeRow } = await admin
         .from("services")
         .select("status")
@@ -254,7 +255,7 @@ describe("F2.3 Services integration characterization tests", () => {
       await worldB.setStaffPermissions(["service.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
-      await expect(setServiceStatus(worldA.serviceId, "Inactive")).rejects.toThrow(
+      await expect(callAction(setServiceStatus(worldA.serviceId, "Inactive"))).rejects.toThrow(
         "Service not found or you are not authorized to update it.",
       );
 
@@ -293,7 +294,7 @@ describe("F2.3 Services integration characterization tests", () => {
       expect(preBranchSvc!.length).toBeGreaterThan(0);
       expect(preBookingSvc!.length).toBeGreaterThan(0);
 
-      await deleteService(world.serviceId);
+      await callAction(deleteService(world.serviceId));
 
       const [svcAfter, branchSvcAfter, bookingSvcAfter] = await Promise.all([
         admin.from("services").select("id").eq("id", world.serviceId),
@@ -320,7 +321,7 @@ describe("F2.3 Services integration characterization tests", () => {
       await worldB.setStaffPermissions(["service.delete"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
-      await expect(deleteService(worldA.serviceId)).rejects.toThrow(
+      await expect(callAction(deleteService(worldA.serviceId))).rejects.toThrow(
         "Service not found or you are not authorized to delete it.",
       );
 
@@ -349,25 +350,25 @@ describe("F2.3 Services integration characterization tests", () => {
       await worldB.setStaffPermissions(["service.create"]);
 
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
-      const recased = await updateService(worldA.serviceId, {
+      const recased = await callAction(updateService(worldA.serviceId, {
         name: worldA.serviceName.toLowerCase(),
         duration: 30,
         rate: 850,
-      });
+      }));
       expect(recased.name).toBe(worldA.serviceName.toLowerCase());
 
-      const dualA = await createService({
+      const dualA = await callAction(createService({
         name: "Consultation Dual",
         duration: 30,
         rate: 750,
-      });
+      }));
 
       vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
-      const dualB = await createService({
+      const dualB = await callAction(createService({
         name: "Consultation Dual",
         duration: 30,
         rate: 950,
-      });
+      }));
 
       expect(dualA.clinic_id).toBe(worldA.clinicId);
       expect(dualB.clinic_id).toBe(worldB.clinicId);
@@ -394,19 +395,19 @@ describe("F2.3 Services integration characterization tests", () => {
         .eq("clinic_id", world.clinicId);
 
       await expect(
-        createService({
+        callAction(createService({
           name: world.serviceName.toUpperCase(),
           duration: 30,
           rate: 600,
-        }),
+        })),
       ).rejects.toThrow("A service with this name already exists.");
 
       await expect(
-        updateService(world.deletableServiceId, {
+        callAction(updateService(world.deletableServiceId, {
           name: world.serviceName.toLowerCase(),
           duration: 30,
           rate: 600,
-        }),
+        })),
       ).rejects.toThrow("A service with this name already exists.");
 
       const { count: afterCount } = await admin

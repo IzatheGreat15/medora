@@ -34,7 +34,7 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
 
   it("S9.1.1:T11 [OK] — RolesSection renders role list, Branches matrix with Select All, own-clinic indicator, and dispatches create, edit, and delete actions", async () => {
     const user = userEvent.setup();
-    vi.mocked(roleActions.getClinicRoles).mockResolvedValue([
+    vi.mocked(roleActions.getClinicRoles).mockResolvedValue({ ok: true, data: [
       {
         id: "r1",
         clinic_id: "c1",
@@ -42,14 +42,14 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
         permissions: ["branch.view", "branch.update"],
         permissionCount: 2,
       },
-    ]);
-    vi.mocked(roleActions.createClinicRole).mockResolvedValue({
+    ] });
+    vi.mocked(roleActions.createClinicRole).mockResolvedValue({ ok: true, data: {
       id: "r2",
       name: "Branch Admin",
       clinic_id: "c1",
-    });
-    vi.mocked(roleActions.updateClinicRole).mockResolvedValue({ success: true });
-    vi.mocked(roleActions.deleteClinicRole).mockResolvedValue({ success: true });
+    } });
+    vi.mocked(roleActions.updateClinicRole).mockResolvedValue({ ok: true, data: { success: true } });
+    vi.mocked(roleActions.deleteClinicRole).mockResolvedValue({ ok: true, data: { success: true } });
 
     render(<RolesSection />);
 
@@ -113,7 +113,7 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
 
   it("S9.1.1:T12 [NG] — RolesSection shows inline validation error for empty role name and server duplicate-name rejection", async () => {
     const user = userEvent.setup();
-    vi.mocked(roleActions.getClinicRoles).mockResolvedValue([
+    vi.mocked(roleActions.getClinicRoles).mockResolvedValue({ ok: true, data: [
       {
         id: "r1",
         clinic_id: "c1",
@@ -121,9 +121,9 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
         permissions: ["branch.view"],
         permissionCount: 1,
       },
-    ]);
-    vi.mocked(roleActions.createClinicRole).mockRejectedValue(
-      new Error('A role named "Server Dup" already exists in this clinic.'),
+    ] });
+    vi.mocked(roleActions.createClinicRole).mockResolvedValue(
+      { ok: false, error: 'A role named "Server Dup" already exists in this clinic.' },
     );
 
     render(<RolesSection />);
@@ -150,7 +150,7 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
 
   it("S9.1.2:T7 [OK] — StaffSection displays assigned role badges and multi-role checkboxes in Add/Edit modal", async () => {
     const user = userEvent.setup();
-    vi.mocked(roleActions.getClinicRoles).mockResolvedValue([
+    vi.mocked(roleActions.getClinicRoles).mockResolvedValue({ ok: true, data: [
       {
         id: "r1",
         clinic_id: "c1",
@@ -165,8 +165,8 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
         permissions: ["branch.create"],
         permissionCount: 1,
       },
-    ]);
-    vi.mocked(staffActions.getClinicStaff).mockResolvedValue([
+    ] });
+    vi.mocked(staffActions.getClinicStaff).mockResolvedValue({ ok: true, data: [
       {
         id: "s1",
         first_name: "Elena",
@@ -177,7 +177,7 @@ describe("RBAC UI components (S9.1.1 & S9.1.2)", () => {
         clinic_role: "staff",
         roles: [{ id: "r1", name: "Branch Manager" }],
       },
-    ]);
+    ] });
 
     render(<StaffSection />);
 

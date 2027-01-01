@@ -15,6 +15,7 @@ import {
   updateClinicRole,
 } from "@/app/(dashboard)/settings/roles/actions";
 import { installInMemorySupabase } from "@/tests/helpers/supabase-double";
+import { callAction } from "@/tests/helpers/action-result";
 
 const CLINIC_A = "11111111-1111-1111-1111-111111111111";
 const CLINIC_B = "22222222-2222-2222-2222-222222222222";
@@ -69,7 +70,7 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
       ],
     });
 
-    const roles = await getClinicRoles();
+    const roles = await callAction(getClinicRoles());
 
     expect(roles).toHaveLength(1);
     expect(roles[0]).toMatchObject({
@@ -88,10 +89,10 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
       role_permissions: [],
     });
 
-    const created = await createClinicRole({
+    const created = await callAction(createClinicRole({
       name: "  Branch Creator  ",
       permissions: ["branch.view", "branch.create"],
-    });
+    }));
 
     expect(created).toMatchObject({
       name: "Branch Creator",
@@ -111,7 +112,7 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
     });
 
     await expect(
-      createClinicRole({ name: "   ", permissions: ["branch.view"] }),
+      callAction(createClinicRole({ name: "   ", permissions: ["branch.view"] })),
     ).rejects.toThrow(/role name/i);
     expect(db.tables.roles).toHaveLength(0);
     expect(db.tables.role_permissions).toHaveLength(0);
@@ -124,7 +125,7 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
     });
 
     await expect(
-      createClinicRole({ name: "branch manager", permissions: ["branch.view"] }),
+      callAction(createClinicRole({ name: "branch manager", permissions: ["branch.view"] })),
     ).rejects.toThrow(/already exists|duplicate/i);
     expect(db.tables.roles).toHaveLength(1);
   });
@@ -136,7 +137,7 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
     });
 
     await expect(
-      createClinicRole({ name: "Custom", permissions: ["branch.hack"] }),
+      callAction(createClinicRole({ name: "Custom", permissions: ["branch.hack"] })),
     ).rejects.toThrow(/invalid permission|unknown permission/i);
     expect(db.tables.roles).toHaveLength(0);
     expect(db.tables.role_permissions).toHaveLength(0);
@@ -148,11 +149,11 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
       role_permissions: [{ role_id: ROLE_A1, permission_key: "branch.view" }],
     });
 
-    await updateClinicRole({
+    await callAction(updateClinicRole({
       id: ROLE_A1,
       name: "Branch Editor",
       permissions: ["branch.view", "branch.update"],
-    });
+    }));
 
     expect(db.tables.roles[0]).toMatchObject({
       id: ROLE_A1,
@@ -172,7 +173,7 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
       staff_roles: [{ staff_id: OWNER_A, role_id: ROLE_A1 }],
     });
 
-    await deleteClinicRole(ROLE_A1);
+    await callAction(deleteClinicRole(ROLE_A1));
 
     expect(db.tables.roles).toHaveLength(0);
     expect(revalidatePath).toHaveBeenCalledWith("/settings/roles");
@@ -197,14 +198,14 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
       },
     });
 
-    await expect(getClinicRoles()).rejects.toThrow(/authorized/i);
+    await expect(callAction(getClinicRoles())).rejects.toThrow(/authorized/i);
     await expect(
-      createClinicRole({ name: "Rogue", permissions: ["branch.view"] }),
+      callAction(createClinicRole({ name: "Rogue", permissions: ["branch.view"] })),
     ).rejects.toThrow(/authorized/i);
     await expect(
-      updateClinicRole({ id: ROLE_A1, name: "Edited", permissions: [] }),
+      callAction(updateClinicRole({ id: ROLE_A1, name: "Edited", permissions: [] })),
     ).rejects.toThrow(/authorized/i);
-    await expect(deleteClinicRole(ROLE_A1)).rejects.toThrow(/authorized/i);
+    await expect(callAction(deleteClinicRole(ROLE_A1))).rejects.toThrow(/authorized/i);
     expect(db.tables.roles).toHaveLength(1);
   });
 
@@ -227,11 +228,11 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
       },
     });
 
-    await expect(getClinicRoleById(ROLE_A1)).rejects.toThrow(/not found|authorized/i);
+    await expect(callAction(getClinicRoleById(ROLE_A1))).rejects.toThrow(/not found|authorized/i);
     await expect(
-      updateClinicRole({ id: ROLE_A1, name: "Hijacked", permissions: [] }),
+      callAction(updateClinicRole({ id: ROLE_A1, name: "Hijacked", permissions: [] })),
     ).rejects.toThrow(/not found|authorized/i);
-    await expect(deleteClinicRole(ROLE_A1)).rejects.toThrow(/not found|authorized/i);
+    await expect(callAction(deleteClinicRole(ROLE_A1))).rejects.toThrow(/not found|authorized/i);
     expect(db.tables.roles[0].name).toBe("Clinic A Role");
   });
 
@@ -269,29 +270,29 @@ describe("Clinic roles CRUD server actions (S9.1.1)", () => {
     });
 
     await expect(
-      createClinicRole({
+      callAction(createClinicRole({
         name: "Escalated Role",
         permissions: ["branch.view", "clinic_settings.update"],
-      }),
+      })),
     ).rejects.toThrow(/cannot grant permissions you do not hold/i);
 
     await expect(
-      updateClinicRole({
+      callAction(updateClinicRole({
         id: ROLE_OTHER,
         name: "Other Role Escalated",
         permissions: ["doctor.delete"],
-      }),
+      })),
     ).rejects.toThrow(/cannot grant permissions you do not hold/i);
 
     await expect(
-      updateClinicRole({
+      callAction(updateClinicRole({
         id: ROLE_SELF,
         name: "Self Edited",
         permissions: ["role.view"],
-      }),
+      })),
     ).rejects.toThrow(/currently assigned to your own account/i);
 
-    await expect(deleteClinicRole(ROLE_SELF)).rejects.toThrow(
+    await expect(callAction(deleteClinicRole(ROLE_SELF))).rejects.toThrow(
       /currently assigned to your own account/i,
     );
 

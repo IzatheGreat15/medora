@@ -25,6 +25,7 @@ import {
   createIntegrationRbacWorld,
   hasIntegrationDb,
 } from "@/tests/integration/helpers/rbac-db";
+import { callAction } from "@/tests/helpers/action-result";
 
 describe("F2.2 Doctors integration characterization tests", () => {
   beforeEach(() => {
@@ -42,14 +43,14 @@ describe("F2.2 Doctors integration characterization tests", () => {
       await world.setStaffPermissions(["doctor.create"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      const res = await createDoctor({
+      const res = await callAction(createDoctor({
         name: "  Dr. Integ Create  ",
         specialty: "  Cardiology  ",
         email: "  INTEG.DOC@EXAMPLE.INVALID  ",
         phone: "  09171234567  ",
         status: "Active",
         branchIds: [world.branchId],
-      });
+      }));
 
       expect(res).toEqual({ success: true });
       const admin = createSupabaseAdmin();
@@ -100,14 +101,14 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .eq("clinic_id", worldA.clinicId);
 
       await expect(
-        createDoctor({
+        callAction(createDoctor({
           name: "Dr. Cross Tenant",
           specialty: "General",
           email: "cross@example.invalid",
           phone: "09170001111",
           status: "Active",
           branchIds: [worldB.branchId],
-        }),
+        })),
       ).rejects.toThrow("One or more selected branches are invalid.");
 
       const { count: afterCount } = await admin
@@ -133,9 +134,9 @@ describe("F2.2 Doctors integration characterization tests", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       const [doctors, branches, schedules] = await Promise.all([
-        getDoctors(),
-        getDoctorBranchOptions(),
-        getDoctorSchedules(),
+        callAction(getDoctors()),
+        callAction(getDoctorBranchOptions()),
+        callAction(getDoctorSchedules()),
       ]);
 
       expect(doctors.some((d) => d.id === worldA.doctorId)).toBe(true);
@@ -162,7 +163,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
       await world.setStaffPermissions(["doctor.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      const res = await saveDoctorEdit({
+      const res = await callAction(saveDoctorEdit({
         doctor: {
           id: world.doctorId,
           name: "Dr. Updated Integ",
@@ -175,7 +176,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
         },
         schedules: [],
         assignments: [],
-      });
+      }));
 
       expect(res).toEqual({ success: true });
       const admin = createSupabaseAdmin();
@@ -219,9 +220,9 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .eq("id", worldA.doctorId)
         .single();
 
-      await expect(getDoctorEditData(worldA.doctorId)).rejects.toThrow("Doctor not found.");
+      await expect(callAction(getDoctorEditData(worldA.doctorId))).rejects.toThrow("Doctor not found.");
       await expect(
-        saveDoctorEdit({
+        callAction(saveDoctorEdit({
           doctor: {
             id: worldA.doctorId,
             name: "Dr. Tampered",
@@ -234,7 +235,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
           },
           schedules: [],
           assignments: [],
-        }),
+        })),
       ).rejects.toThrow("Doctor not found or you do not have permission to edit it.");
 
       const { data: after } = await admin
@@ -267,7 +268,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .single();
 
       await expect(
-        saveDoctorEdit({
+        callAction(saveDoctorEdit({
           doctor: {
             id: world.doctorId,
             name: world.doctorName,
@@ -280,7 +281,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
           },
           schedules: [],
           assignments: [],
-        }),
+        })),
       ).rejects.toThrow(/Failed to update doctor:/);
 
       const { data: after } = await admin
@@ -347,7 +348,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
         reason: "Leave",
       });
 
-      const res = await deleteDoctor(tempDocId);
+      const res = await callAction(deleteDoctor(tempDocId));
       expect(res).toEqual({ success: true });
 
       const [docRes, brRes, hrsRes, svcRes, unavailRes] = await Promise.all([
@@ -386,7 +387,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .select("id")
         .eq("doctor_id", worldA.doctorId);
 
-      await expect(deleteDoctor(worldA.doctorId)).rejects.toThrow("Doctor not found.");
+      await expect(callAction(deleteDoctor(worldA.doctorId))).rejects.toThrow("Doctor not found.");
 
       const { data: docRow } = await admin
         .from("doctors")
@@ -417,7 +418,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
       await world.setStaffPermissions(["doctor.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: {
           id: world.doctorId,
           name: world.doctorName,
@@ -441,9 +442,9 @@ describe("F2.2 Doctors integration characterization tests", () => {
         assignments: [
           { branchId: world.deletableBranchId, serviceId: world.serviceId, assigned: true, priceOverride: "", durationOverride: "" },
         ],
-      });
+      }));
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: {
           id: world.deletableDoctorId,
           name: world.deletableDoctorName,
@@ -461,7 +462,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
           },
         ],
         assignments: [],
-      });
+      }));
 
       const admin = createSupabaseAdmin();
       const { data: beforeDeselect } = await admin
@@ -472,7 +473,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
       const keptIdBefore = beforeDeselect!.find((b) => b.branch_id === world.branchId)!.id;
       const removedIdBefore = beforeDeselect!.find((b) => b.branch_id === world.deletableBranchId)!.id;
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: {
           id: world.doctorId,
           name: world.doctorName,
@@ -490,7 +491,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
           },
         ],
         assignments: [],
-      });
+      }));
 
       const { data: afterDeselect } = await admin
         .from("doctor_branches")
@@ -533,7 +534,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .eq("doctor_id", worldA.doctorId);
 
       await expect(
-        saveDoctorEdit({
+        callAction(saveDoctorEdit({
           doctor: {
             id: worldA.doctorId,
             name: worldA.doctorName,
@@ -546,7 +547,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
           },
           schedules: [{ branchId: worldB.branchId, rules: [] }],
           assignments: [],
-        }),
+        })),
       ).rejects.toThrow("One or more selected branches are invalid.");
 
       const { data: after } = await admin
@@ -570,7 +571,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
       await world.setStaffPermissions(["doctor.update"]);
       vi.mocked(getCurrentStaff).mockResolvedValue(world.staffContext);
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: {
           id: world.doctorId,
           name: world.doctorName,
@@ -591,7 +592,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
           },
         ],
         assignments: [],
-      });
+      }));
 
       const admin = createSupabaseAdmin();
       const { data: assignRow } = await admin
@@ -611,13 +612,13 @@ describe("F2.2 Doctors integration characterization tests", () => {
         { day_of_week: 1, start_time: "13:00:00", end_time: "17:00:00" },
       ]);
 
-      const unavailId = await saveDoctorUnavailableTime(world.doctorId, {
+      const unavailId = await callAction(saveDoctorUnavailableTime(world.doctorId, {
         startDate: world.availableDate,
         endDate: world.availableDate,
         startTime: "09:00",
         endTime: "17:00",
         reason: "  Annual leave  ",
-      });
+      }));
 
       const { data: createdUnavail } = await admin
         .from("doctor_unavailable_times")
@@ -630,14 +631,14 @@ describe("F2.2 Doctors integration characterization tests", () => {
         end_time: "17:00:00",
       });
 
-      await saveDoctorUnavailableTime(world.doctorId, {
+      await callAction(saveDoctorUnavailableTime(world.doctorId, {
         id: unavailId,
         startDate: world.availableDate,
         endDate: world.availableDate,
         startTime: "10:00",
         endTime: "16:00",
         reason: "Updated leave",
-      });
+      }));
 
       const { data: updatedUnavail } = await admin
         .from("doctor_unavailable_times")
@@ -650,7 +651,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
         end_time: "16:00:00",
       });
 
-      await deleteDoctorUnavailableTime(world.doctorId, unavailId);
+      await callAction(deleteDoctorUnavailableTime(world.doctorId, unavailId));
       const { data: deletedUnavail } = await admin
         .from("doctor_unavailable_times")
         .select("id")
@@ -688,7 +689,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
 
       await expect(
-        saveDoctorEdit({
+        callAction(saveDoctorEdit({
           doctor: {
             id: worldA.doctorId,
             name: worldA.doctorName,
@@ -704,7 +705,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
             { branchId: worldA.deletableBranchId, rules: [{ id: "r2", selectedDays: ["monday"], startTime: "12:00", endTime: "17:00" }] },
           ],
           assignments: [],
-        }),
+        })),
       ).rejects.toThrow(
         "The doctor's working hours overlap between two branches on monday. Please adjust the schedule.",
       );
@@ -727,17 +728,17 @@ describe("F2.2 Doctors integration characterization tests", () => {
       vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
 
       await expect(
-        saveDoctorUnavailableTime(worldA.doctorId, {
+        callAction(saveDoctorUnavailableTime(worldA.doctorId, {
           id: unavailId,
           startDate: worldA.availableDate,
           endDate: worldA.availableDate,
           startTime: "10:00",
           endTime: "11:00",
           reason: "Tamper",
-        }),
+        })),
       ).rejects.toThrow("Doctor not found or you do not have permission to edit it.");
 
-      await expect(deleteDoctorUnavailableTime(worldA.doctorId, unavailId)).rejects.toThrow(
+      await expect(callAction(deleteDoctorUnavailableTime(worldA.doctorId, unavailId))).rejects.toThrow(
         "Doctor not found or you do not have permission to edit it.",
       );
 
@@ -777,13 +778,13 @@ describe("F2.2 Doctors integration characterization tests", () => {
         { branchId: world.branchId, rules: [{ id: "r1", selectedDays: ["monday" as const], startTime: "09:00", endTime: "12:00" }] },
       ];
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: baseDoctor,
         schedules: baseSchedules,
         assignments: [
           { branchId: world.branchId, serviceId: world.serviceId, assigned: true, priceOverride: "", durationOverride: "" },
         ],
-      });
+      }));
 
       const admin = createSupabaseAdmin();
       const { data: assignRow } = await admin
@@ -801,13 +802,13 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .single();
       expect(firstSvc).toEqual({ price_override: null, duration_override: null });
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: baseDoctor,
         schedules: baseSchedules,
         assignments: [
           { branchId: world.branchId, serviceId: world.serviceId, assigned: true, priceOverride: "950", durationOverride: "40" },
         ],
-      });
+      }));
 
       const { data: secondSvc } = await admin
         .from("doctor_branch_services")
@@ -817,13 +818,13 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .single();
       expect(secondSvc).toEqual({ price_override: 950, duration_override: 40 });
 
-      await saveDoctorEdit({
+      await callAction(saveDoctorEdit({
         doctor: baseDoctor,
         schedules: baseSchedules,
         assignments: [
           { branchId: world.branchId, serviceId: world.serviceId, assigned: false, priceOverride: "", durationOverride: "" },
         ],
-      });
+      }));
 
       const { data: remainingSvc } = await admin
         .from("doctor_branch_services")
@@ -860,7 +861,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
         .eq("doctor_branch_id", assignRow!.id);
 
       await expect(
-        saveDoctorEdit({
+        callAction(saveDoctorEdit({
           doctor: {
             id: worldA.doctorId,
             name: worldA.doctorName,
@@ -875,7 +876,7 @@ describe("F2.2 Doctors integration characterization tests", () => {
           assignments: [
             { branchId: worldA.branchId, serviceId: worldB.serviceId, assigned: true, priceOverride: "", durationOverride: "" },
           ],
-        }),
+        })),
       ).rejects.toThrow("One or more selected services are invalid.");
 
       const { data: after } = await admin
@@ -927,10 +928,10 @@ describe("F2.2 Doctors integration characterization tests", () => {
       await admin.from("clinics").update({ subscription_plan_id: planFiniteId }).eq("id", worldB.clinicId);
 
       vi.mocked(getCurrentStaff).mockResolvedValue(worldA.staffContext);
-      expect(await getDoctorLimit()).toBe(-1);
+      expect(await callAction(getDoctorLimit())).toBe(-1);
 
       vi.mocked(getCurrentStaff).mockResolvedValue(worldB.staffContext);
-      expect(await getDoctorLimit()).toBe(3);
+      expect(await callAction(getDoctorLimit())).toBe(3);
     } finally {
       await admin
         .from("clinics")

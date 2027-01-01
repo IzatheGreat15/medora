@@ -23,6 +23,7 @@ vi.mock("@/app/(dashboard)/branches/actions", () => ({
 import * as actions from "@/app/(dashboard)/branches/actions";
 import BranchesPage from "@/app/(dashboard)/branches/BranchesPageClient";
 import EditBranchPage from "@/app/(dashboard)/branches/[id]/edit/EditBranchPageClient";
+import { actionOk } from "@/tests/helpers/action-result";
 
 function makeBranch(overrides: Partial<actions.Branch> = {}): actions.Branch {
   return {
@@ -115,18 +116,18 @@ describe("F2.1 Branches frontend characterization tests", () => {
     const pendingCreate = deferred<{ success: true; branch: actions.Branch }>();
 
     vi.mocked(actions.getBranches)
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
+      .mockResolvedValueOnce({ ok: true, data: [] })
+      .mockResolvedValueOnce({ ok: true, data: [
         makeBranch({
           id: "branch-new",
           name: "Cebu Branch",
           code: "CEB-01",
           status: "Inactive",
         }),
-      ]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
+      ] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
     vi.mocked(actions.createBranch).mockReturnValueOnce(
-      pendingCreate.promise as ReturnType<typeof actions.createBranch>,
+      pendingCreate.promise.then(actionOk),
     );
 
     render(<BranchesPage />);
@@ -199,8 +200,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.1:T8 [OK] — Add branch modal dismisses via Cancel, Close modal, and backdrop onMouseDown without calling createBranch", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranches).mockResolvedValue([makeBranch()]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [makeBranch()] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
 
     render(<BranchesPage />);
 
@@ -228,8 +229,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.1:T9 [NG] — whitespace-only required fields trigger inline formError without calling createBranch", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranches).mockResolvedValue([makeBranch()]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [makeBranch()] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
 
     render(<BranchesPage />);
 
@@ -251,10 +252,10 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.1:T10 [NG] — createBranch rejection keeps Add modal open with role='alert' and re-enables controls", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranches).mockResolvedValue([makeBranch()]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [makeBranch()] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
     vi.mocked(actions.createBranch)
-      .mockRejectedValueOnce(new Error("This branch code is already in use."))
+      .mockResolvedValueOnce({ ok: false, error: "This branch code is already in use." })
       .mockRejectedValueOnce("raw non-error rejection");
 
     render(<BranchesPage />);
@@ -288,8 +289,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
   it("S2.1.2:T5 [OK] — /branches shows loading spinner, summary cards, fallbacks, search/status filtering, no-match state, and Edit navigation", async () => {
     const user = userEvent.setup();
     const pendingBranches = deferred<actions.Branch[]>();
-    vi.mocked(actions.getBranches).mockReturnValueOnce(pendingBranches.promise);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
+    vi.mocked(actions.getBranches).mockReturnValueOnce(pendingBranches.promise.then(actionOk));
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
 
     render(<BranchesPage />);
 
@@ -349,8 +350,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
   }, 15_000);
 
   it("S2.1.2:T6 [OK] — /branches initial empty mount renders 'No branches yet' copy", async () => {
-    vi.mocked(actions.getBranches).mockResolvedValue([]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(2);
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 2 });
 
     render(<BranchesPage />);
 
@@ -362,9 +363,9 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.2:T7 [NG] — /branches renders dismissible role='alert' banner when getBranches or getBranchLimit rejects", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranches).mockResolvedValue([]);
-    vi.mocked(actions.getBranchLimit).mockRejectedValueOnce(
-      new Error("Unable to load plan limit."),
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValueOnce(
+      { ok: false, error: "Unable to load plan limit." },
     );
 
     render(<BranchesPage />);
@@ -379,7 +380,7 @@ describe("F2.1 Branches frontend characterization tests", () => {
   it("S2.1.2:T8 [OK] — /branches/[id]/edit shows loading state, merges defaultHours, renders duplicate headings and DoctorsTable search/navigation", async () => {
     const user = userEvent.setup();
     const pendingDetail = deferred<ReturnType<typeof makeBranchDetail>>();
-    vi.mocked(actions.getBranchById).mockReturnValueOnce(pendingDetail.promise);
+    vi.mocked(actions.getBranchById).mockReturnValueOnce(pendingDetail.promise.then(actionOk));
 
     render(<EditBranchPage />);
     expect(screen.getByText("Loading branch details...")).toBeInTheDocument();
@@ -422,7 +423,7 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.2:T9 [OK] — /branches/[id]/edit with zero assigned doctors renders DoctorsTable empty state without Clear search", async () => {
     vi.mocked(actions.getBranchById).mockResolvedValue(
-      makeBranchDetail({ doctors: 0, doctorList: [] }),
+      { ok: true, data: makeBranchDetail({ doctors: 0, doctorList: [] }) },
     );
 
     render(<EditBranchPage />);
@@ -448,8 +449,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.2:T10 [NG] — /branches/[id]/edit renders Branch not found fallback and navigates back to /branches", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranchById).mockRejectedValueOnce(
-      new Error("Branch not found or you are not authorized to access it."),
+    vi.mocked(actions.getBranchById).mockResolvedValueOnce(
+      { ok: false, error: "Branch not found or you are not authorized to access it." },
     );
 
     render(<EditBranchPage />);
@@ -472,10 +473,10 @@ describe("F2.1 Branches frontend characterization tests", () => {
   it("S2.1.3:T6 [OK] — /branches/[id]/edit shows readOnly code, toggles Monday Closed, disables while saving, and dismisses/clears Toast on field & hours edits", async () => {
     const user = userEvent.setup();
     const pendingSave = deferred<{ success: true }>();
-    vi.mocked(actions.getBranchById).mockResolvedValue(makeBranchDetail());
+    vi.mocked(actions.getBranchById).mockResolvedValue({ ok: true, data: makeBranchDetail() });
     vi.mocked(actions.updateBranch)
-      .mockReturnValueOnce(pendingSave.promise)
-      .mockResolvedValue({ success: true });
+      .mockReturnValueOnce(pendingSave.promise.then(actionOk))
+      .mockResolvedValue({ ok: true, data: { success: true } });
 
     render(<EditBranchPage />);
 
@@ -543,8 +544,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
   it("S2.1.3:T7 [OK] — success Toast auto-dismisses after 5000ms", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    vi.mocked(actions.getBranchById).mockResolvedValue(makeBranchDetail());
-    vi.mocked(actions.updateBranch).mockResolvedValue({ success: true });
+    vi.mocked(actions.getBranchById).mockResolvedValue({ ok: true, data: makeBranchDetail() });
+    vi.mocked(actions.updateBranch).mockResolvedValue({ ok: true, data: { success: true } });
 
     render(<EditBranchPage />);
 
@@ -560,9 +561,9 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.3:T8 [NG] — /branches/[id]/edit renders error Toast on updateBranch rejection and re-enables Save changes", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranchById).mockResolvedValue(makeBranchDetail());
-    vi.mocked(actions.updateBranch).mockRejectedValueOnce(
-      new Error("Unable to save branch changes."),
+    vi.mocked(actions.getBranchById).mockResolvedValue({ ok: true, data: makeBranchDetail() });
+    vi.mocked(actions.updateBranch).mockResolvedValueOnce(
+      { ok: false, error: "Unable to save branch changes." },
     );
 
     render(<EditBranchPage />);
@@ -582,11 +583,11 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.4:T4 [OK] — /branches renders Active/Inactive status badges, counts, no inline status toggle, and filters via CustomSelect", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranches).mockResolvedValue([
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [
       makeBranch({ id: "b-1", name: "Active Clinic", status: "Active" }),
       makeBranch({ id: "b-2", name: "Paused Clinic", status: "Inactive" }),
-    ]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
+    ] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
 
     render(<BranchesPage />);
 
@@ -619,8 +620,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.4:T5 [OK] — /branches/[id]/edit submits Inactive selected from Branch status CustomSelect", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranchById).mockResolvedValue(makeBranchDetail({ status: "Active" }));
-    vi.mocked(actions.updateBranch).mockResolvedValue({ success: true });
+    vi.mocked(actions.getBranchById).mockResolvedValue({ ok: true, data: makeBranchDetail({ status: "Active" }) });
+    vi.mocked(actions.updateBranch).mockResolvedValue({ ok: true, data: { success: true } });
 
     render(<EditBranchPage />);
 
@@ -645,11 +646,11 @@ describe("F2.1 Branches frontend characterization tests", () => {
   it("S2.1.5:T5 [OK] — Delete modal disables row/modal controls while pending, removes row locally without re-fetch, and dismisses banner", async () => {
     const user = userEvent.setup();
     const pendingDelete = deferred<{ success: true }>();
-    vi.mocked(actions.getBranches).mockResolvedValue([
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [
       makeBranch({ id: "b-del", name: "North Branch", code: "NTH-01" }),
-    ]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
-    vi.mocked(actions.deleteBranch).mockReturnValueOnce(pendingDelete.promise);
+    ] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
+    vi.mocked(actions.deleteBranch).mockReturnValueOnce(pendingDelete.promise.then(actionOk));
 
     render(<BranchesPage />);
 
@@ -692,10 +693,10 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.5:T6 [OK] — Delete confirmation modal dismisses via Cancel, Close modal, and backdrop onMouseDown without calling deleteBranch", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranches).mockResolvedValue([
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [
       makeBranch({ id: "b-del", name: "North Branch", code: "NTH-01" }),
-    ]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
+    ] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
 
     render(<BranchesPage />);
 
@@ -719,12 +720,12 @@ describe("F2.1 Branches frontend characterization tests", () => {
 
   it("S2.1.5:T7 [NG] — deleteBranch rejection closes modal, re-enables row delete button, keeps row, and renders dismissible error alert", async () => {
     const user = userEvent.setup();
-    vi.mocked(actions.getBranches).mockResolvedValue([
+    vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: [
       makeBranch({ id: "b-del", name: "Busy Branch", code: "BSY-01" }),
-    ]);
-    vi.mocked(actions.getBranchLimit).mockResolvedValue(5);
-    vi.mocked(actions.deleteBranch).mockRejectedValueOnce(
-      new Error("Unable to delete this branch. Check whether it has related records."),
+    ] });
+    vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: 5 });
+    vi.mocked(actions.deleteBranch).mockResolvedValueOnce(
+      { ok: false, error: "Unable to delete this branch. Check whether it has related records." },
     );
 
     render(<BranchesPage />);
@@ -776,8 +777,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
   ])(
     "S2.1.6:T5 [OK] — /branches displays allowance counter and Add buttons when under limit ($label)",
     async ({ branches, limit, expectedCounter, expectEmptyAdd }) => {
-      vi.mocked(actions.getBranches).mockResolvedValue(branches);
-      vi.mocked(actions.getBranchLimit).mockResolvedValue(limit);
+      vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: branches });
+      vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: limit });
 
       render(<BranchesPage />);
 
@@ -810,8 +811,8 @@ describe("F2.1 Branches frontend characterization tests", () => {
   ])(
     "S2.1.6:T6 [OK] — /branches hides Add buttons without upgrade prompt when at or above limit ($label)",
     async ({ branches, limit, expectedCounter, isEmpty }) => {
-      vi.mocked(actions.getBranches).mockResolvedValue(branches);
-      vi.mocked(actions.getBranchLimit).mockResolvedValue(limit);
+      vi.mocked(actions.getBranches).mockResolvedValue({ ok: true, data: branches });
+      vi.mocked(actions.getBranchLimit).mockResolvedValue({ ok: true, data: limit });
 
       render(<BranchesPage />);
 
