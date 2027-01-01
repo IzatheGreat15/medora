@@ -20,24 +20,32 @@ async function BookingContent({ searchParams }: PageProps) {
   const params = await searchParams;
   const clinicId = params.clinic ?? "";
 
+  // Load first, render after: JSX built inside try/catch is not caught
+  // by it (react-hooks/error-boundaries).
+  let options: Awaited<ReturnType<typeof getPublicBookingOptions>> | null = null;
   try {
-    const options = await getPublicBookingOptions(clinicId);
-    return <BookingWizard options={options} />;
+    options = await getPublicBookingOptions(clinicId);
   } catch {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F7F9F6] px-4 py-10">
-        <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <h1 className="text-2xl font-bold text-[#173F35]">
-            Booking page unavailable
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-slate-500">
-            Please use the appointment booking link provided by your clinic,
-            or contact the clinic directly for assistance.
-          </p>
-        </section>
-      </main>
-    );
+    options = null;
   }
+
+  if (options) {
+    return <BookingWizard options={options} />;
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#F7F9F6] px-4 py-10">
+      <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center">
+        <h1 className="text-2xl font-bold text-[#173F35]">
+          Booking page unavailable
+        </h1>
+        <p className="mt-3 text-sm leading-6 text-slate-500">
+          Please use the appointment booking link provided by your clinic,
+          or contact the clinic directly for assistance.
+        </p>
+      </section>
+    </main>
+  );
 }
 
 function BookingLoading() {

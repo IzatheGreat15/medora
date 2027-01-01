@@ -1,6 +1,7 @@
 
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -57,8 +58,7 @@ export default function BookingWizard({
   const [showExistingBookingModal, setShowExistingBookingModal] =
     useState(false);
 
-  const [existingBookingId, setExistingBookingId] =
-    useState<string | null>(null);
+  const [, setExistingBookingId] = useState<string | null>(null);
 
   const branches = options.branches;
   const services = options.services;
@@ -434,7 +434,7 @@ export default function BookingWizard({
     <main className="min-h-screen bg-[#F7F9F6] px-3 py-5 sm:px-6 sm:py-8 lg:py-10">
       <div className="mx-auto w-full max-w-7xl overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm sm:rounded-3xl">
         <header className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <a
+          <Link
             href="/"
             className="flex min-w-0 items-center gap-3 rounded-lg text-lg font-bold tracking-tight text-[#173F35]"
           >
@@ -451,7 +451,7 @@ export default function BookingWizard({
             </span>
 
             <span className="truncate">{options.clinicName}</span>
-          </a>
+          </Link>
 
           <p className="text-sm font-medium text-slate-500">
             Book your appointment online

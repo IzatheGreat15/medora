@@ -636,7 +636,7 @@ export default function SubscriptionPlansPage() {
                                         : "Add subscription plan"}
                                 </h2>
                                 <p className="mt-1 text-sm text-slate-500">
-                                    Configure the plan's pricing and limits.
+                                    Configure the plan&apos;s pricing and limits.
                                 </p>
                             </div>
 

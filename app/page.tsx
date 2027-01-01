@@ -1,6 +1,5 @@
 "use client"
 
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -8,8 +7,6 @@ import {
   Check,
   CheckCircle2,
   Clock3,
-  HeartPulse,
-  MapPin,
   Menu,
   ShieldCheck,
   Stethoscope,
@@ -18,11 +15,6 @@ import {
   ClipboardList,
   Building2,
   ChartNoAxesCombined,
-  Headset,
-  Infinity,
-  Ban,
-  CreditCard,
-  ChevronRight,
   Sparkles,
   MessageCircle,
   LayoutDashboard,
@@ -95,13 +87,6 @@ const steps = [
   },
 ];
 
-const benefits = [
-  { icon: Infinity, text: "Unlimited appointments" },
-  { icon: Ban, text: "No per-booking fees" },
-  { icon: ShieldCheck, text: "Secure access" },
-  { icon: Headset, text: "Friendly support" },
-];
-
 function Logo() {
   return (
     <Link
@@ -109,7 +94,7 @@ function Logo() {
       className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-brand-dark"
       aria-label="Medora home"
     >
-      <img src="/full-logo.webp" className="w-36" />
+      <img src="/full-logo.webp" alt="Medora" className="w-36" />
     </Link>
   );
 }
@@ -401,7 +386,7 @@ export default function Home() {
   const [year, setYear] = useState(0);
   useEffect(() => {
     setYear(new Date().getFullYear());
-  });
+  }, []);
 
   const benefits = [
     { icon: Building2, text: "Organize your clinic" },
@@ -417,7 +402,6 @@ export default function Home() {
   useEffect(() => {
     const messageCount = 4;
     const messageDelay = 2200;
-    const resetDelay = 3000;
 
     const timer = window.setInterval(() => {
       setVisibleMessages((current) => {
@@ -702,7 +686,7 @@ export default function Home() {
 
               <p className="mt-5 leading-7 text-slate-600">
                 From appointment requests to managing doctors and branches,
-                Medora brings your clinic's daily operations into one simple
+                Medora brings your clinic&apos;s daily operations into one simple
                 workspace.
               </p>
 
@@ -894,7 +878,7 @@ export default function Home() {
           ) : plansError ? (
             <div className="mt-14 rounded-2xl border border-slate-200 bg-slate-50 px-6 py-12 text-center">
               <p className="font-semibold text-brand-dark">
-                We couldn't load our pricing plans.
+                We couldn&apos;t load our pricing plans.
               </p>
               <p className="mt-2 text-sm text-slate-500">
                 Please try again later or contact our team for pricing information.

@@ -9,13 +9,8 @@ import {
     Check,
     X,
     ArrowUpRight,
-    Phone,
-    Mail,
-    Building2,
-    Stethoscope,
     ClipboardList,
     Eye,
-    StickyNote,
     ChevronLeft,
     ChevronRight,
     Plus,
@@ -86,31 +81,6 @@ function StatusBadge({ status }: { status: DashboardAppointmentStatus }) {
         >
             {status}
         </span>
-    );
-}
-
-function DetailRow({
-    icon,
-    label,
-    value,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    value: string;
-}) {
-    return (
-        <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#DDF3E7] text-[#176B55]">
-                {icon}
-            </div>
-
-            <div className="min-w-0">
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className="mt-1 break-words text-sm font-semibold text-[#173F35]">
-                    {value}
-                </p>
-            </div>
-        </div>
     );
 }
 

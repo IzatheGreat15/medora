@@ -35,7 +35,7 @@ export default function ServiceStep({
       </h1>
 
       <p className="mt-2 text-sm leading-6 text-slate-500 sm:text-base">
-        Select one or more services you'd like to book. You can schedule each service with a different doctor. Please note that service prices may vary depending on the doctor you choose.
+        Select one or more services you&apos;d like to book. You can schedule each service with a different doctor. Please note that service prices may vary depending on the doctor you choose.
       </p>
 
       <div className="mt-5 flex items-center justify-between">

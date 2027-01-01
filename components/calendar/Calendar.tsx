@@ -237,7 +237,7 @@ export default function Calendar({
     );
   }
 
-  function renderDayColumn(day: Date, isDayView = false) {
+  function renderDayColumn(day: Date) {
     const dayKey = toDateKey(day);
     const dayEvents = events.filter((event) => eventOverlapsDay(event, dayKey));
     const pixelsPerHour = 60;
@@ -309,7 +309,7 @@ export default function Calendar({
                   <div key={hour} className="h-[60px] border-t border-slate-100 px-2 pt-1 text-[11px] text-slate-400">{new Date(2000, 0, 1, hour).toLocaleTimeString("en-PH", { hour: "numeric", hour12: true })}</div>
                 ))}
               </div>
-              {renderDayColumn(selectedDate, true)}
+              {renderDayColumn(selectedDate)}
             </div>
           </div>
         </div>

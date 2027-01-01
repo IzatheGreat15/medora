@@ -5,7 +5,6 @@ import {
   Mail,
   MapPin,
   Phone,
-  Stethoscope,
 } from "lucide-react";
 
 import type {

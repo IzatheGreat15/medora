@@ -4,7 +4,6 @@ import {
     CarFront,
     Check,
     Clock3,
-    MapPin,
 } from 'lucide-react';
 
 import type { Branch } from '@/lib/booking/types';

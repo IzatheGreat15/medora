@@ -12,7 +12,7 @@ export default async function PlatformOverviewPage() {
       </h2>
 
       <p className="mt-2 text-sm text-slate-500">
-        Here's what's happening across your clinics.
+        Here&apos;s what&apos;s happening across your clinics.
       </p>
     </section>
   );

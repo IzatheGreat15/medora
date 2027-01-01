@@ -926,7 +926,7 @@ export default function ClinicsPage() {
                       />
 
                       <p className="text-xs text-slate-500">
-                        Use a separate email from the clinic's general
+                        Use a separate email from the clinic&apos;s general
                         contact email.
                       </p>
                     </div>

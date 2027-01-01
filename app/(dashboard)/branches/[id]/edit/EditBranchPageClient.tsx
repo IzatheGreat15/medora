@@ -50,8 +50,6 @@ type BranchForm = {
   >;
 };
 
-type BranchDoctor = DoctorTableItem;
-
 const defaultHours: BranchForm["openingHours"] = {
   Monday: { open: true, start: "09:00", end: "17:00" },
   Tuesday: { open: true, start: "09:00", end: "17:00" },

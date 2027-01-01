@@ -191,7 +191,7 @@ function AddDoctorModal({
                             Add doctor
                         </h2>
                         <p className="mt-1 text-sm text-slate-500">
-                            Enter the doctor's basic profile information.
+                            Enter the doctor&apos;s basic profile information.
                         </p>
                     </div>
 
@@ -213,7 +213,7 @@ function AddDoctorModal({
                                 htmlFor="doctor-name"
                                 className="mb-2 block text-sm font-medium text-slate-700"
                             >
-                                Doctor's full name *
+                                Doctor&apos;s full name *
                             </label>
                             <input
                                 id="doctor-name"

@@ -4,14 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  Bell,
-  CalendarCheck,
-  CalendarClock,
-  Check,
-  CheckCheck,
-  ChevronDown,
   Menu,
-  X,
 } from "lucide-react";
 import { DashboardStaff } from "./DashboardLayoutClient";
 

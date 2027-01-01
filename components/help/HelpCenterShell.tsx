@@ -17,10 +17,7 @@ import {
     Stethoscope,
     ClipboardList,
     Settings,
-    Users,
     Globe,
-    Bell,
-    CircleHelp,
 } from "lucide-react";
 
 const sections = [

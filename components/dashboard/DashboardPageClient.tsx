@@ -43,7 +43,6 @@ type DisplayStatus =
 
 type DateRange = "7d" | "30d" | "90d";
 
-type TodayAppointment = DashboardData["todayAppointments"][number];
 type DoctorDuty = DashboardData["doctorsOnDuty"][number];
 
 const dateRanges: { label: string; value: DateRange }[] = [
@@ -357,7 +356,7 @@ export default function DashboardPageContent({
               <div className="flex items-center gap-2">
                 <CalendarDays size={19} className="text-[#176B55]" />
                 <h2 className="text-lg font-bold text-[#173F35]">
-                  Today's appointments
+                  Today&apos;s appointments
                 </h2>
               </div>
 

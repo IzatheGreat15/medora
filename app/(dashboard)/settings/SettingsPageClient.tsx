@@ -11,12 +11,10 @@ import {
   Check,
   Clock,
   ImagePlus,
-  Mail,
   // MessageSquare,
   Save,
   Upload,
   Users,
-  X,
 } from "lucide-react";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import CustomSelect from "@/components/shared/CustomSelect";
@@ -35,11 +33,6 @@ type NotificationEvent = {
   description: string;
   icon: typeof CalendarCheck;
   email: boolean;
-};
-
-type ClinicSettings = {
-  clinicName: string;
-  logo: string;
 };
 
 const initialNotifications: NotificationEvent[] = [
@@ -104,7 +97,6 @@ export default function SettingsPage() {
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [logoError, setLogoError] = useState("");
-  const [planRequestMessage, setPlanRequestMessage] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [clinicEmail, setClinicEmail] = useState("");
@@ -470,7 +462,7 @@ export default function SettingsPage() {
                 Clinic identity
               </h3>
               <p className="mt-1 text-sm text-slate-500">
-                Your clinic's name and branding.
+                Your clinic&apos;s name and branding.
               </p>
             </div>
 
@@ -707,7 +699,7 @@ export default function SettingsPage() {
                   Email header image
                 </p>
                 <p className="mt-1 text-sm text-slate-500">
-                  A wide branded image displayed at the top of your clinic's emails.
+                  A wide branded image displayed at the top of your clinic&apos;s emails.
                 </p>
               </div>
 
